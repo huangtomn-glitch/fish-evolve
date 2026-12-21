@@ -6,8 +6,9 @@
      · 从水下看：Snell 窗（折射率 1.333，真实菲涅尔 F0≈0.02，临界角外全反射）、波峰翡翠绿 SSS、浪尖白沫
      · GGX 双高光（粗糙度随距离增粗防闪烁，只在 Snell 窗内受菲涅尔调制）
      · 末尾 #include <tonemapping_fragment>/<colorspace_fragment>（渲染到 RT 时为空操作，最终由 post 的 ACES 吃）
-   光柱：宽度/亮度沿用 v4.1 调低后的参数；每根光柱由所在位置的水面波高（同组 Gerstner 参数 CPU 求值）+ 噪声驱动涨落/摆动
-   DSF.addReefWater(scene, renderer, { surfaceY, mobile, tier }) -> { group, update(t, camera), setQuality(tier, waterPreset), info() } */
+   光柱（w5）：3 条近玩家 45° 大斜束（自水面斜射到沙面 + 落点柔光斑 pool，顶点按 seabedY 贴合沙丘）+ 2 条宽光幕 + 沉船 3 条斜束 + 14 条环散布；
+    每根光柱由所在位置的水面波高（同组 Gerstner 参数 CPU 求值）+ 噪声驱动涨落/摆动；斜束平面由「落沙点 (tx,tz) + 倾角 tilt」反算（顶端贴水面、底端贴沙面）
+   DSF.addReefWater(scene, renderer, { surfaceY, mobile, tier, seabedY }) -> { group, update(t, camera), setQuality(tier, waterPreset), info() } */
 (function () {
   DSF.addReefWater = function (scene, renderer, opts) {
     opts = opts || {};
@@ -74,8 +75,8 @@
         uTime: uTime, uSun: { value: SUN },
         uSunCol: { value: new THREE.Color(1.0, 0.86, 0.62) },
         uDeepDark: { value: new THREE.Color(0.004, 0.020, 0.040) },
-        uDeepSide: { value: new THREE.Color(0.018, 0.085, 0.120) },
-        uSssCol: { value: new THREE.Color(0.020, 0.40, 0.15) },
+        uDeepSide: { value: new THREE.Color(0.028, 0.090, 0.166) },   // w5：水下全反射侧光偏亮青蓝（远处水面反光更蓝紫）
+        uSssCol: { value: new THREE.Color(0.032, 0.52, 0.23) },        // w5：波峰翡翠绿 SSS +30%（浅水更亮青绿）
         uFoamCol: { value: new THREE.Color(0.55, 0.72, 0.70) },
         uFade: { value: 1 }, uSurge: { value: 1 }, uCloudAmt: { value: 1 }, uMicroAmp: { value: 2.0 }, uAmpSum: { value: AMP_SUM },
         uWA: { value: uWA }, uWF: { value: uWF },
@@ -242,11 +243,12 @@
     surf.position.y = SY; surf.frustumCulled = false; surf.renderOrder = 5;
     group.add(surf);
 
-    // ---- 体积光柱（加色面片）—— w4「清澈透亮 + 看得见丁达尔光」：
-    //   · 从水面向下一直延伸到海底（H=44：SY → SY-44，穿过沙面被深度裁掉，不硬边）
-    //   · 距离衰减放慢（26..200 → 60..230；近处 0.8..4.5m 才淡出，常规视角也看得见）
-    //   · 半径整体 ×1.25；额外 2 条更宽的「顶光幕」（uWide=1，低频 shimmer）+ 1 条近玩家斜向亮束 + 沉船区 3 条
-    //   · 画质裁剪按数组顺序（近玩家亮束 → 2 宽幕 → 沉船束 → 环散布），medium/low 优先保留近景光柱
+    // ---- 体积光柱（加色面片）—— w5「光柱真的看得见」：
+    //   · 近玩家 3 条 45° 大斜束（reef 常规第三人称机位正前方，自水面斜射到沙面，落点各 1 枚柔光斑）
+    //   · 2 条宽光幕（顶光帘）+ 沉船区 3 条斜束 + 环散布 14 条
+    //   · 斜束平面由「落沙点 (tx,tz) + 倾角 tilt」反算：高 h=(SY−沙面)/cos(tilt)，顶端贴水面、底端贴沙面
+    //   · 光斑 pool 贴沙面（顶点按 seabedY 起伏），与光柱同 renderOrder=4 → 画质档 / 开关探针一起裁
+    //   · 亮度靠「分宽窄多束」叠加（单束屏幕内 a≈0.03–0.11），不发白
     function makeShaftMat(phase, tint, power, isWide) {
       return new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
@@ -280,39 +282,93 @@
         ].join('\n')
       });
     }
+    // 落沙光斑（pool）：贴沙面的加色柔光圆盘（w5 新增；与光柱同组、同 renderOrder）
+    function makePoolMat(phase, tint, power) {
+      return new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+        uniforms: { uTime: uTime, uPhase: { value: phase }, uPower: { value: power }, uColor: { value: new THREE.Color(tint) } },
+        vertexShader: 'varying vec2 vUv; varying float vFade; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vFade = (1.0 - smoothstep(64.0, 200.0, d)) * smoothstep(1.0, 4.5, d); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: [
+          'varying vec2 vUv; varying float vFade; uniform float uTime, uPhase, uPower; uniform vec3 uColor;',
+          'void main(){',
+          '  vec2 q = (vUv - 0.5) * 2.0;',
+          '  float r = length(q);',
+          '  float core = exp(-r * r * 3.6);',
+          '  float halo = (1.0 - smoothstep(0.08, 1.0, r)) * 0.34;',
+          '  float sh = 0.80 + 0.20 * sin(uTime * 0.85 + uPhase + r * 6.0 + q.x * 2.6);',
+          '  float a = (core + halo) * sh * vFade * uPower * 0.30;',
+          '  vec3 col = mix(uColor, vec3(1.0, 0.95, 0.80), 0.34);',
+          '  gl_FragColor = vec4(col, a);',
+          '}'
+        ].join('\n')
+      });
+    }
+    function makePoolGeo(r, x, z) {
+      const g = new THREE.PlaneGeometry(r * 2, r * 2, 8, 8);
+      g.rotateX(-Math.PI / 2);
+      const pos = g.attributes.position, y0 = SAND(x, z);
+      for (let i = 0; i < pos.count; i++) pos.setY(i, SAND(x + pos.getX(i), z + pos.getZ(i)) - y0);
+      return g;
+    }
+
     const shafts = [];
-    const H = 44;                               // 光柱长度：水面 SY → SY-44（穿过海底被深度裁掉，视觉上一直落到沙面）
+    const SAND = (typeof opts.seabedY === 'function') ? opts.seabedY : function (x, z) { return SY - 37.0; };
+    const H = 44;                               // 竖直光柱长度：水面 SY → SY-44（穿过海底被深度裁掉，视觉上一直落到沙面）
     const SY_MID = SY - H * 0.5;
     const DEFS = [];
-    // 0) 近玩家斜向亮束（自水面向下斜到沙面，reef 常规机位正前方）
-    DEFS.push({ x: 6.4, z: -4.4, w: 6.0, pw: 0.32, tint: 0xd6f2e4, wide: 0, ry: Math.PI / 2 + 0.20, tiltZ: -0.13, hero: 1 });
-    // 1-2) 更宽的顶光幕（低频 shimmer，像整片从水面垂下的光帘）：桌面 2 条，手机 1 条（控 overdraw）
-    DEFS.push({ x: 17.0, z: -7.0, w: MOBILE ? 20.0 : 26.0, pw: 0.32, tint: 0x9fe0ee, wide: 1, ry: Math.PI / 2 - 0.12, tiltZ: -0.05 });
-    if (!MOBILE) DEFS.push({ x: 11.0, z: -17.0, w: 22.0, pw: 0.30, tint: 0x8fd8ec, wide: 1, ry: Math.PI / 2 + 0.42, tiltZ: 0.04 });
-    // 3-5) 沉船区（(29,45) 附近斜向，沉船机位可见）：桌面 3 条 / 手机 2 条
-    DEFS.push({ x: 30.0, z: 47.0, w: 8.0, pw: 0.36, tint: 0xa4e4e0, wide: 0, ry: 0.84, tiltZ: -0.10 });
-    DEFS.push({ x: 34.0, z: 51.0, w: 13.0, pw: 0.36, tint: 0x7fd6ea, wide: 0, ry: 0.84, tiltZ: 0.06 });
-    if (!MOBILE) DEFS.push({ x: 40.0, z: 56.5, w: 16.0, pw: 0.36, tint: 0xc6ecdc, wide: 0, ry: 0.80, tiltZ: -0.04 });
-    // 6+) 核心礁盘环散布（原 18 根的分布，宽度 ×1.25、功率略降以控总量）
+    // 0-2) 近玩家 45° 大斜束（tx/tz=落沙点，tilt=平面内倾角 rad，pool=落点光斑半径 m）
+    //   reef 常规机位（yaw −π/2 朝 +X）：tilt>0 → 画面右上斜向左下；tilt<0 → 左上斜向右下
+    if (MOBILE) {
+      DEFS.push({ tx: 7.0, tz: -5.3, tilt: -0.20, w: 5.4, pw: 0.58, tint: 0xd9f8e2, ry: Math.PI / 2 + 0.05, hero: 1, pool: 2.5 });
+      DEFS.push({ tx: 12.6, tz: -5.7, tilt: 0.16, w: 6.4, pw: 0.52, tint: 0xbef2f6, ry: Math.PI / 2 - 0.04, hero: 1, pool: 2.2 });
+      DEFS.push({ tx: 4.9, tz: -4.4, tilt: -0.22, w: 5.4, pw: 0.62, tint: 0xb0eef4, ry: Math.PI / 2 - 0.06, hero: 1, pool: 2.0 });
+    } else {
+      DEFS.push({ tx: 6.6, tz: -6.8, tilt: 0.62, w: 7.8, pw: 0.50, tint: 0xd9f8e2, ry: Math.PI / 2 + 0.16, hero: 1, pool: 3.1 });
+      DEFS.push({ tx: 11.6, tz: -1.0, tilt: -0.54, w: 6.6, pw: 0.48, tint: 0xbef2f6, ry: Math.PI / 2 - 0.14, hero: 1, pool: 2.9 });
+      DEFS.push({ tx: 5.6, tz: -9.4, tilt: 0.42, w: 6.8, pw: 0.68, tint: 0xb0eef4, ry: Math.PI / 2 + 0.24, hero: 1, pool: 2.5 });
+    }
+    // 3-4) 更宽的顶光幕（低频 shimmer，像整片从水面垂下的光帘）：桌面 2 条，手机 1 条（控 overdraw）
+    DEFS.push({ x: 17.0, z: -7.0, w: MOBILE ? 20.0 : 26.0, pw: MOBILE ? 0.60 : 0.62, tint: 0x8fdaf0, wide: 1, ry: Math.PI / 2 - 0.12, tiltZ: -0.05 });
+    if (!MOBILE) DEFS.push({ x: 11.0, z: -17.0, w: 22.0, pw: 0.54, tint: 0x80d2ee, wide: 1, ry: Math.PI / 2 + 0.42, tiltZ: 0.04 });
+    // 5-7) 沉船区（(29,45) 附近，沉船机位可见）：桌面 3 条 / 手机 2 条，也改成斜束 + 落点光斑
+    DEFS.push({ tx: 28.6, tz: 48.4, tilt: -0.34, w: 8.0, pw: 0.52, tint: 0x9ee4e4, ry: 0.84, pool: 2.6 });
+    DEFS.push({ tx: 33.0, tz: 46.0, tilt: 0.22, w: 9.0, pw: 0.52, tint: 0x8fe0ec, ry: 0.84, pool: 2.4 });   // w5：船壳破口可见的沙地（raycast 探针选址）
+    if (!MOBILE) DEFS.push({ tx: 31.0, tz: 47.5, tilt: -0.18, w: 7.0, pw: 0.46, tint: 0xb6eef0, ry: 0.84, pool: 2.0 });
+    // 8+) 核心礁盘环散布（原 18 根的分布，宽度 ×1.25、功率略降以控总量）
     const N_RING = MOBILE ? 5 : 14;
     for (let i = 0; i < N_RING; i++) {
       const cls = i % 3;
       const w = (cls === 0 ? 12 + (i % 4) * 3.2 : cls === 1 ? 7.5 + (i % 3) * 2.0 : 4.0 + (i % 3) * 1.5) * 1.25;
-      const pw = cls === 0 ? 0.13 : cls === 1 ? 0.16 : 0.18;
+      const pw = cls === 0 ? 0.15 : cls === 1 ? 0.20 : 0.23;
       const tint = cls === 0 ? 0x7fd6ea : cls === 1 ? 0xa4e4e0 : 0xc6ecdc;
       const a = (i / N_RING) * Math.PI * 2 + 0.9, r = 9 + (i * 7.3) % 44;
       DEFS.push({ x: Math.cos(a) * r, z: Math.sin(a) * r - 6, w: w, pw: pw, tint: tint, wide: 0, ry: -a + Math.PI / 2 + (i % 2 ? 0.35 : -0.3), tiltZ: 0 });
     }
-    const N_SH = DEFS.length;                   // 桌面 20（原 18 + 2 顶光幕）/ 手机 9（原 6 + 宽幕 / 沉船束；medium 可见 5、low 3）
+    const N_SH = DEFS.length;                   // 子节点合计：桌面 28（3 斜束+2 宽幕+3 沉船斜束+14 环+6 光斑）/ 手机 16（3 斜束+1 宽幕+2 沉船+5 环+5 光斑）
     for (let i = 0; i < N_SH; i++) {
       const d = DEFS[i];
+      let h = H, px = d.x, pz = d.z, py = SY_MID;
+      if (d.tx !== undefined) {                 // 斜束：顶端贴水面、底端贴沙面
+        const sand = SAND(d.tx, d.tz), tl = d.tilt || 0;
+        h = Math.max(10, (SY - sand) / Math.max(0.35, Math.cos(tl)));
+        px = d.tx - h * 0.5 * Math.sin(tl) * Math.cos(d.ry);
+        pz = d.tz + h * 0.5 * Math.sin(tl) * Math.sin(d.ry);
+        py = SY - h * 0.5 * Math.cos(tl);
+      }
       const mat = makeShaftMat(i * 0.618, d.tint, d.pw, d.wide);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(d.w, H), mat);
-      m.position.set(d.x, SY_MID, d.z);
-      m.rotation.y = d.ry; if (d.tiltZ) m.rotation.z = d.tiltZ;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(d.w, h), mat);
+      m.position.set(px, py, pz);
+      m.rotation.y = d.ry; const rz = d.tiltZ || d.tilt || 0; if (rz) m.rotation.z = rz;
       m.userData.baseYaw = m.rotation.y; m.userData.basePower = d.pw; m.userData.hero = d.hero || 0;
       m.frustumCulled = false; m.renderOrder = 4;
       group.add(m); shafts.push(m);
+      if (d.pool) {                             // 落沙光斑（与光柱同 renderOrder → 探针/画质档一起裁）
+        const pm = new THREE.Mesh(makePoolGeo(d.pool, d.tx, d.tz), makePoolMat(i * 0.77 + 0.3, d.tint, d.pw * 0.46));
+        pm.position.set(d.tx, SAND(d.tx, d.tz) + 0.10, d.tz);
+        pm.frustumCulled = false; pm.renderOrder = 4;
+        pm.userData.pool = 1; pm.userData.basePower = d.pw * 0.46;
+        group.add(pm); shafts.push(pm);
+      }
     }
     scene.add(group);
 
@@ -347,6 +403,11 @@
         surfMat.uniforms.uCloudAmt.value = 0.85 + 0.25 * surge;
         for (var i = 0; i < shafts.length; i++) {
           var s = shafts[i], ph = i * 0.618;
+          if (s.userData.pool) {                                            // 落沙光斑：随波峰缓慢呼吸，不摆动
+            var pa = 0.76 + 0.20 * Math.sin(t * 0.55 + i * 1.9) + 0.10 * Math.sin(t * 0.21 + i * 0.7);
+            s.material.uniforms.uPower.value = (s.userData.basePower || 0.5) * pa;
+            continue;
+          }
           var hv = waveHeightAt(s.position.x, s.position.z, t);            // -1..1（与顶点位移同一组 Gerstner 参数）
           var crest01 = 0.5 + 0.5 * hv;
           var nz = 0.5 + 0.5 * Math.sin(t * 0.11 * (1 + (i % 3) * 0.17) + i * 1.7);

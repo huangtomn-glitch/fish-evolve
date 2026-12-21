@@ -60,9 +60,9 @@ window.DSF = window.DSF || {};
   const Q_PRESET = {
     // v9 美丽度：sat=后期饱和度倍率 / ca=边缘色散 / caust=焦散强度 / fishK=鱼群比例 / bubK=气泡串比例（都按档降级）
     // w4 清澈透亮：sat 再抬一点、屏幕空间光柱后期略增（high 0.75→0.86、medium 0.30→0.38），低档仍关
-    low:    { prK: 0.6, rays: 0,   dofK: 0.35, shaftsK: 0.35, partsK: 0.30, sat: 1.16, ca: 0.0, caust: 0.75, fishK: 0.25, bubK: 0.0,  water: { grid: 48, micro: 1, cloud: 1 } },
-    medium: { prK: 0.8, rays: 0.38, dofK: 0.6,  shaftsK: 0.60, partsK: 0.60, sat: 1.24, ca: 0.5, caust: 0.88, fishK: 0.5,  bubK: 0.6,  water: { grid: 64, micro: 2, cloud: 2 } },
-    high:   { prK: 1.0, rays: 0.86, dofK: 1.0,  shaftsK: 1.0,  partsK: 1.0,  sat: 1.30, ca: 1.0, caust: 1.0, fishK: 1.0,  bubK: 1.0,  water: { grid: 96, micro: 3, cloud: 3 } },
+    low:    { prK: 0.6, rays: 0,   dofK: 0.35, shaftsK: 0.35, partsK: 0.30, sat: 1.28, ca: 0.0, caust: 0.84, exp: 0.97, fishK: 0.25, bubK: 0.0,  water: { grid: 48, micro: 1, cloud: 1 } },
+    medium: { prK: 0.8, rays: 0.38, dofK: 0.6,  shaftsK: 0.60, partsK: 0.60, sat: 1.38, ca: 0.5, caust: 0.98, exp: 0.96, fishK: 0.5,  bubK: 0.6,  water: { grid: 64, micro: 2, cloud: 2 } },
+    high:   { prK: 1.0, rays: 0.86, dofK: 1.0,  shaftsK: 1.0,  partsK: 1.0,  sat: 1.48, ca: 1.0, caust: 1.20, exp: 0.95, fishK: 1.0,  bubK: 1.0,  water: { grid: 96, micro: 3, cloud: 3 } },
   };
   const Q_BASE_PR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.35 : 2);
   let renderer;
@@ -93,7 +93,7 @@ window.DSF = window.DSF || {};
         uNear: { value: 0.1 }, uFar: { value: 520 }, uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uSunUv: { value: new THREE.Vector2(0.5, 0.85) }, uSunVis: { value: 0 }, uRays: { value: IS_MOBILE ? 0 : 1 }, uCaust: { value: IS_MOBILE ? 0.7 : 1 }, uExposure: { value: 1.0 },
         uSat: { value: 1.16 }, uCA: { value: 1.0 },   // v9：后期饱和度 / 边缘色散（按画质档写）
-        uDof: { value: IS_MOBILE ? 0.55 : 1.0 }, uFogCol: { value: new THREE.Color(0.024, 0.150, 0.262) }   // uFogCol：随深度变化的雾色（main 每帧写入）
+        uDof: { value: IS_MOBILE ? 0.55 : 1.0 }, uFogCol: { value: new THREE.Color(0.024, 0.150, 0.262) }, uFogFar: { value: new THREE.Color(0.86, 1.0, 1.50) }   // uFogCol：随深度变化的雾色；uFogFar：远景雾色偏移（w5 蓝紫分层 / 浅水转青绿）
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: [
@@ -103,7 +103,7 @@ window.DSF = window.DSF || {};
         'uniform vec2 uSunUv, uTexel;',
         'uniform float uTime, uWobble, uNear, uFar, uSunVis, uRays, uCaust, uExposure, uDof, uSat, uCA;',
         'uniform mat4 uProjInv, uCamWorld;',
-        'uniform vec3 uFogCol;',
+        'uniform vec3 uFogCol, uFogFar;',
         'float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }',
         'vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
         'float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
@@ -118,7 +118,7 @@ window.DSF = window.DSF || {};
         '    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));',
         '  }',
         '  c /= 4.0; c = 1.17 - pow(c, 1.4);',
-        '  return pow(abs(c), 9.0);',
+        '  return pow(abs(c), 7.5);',
         '}',
         'float linZ(float d){ return (2.0 * uNear * uFar) / ((uFar + uNear) - (d * 2.0 - 1.0) * (uFar - uNear)); }',
         'void main(){',
@@ -137,7 +137,7 @@ window.DSF = window.DSF || {};
         '    raw.r = texture2D(tScene, uvr + cab).r;',
         '    raw.b = texture2D(tScene, uvr - cab).b;',
         '  }',
-        '  float farK = smoothstep(24.0, 92.0, dist);',
+        '  float farK = smoothstep(20.0, 78.0, dist);',   // w5：远景蓝紫层提前一点起来（24..92 → 20..78）
         '  // 远景景深：圆形散景核（8 tap，只混远景；对焦区保持锐利；手机由 uDof 收小半径）',
         '  if (farK > 0.01) {',
         '    float rad = uDof * (1.5 + 3.6 * farK);',
@@ -172,10 +172,10 @@ window.DSF = window.DSF || {};
         '    vec3 nrm = normalize(cross(wpx - wp, wpy - wp));',
         '    float upMask = smoothstep(0.35, 0.8, abs(nrm.y));',
         '    float dK = exp(wp.y * 0.045);',
-        '    float cA = caustic(wp.xz * 0.40, uTime * 0.5);',
-        '    float cB = caustic(wp.xz * 0.74 + vec2(7.3, 2.1), uTime * 0.4 + 1.7);',
+        '    float cA = caustic(wp.xz * 0.31, uTime * 0.5);',
+        '    float cB = caustic(wp.xz * 0.57 + vec2(7.3, 2.1), uTime * 0.4 + 1.7);',
         '    float cau = (cA * 0.95 + cB * 0.30) * upMask * dK;',
-        '    col += vec3(1.0, 0.92, 0.72) * cau * (0.22 + 0.50 * lum(col)) * 0.96 * uCaust;   // w4：更大尺度 + 更亮的金色阳光斑（焦散）',
+        '    col += vec3(1.0, 0.90, 0.62) * cau * (0.22 + 0.50 * lum(col)) * 1.08 * uCaust;   // w5：尺度 ×1.3（0.40/0.74→0.31/0.57）+ 亮度 +12% + 更金（另靠 uCaust 1.0→1.20 与更粗纹路）',
         '  }',
         '  if (uRays > 0.01 && uSunVis > 0.001) {',
         '    vec2 dir = (uSunUv - uv) * 0.62; vec2 suv = uv; vec3 acc = vec3(0.0); float wsum = 0.0;',
@@ -192,9 +192,18 @@ window.DSF = window.DSF || {};
         '    vec3 rayCol = mix(vec3(0.66, 0.95, 1.0), vec3(1.0, 0.93, 0.78), clamp(0.25 + 0.75 * fall, 0.0, 1.0));   // 光柱近太阳暖金、远处青蓝',
         '    col += acc * rayCol * uRays * uSunVis * (0.35 + 0.65 * fall) * 2.18;',
         '  }',
+        '  // w5：水下太阳亮带 —— 顶部中心柔光带（缓慢流动、克制），像阳光自水面上方漫射下来',
+        '  {',
+        '    vec2 gp = (uv - vec2(0.5, 1.05)) * vec2(0.90, 0.66);',
+        '    float band = exp(-dot(gp, gp) * 4.6);',
+        '    float bn = 0.68 + 0.32 * vnoise(vec2(uv.x * 4.6 + uTime * 0.07, uv.y * 2.6 - uTime * 0.05));',
+        '    col += vec3(0.50, 0.90, 0.82) * band * bn * 0.014 * smoothstep(0.60, 0.96, uv.y);   // 只亮画面最上方一带（不洗中景）',
+        '  }',
+        '  // w5：中远景蓝紫分层 —— 远层往靛蓝紫推（近景青绿不动），比靠雾色混合更能拉开青→蓝→紫的层次',
+        '  { float fvB = smoothstep(28.0, 88.0, dist); col = mix(col, col * vec3(0.90, 0.78, 1.46) + vec3(0.016, 0.001, 0.034), fvB * 0.62); }',
         '  // 远景：向蓝雾色渐层（保住青绿层次，远山/远水偏清澈蓝，不再沉进暗 navy）',
         '  col = mix(col, mix(vec3(lum(col)), col, 0.58), farK * 0.85);',
-        '  col = mix(uFogCol * vec3(1.0, 1.07, 1.26), col, 1.0 - farK * 0.26);',
+        '  col = mix(uFogCol * uFogFar, col, 1.0 - farK * 0.34);   // w5：远层蓝紫（uFogFar 随深度：深处偏蓝紫 / 浅处转青绿）',
         '  // v9/w4 近景提亮：贴近镜头的礁石/珊瑚提亮并偏暖一丁点（1.075→1.12），拉开前后层次',
         '  float nearK = 1.0 - smoothstep(5.0, 24.0, dist);',
         '  col *= mix(vec3(1.0), vec3(1.03, 1.02, 0.99), nearK);',
@@ -244,16 +253,18 @@ window.DSF = window.DSF || {};
   window.__bootT.marks.beforeEnv = performance.now();
   const env = DSF.buildEnvironment(scene, renderer, { halfW: 90, halfD: 64, sandHalfW: 198, sandHalfD: 144, sandSegX: IS_MOBILE ? 110 : 230, sandSegY: IS_MOBILE ? 44 : 120 });   // 核心礁石带 180×128，沙地铺满整张 4 倍地图
   window.__bootT.marks.env = performance.now();
-  const reefWater = (typeof DSF.addReefWater === 'function') ? DSF.addReefWater(scene, renderer, { surfaceY: WORLD.yMax - 0.8, mobile: IS_MOBILE, tier: (Q_PARAM || '').toLowerCase() || (IS_MOBILE ? 'medium' : 'high') }) : null;
+  const reefWater = (typeof DSF.addReefWater === 'function') ? DSF.addReefWater(scene, renderer, { surfaceY: WORLD.yMax - 0.8, mobile: IS_MOBILE, tier: (Q_PARAM || '').toLowerCase() || (IS_MOBILE ? 'medium' : 'high'), seabedY: env.seabedY }) : null;
 
   // ---------- 深度环境色（每帧按 player.y ∈ [-8..30] 驱动：浅处偏青亮、深处偏深蓝暗） ----------
   // 三档锚点：deep(-8) → mid(2) → shallow(30)；同时驱动 scene.fog、后期 uFogCol、天光/太阳强度与曝光。
   const DEPTH_FX = {
     yDeep: -8, yMid: 2, yShallow: 30,
     // w4 清澈透亮：雾色三层从「暗 navy/teal」提到「亮青蓝→中蓝→深蓝」—— deep 仍是深蓝但不再发黑、mid 是清澈蔚蓝、shallow 是热带亮青
-    fogDeep: new THREE.Color(0x0d3f72), fogMid: new THREE.Color(0x1fa4d2), fogShallow: new THREE.Color(0x74e8e4),
-    postDeep: new THREE.Color(0.018, 0.088, 0.198), postMid: new THREE.Color(0.028, 0.172, 0.300), postShallow: new THREE.Color(0.052, 0.258, 0.285),   // 浅处不再过曝成一片白（手机上尤其明显）
-    fogCur: new THREE.Color(), postCur: new THREE.Color(),
+    fogDeep: new THREE.Color(0x0d3f72), fogMid: new THREE.Color(0x1f9ce8), fogShallow: new THREE.Color(0x5ff3d6),
+    postDeep: new THREE.Color(0.018, 0.088, 0.198), postMid: new THREE.Color(0.028, 0.178, 0.342), postShallow: new THREE.Color(0.060, 0.348, 0.306),   // 浅处不再过曝成一片白（手机上尤其明显）
+    // w5：远景偏移（uFogFar）—— 深处偏蓝紫（中远景蓝紫分层）/ 浅处保持马尔代夫青绿
+    farDeep: new THREE.Color(1.46, 0.78, 1.86), farMid: new THREE.Color(1.22, 0.88, 1.64), farShallow: new THREE.Color(0.98, 1.06, 1.10),
+    farCur: new THREE.Color(), fogCur: new THREE.Color(), postCur: new THREE.Color(),
     hemi: [0.88, 1.32, 1.60], sun: [1.45, 2.74, 3.18], exp: [1.28, 1.39, 1.42], rim: [0.58, 0.72, 0.86], fill: [0.28, 0.40, 0.46],
     lastY: 1e9, lit: !!(env && env.lights && env.lights.sun),
   };
@@ -262,8 +273,8 @@ window.DSF = window.DSF || {};
     if (Math.abs(y - D.lastY) < 0.03) return;
     D.lastY = y;
     let t, i0, i1;
-    if (y <= D.yMid) { t = clamp((y - D.yDeep) / (D.yMid - D.yDeep), 0, 1); i0 = 0; i1 = 1; D.fogCur.copy(D.fogDeep).lerp(D.fogMid, t * t * (3 - 2 * t)); D.postCur.copy(D.postDeep).lerp(D.postMid, t * t * (3 - 2 * t)); }
-    else { t = clamp((y - D.yMid) / (D.yShallow - D.yMid), 0, 1); i0 = 1; i1 = 2; D.fogCur.copy(D.fogMid).lerp(D.fogShallow, t * t * (3 - 2 * t)); D.postCur.copy(D.postMid).lerp(D.postShallow, t * t * (3 - 2 * t)); }
+    if (y <= D.yMid) { t = clamp((y - D.yDeep) / (D.yMid - D.yDeep), 0, 1); i0 = 0; i1 = 1; D.fogCur.copy(D.fogDeep).lerp(D.fogMid, t * t * (3 - 2 * t)); D.postCur.copy(D.postDeep).lerp(D.postMid, t * t * (3 - 2 * t)); D.farCur.copy(D.farDeep).lerp(D.farMid, t * t * (3 - 2 * t)); }
+    else { t = clamp((y - D.yMid) / (D.yShallow - D.yMid), 0, 1); i0 = 1; i1 = 2; D.fogCur.copy(D.fogMid).lerp(D.fogShallow, t * t * (3 - 2 * t)); D.postCur.copy(D.postMid).lerp(D.postShallow, t * t * (3 - 2 * t)); D.farCur.copy(D.farMid).lerp(D.farShallow, t * t * (3 - 2 * t)); }
     const s = t * t * (3 - 2 * t);
     if (scene.fog) {
       scene.fog.color.copy(D.fogCur);
@@ -271,6 +282,7 @@ window.DSF = window.DSF || {};
       scene.fog.density = 0.0034 - 0.0016 * kd;
     }
     post.mat.uniforms.uFogCol.value.copy(D.postCur);
+    post.mat.uniforms.uFogFar.value.copy(D.farCur);
     if (D.lit) {
       const L = env.lights;
       if (L.hemi) L.hemi.intensity = D.hemi[i0] + (D.hemi[i1] - D.hemi[i0]) * s;
@@ -307,6 +319,7 @@ window.DSF = window.DSF || {};
     post.mat.uniforms.uSat.value = p.sat;             // v9：调色饱和度倍率
     post.mat.uniforms.uCA.value = p.ca;               // v9：边缘色散（low 关闭）
     post.mat.uniforms.uCaust.value = p.caust;         // v9：后期焦散强度
+    post.mat.uniforms.uExposure.value = p.exp || 1.0;   // w5：整体曝光回收一点（0.95），给焦散/光柱高光留 ACES 头部空间（不发白）
     if (env && env.setBeauty) env.setBeauty(p.fishK, p.bubK);   // v9：沙丁鱼群 / 气泡串按档缩放
     resizePost();
     if (reefWater && reefWater.group) {               // 光柱可见数量

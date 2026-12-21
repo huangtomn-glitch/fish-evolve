@@ -252,7 +252,7 @@ window.DSF = window.DSF || {};
       '    c += 1.0 / length(vec2(p.x / (sin(i.x + t) / inten), p.y / (cos(i.y + t) / inten)));',
       '  }',
       '  c /= float(' + CA_ITER + '); c = 1.17 - pow(c, 1.4);',
-      '  return pow(abs(c), 8.0);',
+      '  return pow(abs(c), 6.6);',   // w5：8.0→6.6 纹路更粗更清楚（焦散网从「淡纹」变成清楚的亮网）
       '}'
     ].join('\n');
     function addCaustics(mat, strength) {
@@ -271,10 +271,10 @@ window.DSF = window.DSF || {};
           '#include <tonemapping_fragment>',
           [
             '{',
-            '  float ca = causticNet(vWPos.xz * 0.118, uTime * 0.40 + 3.0);',
+            '  float ca = causticNet(vWPos.xz * 0.091, uTime * 0.40 + 3.0);',   // w5：0.118→0.091 尺度 ×1.3
             '  float upM = clamp(vWNrm.y, 0.0, 1.0);',
-            '  float df = 1.0 - smoothstep(14.0, 80.0, vWDist);',
-            '  gl_FragColor.rgb += vec3(0.68, 0.60, 0.36) * min(ca, 2.4) * (0.10 + 0.90 * upM * upM) * ' + strength.toFixed(3) + ' * df;   // w4：暖金焦散（沙地/礁石/珊瑚可见）',
+            '  float df = 1.0 - smoothstep(16.0, 110.0, vWDist);',   // w5：中远景也保留焦散
+            '  gl_FragColor.rgb += vec3(0.86, 0.70, 0.34) * min(ca, 2.2) * (0.10 + 0.90 * upM * upM) * ' + strength.toFixed(3) + ' * df;   // w5：金色焦散（更金 + 厚纹 + 尺度 ×1.3；沙地/礁石/珊瑚可见）',
             '}',
             '#include <tonemapping_fragment>'
           ].join('\n')
@@ -350,7 +350,7 @@ window.DSF = window.DSF || {};
       vertexColors: true, map: sandTex.map, normalMap: sandTex.nmap, normalScale: new THREE.Vector2(1.55, 1.55),
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.22, color: 0xfff4e4,
     });
-    addCaustics(sandMat, 1.50);   // w4：沙地金色光斑更亮
+    addCaustics(sandMat, 1.86);   // w5：沙地金色光斑 +24%（1.50→1.86；叠加 6.6 次幂厚纹 + 1.3× 尺度后整体亮/大面积明显）
     const sandMesh = new THREE.Mesh(sandStations, sandMat);
     scene.add(sandMesh);
 
@@ -491,6 +491,8 @@ window.DSF = window.DSF || {};
       { dark: C(0x661c1c), mid: C(0xc03a2e), tip: C(0xff8a68), pale: C(0xffcdb4) }, // 红
       { dark: C(0x1c2f6e), mid: C(0x4660c0), tip: C(0x9ab4ff), pale: C(0xd8e4ff) }, // 蓝紫
       { dark: C(0x3a5a14), mid: C(0x7fae2e), tip: C(0xd0ee7a), pale: C(0xf2ffc8) }, // 嫩绿
+      { dark: C(0x7a1f4a), mid: C(0xe0559a), tip: C(0xffc0e0), pale: C(0xffe8f4) }, // w5：桃红
+      { dark: C(0x16485e), mid: C(0x36a2cc), tip: C(0xa8e8ff), pale: C(0xe0f8ff) }, // w5：海蓝
     ];
     const FAN_PAL = [
       { dark: C(0x5a2428), mid: C(0xb04438), tip: C(0xf08a68) },
@@ -796,6 +798,19 @@ window.DSF = window.DSF || {};
       grassRoot: C(0x1a2a12), grassMid: C(0x486026), grassTip: C(0xa09a4c),
       fgRoot: C(0x020a08), fgMid: C(0x06150f), fgTip: C(0x0b2418),
     };
+    // w5：海草 4 色调（原先只有单绿）—— 黄绿 / 深绿→亮绿 / 橄榄金 / 青绿（海草床），每丛按种子取一种
+    const GRASS_PALS = [
+      { r: C(0x1a2a12), m: C(0x486026), t: C(0xa09a4c) },   // 黄绿（原）
+      { r: C(0x0f2a16), m: C(0x2b7030), t: C(0x7fce58) },   // 深绿 → 亮绿
+      { r: C(0x1f2a10), m: C(0x5e6a20), t: C(0xd2b64e) },   // 橄榄金
+      { r: C(0x0c2a22), m: C(0x1e6f5c), t: C(0x66cfa6) },   // 青绿
+    ];
+    // w5：海带 3 色调（深橄榄 / 褐绿 / 亮青绿）
+    const KELP_PALS = [
+      { r: C(0x152414), m: C(0x3a5624), t: C(0x868b40) },
+      { r: C(0x14220f), m: C(0x4a5a1e), t: C(0xa89a44) },
+      { r: C(0x0f2420), m: C(0x256048), t: C(0x74b86c) },
+    ];
     const _bladeC = new THREE.Color();
     function addBlade(buf, x, y, z, rotY, h, w, seed, cols, rows, cRoot, cMid, cTip, shade) {
       const base = buf.count;
@@ -843,26 +858,28 @@ window.DSF = window.DSF || {};
       buf.count += (rows + 1) * nCols;
     }
     function addKelpCluster(cx, cz, nBlades, hMin, hMax, wMin, wMax, seedBase, dark) {
+      const kp = KELP_PALS[Math.floor(hash(seedBase, 27) * KELP_PALS.length)];
       for (let k = 0; k < nBlades; k++) {
         const x = cx + (hash(seedBase + k, 11) - 0.5) * 1.7;
         const z = cz + (hash(seedBase + k, 12) - 0.5) * 1.5;
-        const h = hMin + hash(seedBase + k, 13) * (hMax - hMin);
-        const w = wMin + hash(seedBase + k, 14) * (wMax - wMin);
+        const h = (hMin + hash(seedBase + k, 13) * (hMax - hMin)) * 1.2;     // w5：高度 +20%
+        const w = (wMin + hash(seedBase + k, 14) * (wMax - wMin)) * 1.2;     // w5：宽度 +20%
         const segs = h > 4 ? 12 : 7;
         const seed = seedBase * 1.3 + k * 2.7;
         const shade = 0.8 + hash(seedBase + k, 15) * 0.4;
         if (dark) addBlade(fgKelpBuf, x, seabedY(x, z) - 0.4, z, hash(seed, 2) * 6.28, h, w, seed, 3, segs, KC.fgRoot, KC.fgMid, KC.fgTip, 1);
-        else addBlade(kelpBuf, x, seabedY(x, z) - 0.35, z, hash(seed, 2) * 6.28, h, w, seed, 3, segs, KC.kelpRoot, KC.kelpMid, KC.kelpTip, shade);
+        else addBlade(kelpBuf, x, seabedY(x, z) - 0.35, z, hash(seed, 2) * 6.28, h, w, seed, 3, segs, kp.r, kp.m, kp.t, shade);
       }
     }
     function addGrassTuft(cx, cz, n, hMin, hMax, seedBase) {
+      const gp = GRASS_PALS[Math.floor(hash(seedBase, 26) * GRASS_PALS.length)];
       for (let k = 0; k < n; k++) {
         const x = cx + (hash(seedBase + k, 21) - 0.5) * 0.8;
         const z = cz + (hash(seedBase + k, 22) - 0.5) * 0.7;
-        const h = hMin + hash(seedBase + k, 23) * (hMax - hMin);
+        const h = (hMin + hash(seedBase + k, 23) * (hMax - hMin)) * 1.2;     // w5：高度 +20%
         const seed = seedBase * 1.7 + k * 1.9;
-        addBlade(kelpBuf, x, seabedY(x, z) - 0.1, z, hash(seed, 2) * 6.28, h, 0.10 + hash(seedBase + k, 24) * 0.06, seed, 3, 5,
-          KC.grassRoot, KC.grassMid, KC.grassTip, 0.85 + hash(seedBase + k, 25) * 0.35);
+        addBlade(kelpBuf, x, seabedY(x, z) - 0.1, z, hash(seed, 2) * 6.28, h, (0.10 + hash(seedBase + k, 24) * 0.06) * 1.2, seed, 3, 5,
+          gp.r, gp.m, gp.t, 0.85 + hash(seedBase + k, 25) * 0.35);
       }
     }
 
@@ -969,7 +986,7 @@ window.DSF = window.DSF || {};
         addShadow(x, z, sc * 0.9, 0.8);
       }
     }
-    const CORAL_N = MOBILE ? 14 : 32;
+    const CORAL_N = MOBILE ? 15 : 34;                       // w5：32→34（+6%）/ 手机 14→15
     for (let i = 0; i < CORAL_N; i++) {
       const x = -W + 1.5 + (i + 0.5) / CORAL_N * (2 * W - 3) + (hash(i, 31) - 0.5) * 4.5;
       const z = -17.5 + hash(i, 32) * 12.5;
@@ -977,8 +994,8 @@ window.DSF = window.DSF || {};
       placeCoralStation(x, z, i % 7, sc, i * 3.1 + 0.7);
     }
     // 岩石旁/沙地上的补充小珊瑚丛
-    for (let i = 0; i < (MOBILE ? 6 : 12); i++) {
-      const x = -W + (i + 0.5) / (MOBILE ? 6 : 12) * (2 * W) + (hash(i, 51) - 0.5) * 5;
+    for (let i = 0; i < (MOBILE ? 7 : 14); i++) {              // w5：12→14 丛小珊瑚（补充层次）
+      const x = -W + (i + 0.5) / (MOBILE ? 7 : 14) * (2 * W) + (hash(i, 51) - 0.5) * 5;
       const z = -15 + hash(i, 52) * 10;
       const sc = 0.55 + hash(i, 53) * 0.5;
       placeCoralStation(x, z, (i + 3) % 6, sc, i * 4.7 + 13);
@@ -1022,7 +1039,7 @@ window.DSF = window.DSF || {};
     }
 
     // ============================================================ 布置：海带 / 海草 / 前景剪影海带
-    const KELP_N = MOBILE ? 10 : 22;
+    const KELP_N = MOBILE ? 11 : 27;                        // w5：22→27（+23%）/ 手机 10→11
     for (let i = 0; i < KELP_N; i++) {
       const cx = -W + (i + 0.5) / KELP_N * 2 * W + (hash(i, 21) - 0.5) * 6;
       const cz = -19.5 + hash(i, 22) * 12.5;
@@ -1036,7 +1053,7 @@ window.DSF = window.DSF || {};
       addKelpCluster(cx, cz, 2, 8.5, 12.0, 0.8, 1.15, i * 7 + 41, true);
     }
     // 海草丛（沙地上成丛）
-    const GRASS_N = MOBILE ? 16 : 36;
+    const GRASS_N = MOBILE ? 18 : 45;                       // w5：36→45（+25%）/ 手机 16→18
     for (let i = 0; i < GRASS_N; i++) {
       const cx = -W + (i + 0.5) / GRASS_N * 2 * W + (hash(i, 81) - 0.5) * 5;
       const cz = -15 + hash(i, 82) * 12;
@@ -1046,7 +1063,7 @@ window.DSF = window.DSF || {};
     // ============================================================ 合并成网格
     // 岩石（含 8 塔）
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35 });
-    addCaustics(rockMat, 0.78);
+    addCaustics(rockMat, 0.94);
     if (rockParts.length) {               // ROCK_GLB：本地低模岩石全部改由 glb 活石顶替 → 不建合并网格
       const rockMesh = new THREE.Mesh(mergeParts(rockParts), rockMat);
       scene.add(rockMesh);
@@ -1054,7 +1071,7 @@ window.DSF = window.DSF || {};
 
     // 珊瑚/生物静态部分
     const coralMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.0, envMapIntensity: 0.42 });
-    addCaustics(coralMat, 0.48);
+    addCaustics(coralMat, 0.56);
     const coralMesh = new THREE.Mesh(mergeParts(coralParts), coralMat);
     scene.add(coralMesh);
 
