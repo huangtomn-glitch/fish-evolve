@@ -1,0 +1,218 @@
+{
+ "desktop/reef": {
+  "all": {
+   "meanL": 118.31,
+   "rgb": [
+    92,
+    127,
+    112
+   ],
+   "sat": 0.611,
+   "nearWhite": 0
+  },
+  "noShafts": {
+   "meanL": 115.07,
+   "rgb": [
+    91,
+    123,
+    108
+   ],
+   "sat": 0.6171,
+   "nearWhite": 0
+  },
+  "noPostCaust": {
+   "meanL": 113.99,
+   "rgb": [
+    86,
+    123,
+    108
+   ],
+   "sat": 0.6414,
+   "nearWhite": 0
+  },
+  "noShafts_noCaust": {
+   "meanL": 110.7,
+   "rgb": [
+    85,
+    119,
+    104
+   ],
+   "sat": 0.648,
+   "nearWhite": 0
+  },
+  "noRays": {
+   "meanL": 115.21,
+   "rgb": [
+    91,
+    123,
+    106
+   ],
+   "sat": 0.6172,
+   "nearWhite": 0
+  },
+  "noSat": {
+   "meanL": 117.21,
+   "rgb": [
+    97,
+    124,
+    112
+   ],
+   "sat": 0.5105,
+   "nearWhite": 0
+  },
+  "allOff": {
+   "meanL": 107.62,
+   "rgb": [
+    85,
+    115,
+    99
+   ],
+   "sat": 0.6544,
+   "nearWhite": 0
+  }
+ },
+ "desktop/wreck": {
+  "all": {
+   "meanL": 63.55,
+   "rgb": [
+    36,
+    71,
+    73
+   ],
+   "sat": 0.5796,
+   "nearWhite": 0
+  },
+  "noShafts": {
+   "meanL": 62.4,
+   "rgb": [
+    35,
+    70,
+    72
+   ],
+   "sat": 0.5786,
+   "nearWhite": 0
+  },
+  "noPostCaust": {
+   "meanL": 59.88,
+   "rgb": [
+    31,
+    67,
+    71
+   ],
+   "sat": 0.6188,
+   "nearWhite": 0
+  },
+  "noShafts_noCaust": {
+   "meanL": 58.72,
+   "rgb": [
+    31,
+    66,
+    69
+   ],
+   "sat": 0.6185,
+   "nearWhite": 0
+  },
+  "noRays": {
+   "meanL": 61.23,
+   "rgb": [
+    35,
+    68,
+    69
+   ],
+   "sat": 0.5523,
+   "nearWhite": 0
+  },
+  "noSat": {
+   "meanL": 62.65,
+   "rgb": [
+    41,
+    68,
+    70
+   ],
+   "sat": 0.4832,
+   "nearWhite": 0
+  },
+  "allOff": {
+   "meanL": 56.43,
+   "rgb": [
+    31,
+    63,
+    65
+   ],
+   "sat": 0.5867,
+   "nearWhite": 0
+  }
+ },
+ "desktop/open": {
+  "all": {
+   "meanL": 120.49,
+   "rgb": [
+    40,
+    140,
+    167
+   ],
+   "sat": 0.7632,
+   "nearWhite": 0
+  },
+  "noShafts": {
+   "meanL": 120.28,
+   "rgb": [
+    39,
+    140,
+    167
+   ],
+   "sat": 0.7637,
+   "nearWhite": 0
+  },
+  "noPostCaust": {
+   "meanL": 120.18,
+   "rgb": [
+    39,
+    140,
+    167
+   ],
+   "sat": 0.7667,
+   "nearWhite": 0
+  },
+  "noShafts_noCaust": {
+   "meanL": 119.97,
+   "rgb": [
+    39,
+    139,
+    167
+   ],
+   "sat": 0.7672,
+   "nearWhite": 0
+  },
+  "noRays": {
+   "meanL": 120.49,
+   "rgb": [
+    40,
+    140,
+    167
+   ],
+   "sat": 0.7632,
+   "nearWhite": 0
+  },
+  "noSat": {
+   "meanL": 118.19,
+   "rgb": [
+    55,
+    133,
+    154
+   ],
+   "sat": 0.6441,
+   "nearWhite": 0
+  },
+  "allOff": {
+   "meanL": 119.97,
+   "rgb": [
+    39,
+    139,
+    167
+   ],
+   "sat": 0.7672,
+   "nearWhite": 0
+  }
+ }
+}
