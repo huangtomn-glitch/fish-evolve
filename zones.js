@@ -1,9 +1,11 @@
 /* zones.js — 4 倍海域分区装饰（沉船沙地 / 海藻森林 / 珊瑚花园 / 深海岩廊 / 核心珊瑚礁）
    依赖：DSF.Flora（flora.js：岩石/海带/珊瑚写实库）、DSF.buildWreck（wreck.js：程序化沉船，回退用）、
         DSF.wreckSolids（wreck.js：沉船碰撞圆柱，纯数值）、THREE.GLTFLoader（gltf_loader.js，可选）
-   暴露：DSF.buildZones(scene, env, {halfW, halfD, mobile}) -> {group, solids, update, zones, envGlb}
+   暴露：DSF.buildZones(scene, env, {halfW, halfD, mobile}) -> {group, solids, update, zones, envGlb, rockPlan, hiddenProcRocks}
         DSF.envGlb.info() / window.__envGlb —— Blender 环境 glb 加载进度与结果
-   Blender glb（桌面 assets/env/*.glb；手机 assets/env_m/*.glb 精简版）：沉船 wreck.glb（16.7k 三角）+ 珊瑚/礁石 6 种（staghorn/brain/seafan/table/rock_a/rock_b）。
+   Blender glb（桌面 assets/env/*.glb；手机 assets/env_m/*.glb 精简版）：沉船 wreck.glb（16.7k 三角）+ 珊瑚/礁石 6 种（staghorn/brain/seafan/table/rock_a/rock_b）
+   + 高模活石 4 种（reef_rock_a..d，2700~3100 三角 / 1024 贴图，env_m 512 JPEG）：核心珊瑚礁(4)/珊瑚花园(2)/沉船区(0) 共 16~22 个 3~8m 大礁石实例，
+   顶替（同位置、更大尺度）并隐藏重叠的旧程序化低模大石（InstancedMesh 实例缩到 0 埋到地下；solids 碰撞与珊瑚锚点不变）。
    异步加载不阻塞开局：先按原程序化逻辑建好场景与碰撞，glb 到货后再加入 group（按分区 visible 裁剪）；
    沉船加载失败 → 回退 DSF.buildWreck；珊瑚/礁石加载失败 → 保留原程序化实例（没有半成品）。
    手机/窄屏（UA 手机或 min(innerWidth,innerHeight)<600）默认加载 assets/env_m/（贴图 wreck 1024²、珊瑚 512²，JPEG，总 ~4.8MB），
@@ -16,12 +18,13 @@
   // ============================================================ Blender 环境 glb：开关 / 进度 / 画质阴影
   const ENV_DIR = 'assets/env/';
   const ENV_DIR_LITE = 'assets/env_m/';
-  const ENV_KINDS = ['wreck', 'staghorn', 'brain', 'seafan', 'table', 'rock_a', 'rock_b'];
+  const ENV_KINDS = ['wreck', 'staghorn', 'brain', 'seafan', 'table', 'rock_a', 'rock_b', 'reef_rock_a', 'reef_rock_b', 'reef_rock_c', 'reef_rock_d'];
   const ENV_CORAL_KINDS = ['staghorn', 'brain', 'seafan', 'table', 'rock_a', 'rock_b'];
+  const ENV_ROCK_KINDS = ['reef_rock_a', 'reef_rock_b', 'reef_rock_c', 'reef_rock_d'];   // 高模活石（build_rocks.py）
   const WRECK_ROT_Y = -0.62, WRECK_ROT_Z = 0.1;     // 与旧代码一致：group.rotation.y=-0.62, rotation.z=0.1
   const ENVGLB = {
     started: false, enabled: false, state: {}, ready: 0, failed: 0, total: ENV_KINDS.length,
-    instances: 0, plan: 0, planItems: [], ms: {}, wreckOk: false, wreckMs: -1, tier: '', shadows: { cast: false, receive: false }, err: '', wreckFallback: false,
+    instances: 0, plan: 0, planItems: [], rockPlan: 0, rockPlanItems: [], hiddenProc: 0, procBig: 0, procBigHidden: 0, procBigShrunk: 0, ms: {}, wreckOk: false, wreckMs: -1, tier: '', shadows: { cast: false, receive: false }, err: '', wreckFallback: false,
     base: '', lite: false, fallback: 0, dir: {},
   };
   window.__envGlb = ENVGLB;
@@ -57,7 +60,7 @@
     enabled: () => envGlbOn(),
     info: () => ({
       enabled: ENVGLB.enabled, state: Object.assign({}, ENVGLB.state), ready: ENVGLB.ready, failed: ENVGLB.failed, total: ENVGLB.total,
-      instances: ENVGLB.instances, plan: ENVGLB.plan, ms: Object.assign({}, ENVGLB.ms), wreckOk: ENVGLB.wreckOk, wreckMs: ENVGLB.wreckMs,
+      instances: ENVGLB.instances, plan: ENVGLB.plan, rockPlan: ENVGLB.rockPlan, hiddenProc: ENVGLB.hiddenProc, procBig: ENVGLB.procBig, procBigHidden: ENVGLB.procBigHidden, procBigShrunk: ENVGLB.procBigShrunk, ms: Object.assign({}, ENVGLB.ms), wreckOk: ENVGLB.wreckOk, wreckMs: ENVGLB.wreckMs,
       wreckFallback: ENVGLB.wreckFallback, tier: ENVGLB.tier, shadows: Object.assign({}, ENVGLB.shadows), err: ENVGLB.err,
       base: ENVGLB.base, lite: ENVGLB.lite, fallback: ENVGLB.fallback, dir: Object.assign({}, ENVGLB.dir),
     }),
@@ -74,7 +77,7 @@
     const GLB_ON = envGlbOn();
     ENVGLB.enabled = GLB_ON; ENVGLB.started = GLB_ON; ENVGLB.ready = 0; ENVGLB.failed = 0; ENVGLB.instances = 0; ENVGLB.plan = 0;
     ENVGLB.ms = {}; ENVGLB.wreckOk = false; ENVGLB.wreckMs = -1; ENVGLB.tier = ''; ENVGLB.err = ''; ENVGLB.wreckFallback = false;
-    ENVGLB.state = {}; ENVGLB.planItems = []; ENVGLB.dir = {}; ENVGLB.fallback = 0;
+    ENVGLB.state = {}; ENVGLB.planItems = []; ENVGLB.rockPlan = 0; ENVGLB.rockPlanItems = []; ENVGLB.hiddenProc = 0; ENVGLB.procBig = 0; ENVGLB.procBigHidden = 0; ENVGLB.procBigShrunk = 0; ENVGLB.dir = {}; ENVGLB.fallback = 0;
     ENVGLB.base = GLB_ON ? (envDir() === ENV_DIR_LITE ? 'env_m' : 'env') : ''; ENVGLB.lite = ENVGLB.base === 'env_m';
     if (!GLB_ON) for (const k of ENV_KINDS) ENVGLB.state[k] = 'off';
     // 画质档 → glb 阴影：high 投+受；medium 只受；low 全关（与 __evo.setQuality 联动，update 里检测档位变化）
@@ -101,15 +104,19 @@
       const k = curZone + '|' + key + '|' + Math.floor((x + HW) / CELL) + ',' + Math.floor((z + HD) / CELL);
       let b = buckets.get(k);
       if (!b) { b = { geo, mat, items: [] }; buckets.set(k, b); }
-      b.items.push([x, y, z, sx, sy, sz, rotY, tiltX, tiltZ, tint || 0xffffff]);
+      const item = [x, y, z, sx, sy, sz, rotY, tiltX, tiltZ, tint || 0xffffff];
+      b.items.push(item);
+      return item;
     }
+    const procRocks = [];   // 程序化礁石实例记录（供高模 glb 活石「顶替 + 隐藏重叠旧石」用；idx 10 = 1 → 实例隐藏）
     function addRock(x, z, sc, o) {
       o = o || {};
       const v = Math.floor(rng() * F.geo.rock.length) % F.geo.rock.length;
       const sy = o.sy || rr(0.62, 1.08), y = sb(x, z) + sc * sy * (o.sink !== undefined ? o.sink : 0.28);
       const tint = [0xffffff, 0xe6e2d2, 0xd2dcd8, 0xcfd6c2, 0xe2d2c2][Math.floor(rng() * 5)];
       const sx = sc * rr(0.85, 1.15), sz = sc * rr(0.85, 1.15);
-      push('rock' + v, F.geo.rock[v], F.mat.rock, x, y, z, sx, sc * sy, sz, rng() * 6.28, rr(-0.12, 0.12), rr(-0.12, 0.12), tint);
+      const item = push('rock' + v, F.geo.rock[v], F.mat.rock, x, y, z, sx, sc * sy, sz, rng() * 6.28, rr(-0.12, 0.12), rr(-0.12, 0.12), tint);
+      procRocks.push({ zone: curZone, x: x, z: z, y: y, sc: sc, r: Math.max(sx, sz), item: item, hidden: false });
       flora.rock.push({ x: x, z: z, r: Math.max(sx, sz) });
       if (sc >= 1.6 && !o.noSolid) solids.push({ x: x, z: z, r: Math.max(sx, sz) * (sc < 2.4 ? 0.80 : 0.96), top: y + sc * sy * 0.98 });   // 大石 0.96×实际水平缩放（贴面不穿）；小石 0.8× 留出石缝可过
       return y;
@@ -327,6 +334,62 @@
       ENVGLB.planItems = glbPlan;      // 调试/验收：每个 glb 实例的 {kind, zone, x, y, z, rotY, sc}
     }
 
+    // ============================================================ Blender glb 高模活石：顶替旧低模大石（核心礁区 4 / 珊瑚花园 2 / 沉船区 0）
+    // 选旧程序化大石（sc≥1.85，同位置）→ 放 1 个更大的 glb 礁石（宽 = 旧石直径×1.02，夹 3~8m）→ 旧实例缩 0 埋到地下；
+    // 新礁石包围盒范围内的其它旧石一并隐藏（solids / flora.rock / 珊瑚锚点全部不变；rng 只在 glbPlan 之后追加，旧布局不变）。
+    const glbRockPlan = [], hiddenProcRocks = [];
+    if (GLB_ON) {
+      const ROCK_COUNTS = MOBILE ? { 4: 7, 2: 6, 0: 3 } : { 4: 9, 2: 8, 0: 5 };   // 桌面 22 / 手机 16 个（3~8m）
+      const ZC = { 0: [40, 54], 2: [108, -54], 4: [0, -6] };
+      const chosen = [];
+      for (const zk of [4, 2, 0]) {
+        const cc = ZC[zk], cand = [];
+        for (let i = 0; i < procRocks.length; i++) {
+          const p = procRocks[i];
+          if (p.zone !== zk || p.sc < 1.85) continue;
+          if (zk === 0 && Math.hypot(p.x - 40, p.z - 54) < 11.5) continue;    // 不压沉船船体
+          cand.push(p);
+        }
+        cand.sort((a, b) => (b.sc - a.sc) || (Math.hypot(a.x - cc[0], a.z - cc[1]) - Math.hypot(b.x - cc[0], b.z - cc[1])));
+        let n = 0;
+        for (let ci = 0; ci < cand.length && n < ROCK_COUNTS[zk]; ci++) {
+          const p = cand[ci];
+          const sc = Math.max(3.0, Math.min(8.0, 2.0 * p.r * 1.02)), rNew = sc * 0.5;
+          let bad = false;
+          for (let k = 0; k < chosen.length; k++) { const q = chosen[k]; if (Math.hypot(q.x - p.x, q.z - p.z) < (q.r + rNew) * 0.62) { bad = true; break; } }
+          if (bad) continue;
+          const kind = ENV_ROCK_KINDS[(glbRockPlan.length + zk) % ENV_ROCK_KINDS.length];
+          glbRockPlan.push({ kind: kind, zone: zk, x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +sb(p.x, p.z).toFixed(3), sc: +sc.toFixed(3), r: rNew,
+            rotY: +(rng() * 6.2832).toFixed(3), tiltX: +rr(-0.03, 0.03).toFixed(3), tiltZ: +rr(-0.03, 0.03).toFixed(3), hides: 0 });
+          chosen.push({ x: p.x, z: p.z, r: rNew });
+          n++;
+        }
+      }
+      let hidN = 0;
+      for (let qi = 0; qi < glbRockPlan.length; qi++) {
+        const q = glbRockPlan[qi];
+        for (let i = 0; i < procRocks.length; i++) {
+          const p = procRocks[i];
+          if (p.hidden || (p.zone !== 0 && p.zone !== 2 && p.zone !== 4)) continue;
+          if (Math.hypot(p.x - q.x, p.z - q.z) < q.r * 0.80 + p.r * 0.15) { p.hidden = true; p.item[10] = 1; q.hides++; hidN++; }
+        }
+        hiddenProcRocks.push({ kind: q.kind, zone: q.zone, x: q.x, z: q.z, r: q.r, hides: q.hides });
+      }
+      // 统计三区旧低模大石（sc≥1.85）总数 / 被隐藏数，剩余未顶替的略缩 0.72×（「降低」，collision 不变）
+      let procBig = 0, procBigHidden = 0, procBigShrunk = 0;
+      for (let i = 0; i < procRocks.length; i++) {
+        const p = procRocks[i];
+        if (p.zone !== 0 && p.zone !== 2 && p.zone !== 4) continue;
+        if (p.sc < 1.85) continue;
+        procBig++;
+        if (p.hidden) { procBigHidden++; continue; }
+        if (p.sc > 0) { p.item[3] *= 0.72; p.item[4] *= 0.72; p.item[5] *= 0.72; p.item[1] -= 0.10 * p.sc; procBigShrunk++; }   // 缩到 0.72×、略沉入沙面
+      }
+      ENVGLB.rockPlan = glbRockPlan.length; ENVGLB.rockPlanItems = glbRockPlan; ENVGLB.hiddenProc = hidN;
+      ENVGLB.procBig = procBig; ENVGLB.procBigHidden = procBigHidden; ENVGLB.procBigShrunk = procBigShrunk;
+      ENVGLB.planItems = glbPlan;
+    }
+
     // ============================================================ 实例化
     let inst = 0;
     for (const [key, b] of buckets.entries()) {
@@ -335,6 +398,13 @@
       const col = new THREE.Color();
       for (let i = 0; i < b.items.length; i++) {
         const it = b.items[i];
+        if (it[10]) {                       // 被 glb 高模活石顶替的旧低模大石：实例缩 0 并埋到地下 500m（visible=false 等价；solids 不变）
+          E.set(0, 0, 0, 'YXZ'); Q.setFromEuler(E);
+          M.compose(V.set(it[0], it[1] - 500, it[2]), Q, SC.set(0.0001, 0.0001, 0.0001));
+          mesh.setMatrixAt(i, M);
+          col.setHex(0xffffff); mesh.setColorAt(i, col);
+          continue;
+        }
         E.set(it[7], it[6], it[8], 'YXZ');
         Q.setFromEuler(E);
         M.compose(V.set(it[0], it[1], it[2]), Q, SC.set(it[3], it[4], it[5]));
@@ -354,16 +424,16 @@
 
     // ============================================================ glb 异步加载 + 到货后实例化（不阻塞开局）
     const glbZoneGroups = {};
-    for (const zk of [2, 4]) {
+    for (const zk of [0, 2, 4]) {
       const g = new THREE.Group();
-      g.name = zk === 2 ? 'glbCoralGarden' : 'glbCoreReef';
+      g.name = zk === 0 ? 'glbWreckRocks' : (zk === 2 ? 'glbCoralGarden' : 'glbCoreReef');
       g.userData.zone = zk;                    // 与 InstancedMesh 一样按分区裁剪（update 里 group.children 循环）
       glbZoneGroups[zk] = g;
     }
     let glbAttached = false;
     function attachGlbZone() {
       if (glbAttached) return; glbAttached = true;
-      group.add(glbZoneGroups[2]); group.add(glbZoneGroups[4]);
+      group.add(glbZoneGroups[0]); group.add(glbZoneGroups[2]); group.add(glbZoneGroups[4]);
     }
     function tuneGlbMaterials(src) {            // 共享材质只改一次（clone 共享引用）：贴图各向异性 + 环境反射强度同鱼 glb
       src.traverse(o => {
@@ -401,6 +471,31 @@
         if (p.isRock) {                        // 与 addRock 一致：大石加碰撞（按 glb 实际包围盒，略收 0.82 留缝）
           solids.push({ x: p.x, z: p.z, r: Math.max(size.x, size.z) * 0.5 * p.sc * 0.82, top: wrap.position.y + size.y * p.sc * 0.92 });
         }
+        ENVGLB.instances++;
+      }
+      attachGlbZone();
+      applyGlbShadows();
+    }
+    function addRockInstances(kind, gltf) {     // 高模活石：单位宽 1.0、原点=底面中心 → 按 sc 米缩放；压入沙面 5%·sc 保证包围盒底 ≤ 沙面
+      const src = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+      if (!src) throw new Error(kind + '.glb: no scene');
+      src.updateMatrixWorld(true);
+      tuneGlbMaterials(src);
+      const box = new THREE.Box3().setFromObject(src);
+      const items = glbRockPlan.filter(p => p.kind === kind);
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        const inst = src.clone(true);
+        const wrap = new THREE.Group();
+        wrap.name = 'envrock_' + kind + '_' + p.zone + '_' + i;
+        const sink = 0.05 * p.sc;              // sc 6 → 压 0.30m（> ±0.03rad 倾斜最多抬起 ~0.02·sc）
+        wrap.position.set(p.x, p.y - box.min.y * p.sc - sink, p.z);
+        wrap.rotation.set(p.tiltX, p.rotY, p.tiltZ);
+        wrap.scale.setScalar(p.sc);
+        wrap.userData.envGlb = kind; wrap.userData.zone = p.zone; wrap.userData.sc = p.sc;
+        wrap.add(inst);
+        glbZoneGroups[p.zone].add(wrap);
+        glbShadowRoots.push(wrap);
         ENVGLB.instances++;
       }
       attachGlbZone();
@@ -459,10 +554,12 @@
       const t0 = envNow();
       if (wreckPending) loadEnvGlb('wreck', t0, addWreckGlb);
       for (const kind of ENV_CORAL_KINDS) loadEnvGlb(kind, t0, (gltf) => addGlbInstances(kind, gltf));
+      for (const kind of ENV_ROCK_KINDS) loadEnvGlb(kind, t0, (gltf) => addRockInstances(kind, gltf));
     }
 
     return {
       group: group, solids: solids, zones: zones, flora: flora, instances: inst, meshes: buckets.size, glbPlan: glbPlan.length,
+      rockPlan: glbRockPlan, hiddenProcRocks: hiddenProcRocks,
       envGlb: () => DSF.envGlb.info(),
       update: function (t, dt, camera) {
         if (F.setTime) F.setTime(t);
