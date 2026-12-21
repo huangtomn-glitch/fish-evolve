@@ -6284,6 +6284,9 @@ window.DSF = window.DSF || {};
         // glb 的 alphaMode=BLEND 材质被 GLTFLoader 设成 depthWrite=false：本场景里雾幕等 renderOrder=1 的透明层在其后绘制、
         // 会盖住不写深度的半透明面（虾 body .98/fin .94 曾几乎看不见）；与程序化鱼鳍（depthWrite:true）统一：近不透明（≥0.9）写深度
         if (c.transparent && c.opacity >= 0.9) c.depthWrite = true;
+        // 水母：伞盖/口腕半透明（0.45/0.60）+ 双面 + 不写深度，普通 alpha 混合下前后层按绘制顺序乱叠 → 深蓝多面体；
+        // 改加色混合（与绘制顺序无关，浅蓝白发亮透光），保留深度测试/雾
+        if (kind === 'jelly' && c.transparent) { c.blending = THREE.AdditiveBlending; c.depthWrite = false; c.needsUpdate = true; }
         c.userData = Object.assign({}, m.userData, { glb: true, baseHex: c.emissive ? c.emissive.getHex() : 0, baseEm: c.emissiveIntensity || 0 });
         if (waveU && c.isMeshStandardMaterial) injectWave(c);
         mats.push(c);

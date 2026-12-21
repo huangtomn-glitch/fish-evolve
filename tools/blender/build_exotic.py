@@ -698,22 +698,52 @@ BONES_STINGRAY = [
 TENT_BONES = ["tentA", "tentB", "tentC", "tentD"]
 
 
-def geo_jelly(hi):
-    mb = ExMB()
-    seg = 32 if hi else 22
-    prof = [(0.0, 0.465), (0.09, 0.457), (0.18, 0.428), (0.26, 0.372), (0.32, 0.296), (0.355, 0.213),
+def jelly_bell_profile(sub=1):
+    """伞盖轮廓（外伞顶→伞缘→内伞顶）控制点做 Catmull-Rom 细分（每段插 sub 个点）。
+    lo：33 环 × 48 段，伞缘 8 瓣浪边每瓣 6 段；hi：同 33 环 × 72 段（烘焙源）。"""
+    ctrl = [(0.0, 0.465), (0.09, 0.457), (0.18, 0.428), (0.26, 0.372), (0.32, 0.296), (0.355, 0.213),
             (0.362, 0.148), (0.345, 0.090), (0.312, 0.062), (0.296, 0.070), (0.312, 0.105), (0.332, 0.160),
             (0.322, 0.232), (0.272, 0.312), (0.195, 0.372), (0.098, 0.404), (0.0, 0.414)]
+    if sub <= 0:
+        return ctrl
+    out = [ctrl[0]]
+    n = len(ctrl)
+    for i in range(n - 1):
+        p0 = ctrl[max(i - 1, 0)]
+        p1 = ctrl[i]
+        p2 = ctrl[i + 1]
+        p3 = ctrl[min(i + 2, n - 1)]
+        m1 = (0.5 * (p2[0] - p0[0]), 0.5 * (p2[1] - p0[1])) if i > 0 else (0.0, 0.0)
+        m2 = (0.5 * (p3[0] - p1[0]), 0.5 * (p3[1] - p1[1])) if i + 1 < n - 1 else (0.0, 0.0)
+        for j in range(1, sub + 1):
+            t = j / (sub + 1.0)
+            t2 = t * t
+            t3 = t2 * t
+            h00 = 2 * t3 - 3 * t2 + 1
+            h10 = t3 - 2 * t2 + t
+            h01 = -2 * t3 + 3 * t2
+            h11 = t3 - t2
+            r = h00 * p1[0] + h10 * m1[0] + h01 * p2[0] + h11 * m2[0]
+            z = h00 * p1[1] + h10 * m1[1] + h01 * p2[1] + h11 * m2[1]
+            out.append((max(0.0, r), z))
+    out.append(ctrl[-1])
+    return out
+
+
+def geo_jelly(hi):
+    mb = ExMB()
+    seg = 72 if hi else 48          # lo 从 22 → 48 段：8 瓣浪边每瓣 6 段，伞缘不再折线化
+    prof = jelly_bell_profile(1)    # 17 控制点 → 33 环（外伞 + 内伞）
 
     def flute(phi, r, z):
         k = clamp((0.20 - z) / 0.14)
-        return r * (1.0 + 0.030 * math.sin(8.0 * phi) * k), z + 0.012 * math.sin(8.0 * phi + 0.6) * k
+        return r * (1.0 + 0.026 * math.sin(8.0 * phi) * k), z + 0.008 * math.sin(8.0 * phi + 0.6) * k
 
     revolve(mb, prof, "body", "root", seg=seg, flute=flute)
 
     # ---- 内伞核心（ring 槽：暖粉橙）
     ellipsoid(mb, (0.0, 0.0, 0.312), (0.150, 0.150, 0.085), "ring", "root",
-              seg=16 if hi else 12, rings=9 if hi else 6)
+              seg=22 if hi else 16, rings=11 if hi else 9)
 
     # ---- 口腕 8 条（fin 槽：淡粉紫，4 长 4 短）
     for k in range(8):
@@ -727,11 +757,11 @@ def geo_jelly(hi):
             rz_ = [(0.050, 0.285), (0.078, 0.240), (0.062, 0.195), (0.088, 0.150), (0.072, 0.108)]
             rr_ = [0.036, 0.044, 0.034, 0.030, 0.010]
         ctrl = [(r * cx, r * cy, z) for (r, z) in rz_]
-        n = 10 if hi else 6
-        sweep(mb, cr_pts(ctrl, n), lerp_radii(rr_, n), "fin", "root", sides=8 if hi else 7, up=(0, 0, 1))
+        n = 12 if hi else 9
+        sweep(mb, cr_pts(ctrl, n), lerp_radii(rr_, n), "fin", "root", sides=10 if hi else 8, up=(0, 0, 1))
 
     # ---- 16 条细触手（按象限归 4 根触手骨）
-    n = 8 if hi else 5
+    n = 9 if hi else 6
     for k in range(16):
         ang = 2 * math.pi * (k + 0.5) / 16.0
         q = int((ang / (math.pi * 0.5)) % 4.0)
@@ -1280,19 +1310,20 @@ def mats_jelly(name):
     tri = n.sub(1.0, n.abs_(n.sub(n.mul(f, 2.0), 1.0)))
     canal = n.mul(n.sstep(0.955, 0.995, tri), n.mul(n.sstep(0.04, 0.10, r), n.sstep(0.10, 0.16, n.z)))
     n1 = n.noise(n.obj, 6.0, detail=3.0)
-    col = n.mix(n.sstep(0.35, 0.70, n1), srgb(0.42, 0.72, 0.90), srgb(0.66, 0.86, 0.95))
-    col = n.mix(n.mul(canal, 0.65), col, srgb(0.85, 0.95, 1.0))
-    col = n.mix(n.mul(n.sstep(0.145, 0.075, n.z), 0.75), col, srgb(0.78, 0.70, 0.94))
-    col = n.mix(n.mul(n.sstep(0.405, 0.46, n.z), 0.5), col, srgb(0.82, 0.93, 0.98))
+    # 浅蓝白透亮色（原 0.42/0.72/0.90 偏深蓝，叠加 0.72 alpha + 不写深度后发暗发灰）
+    col = n.mix(n.sstep(0.35, 0.70, n1), srgb(0.62, 0.85, 0.97), srgb(0.84, 0.95, 1.0))
+    col = n.mix(n.mul(canal, 0.65), col, srgb(0.96, 0.99, 1.0))
+    col = n.mix(n.mul(n.sstep(0.145, 0.075, n.z), 0.75), col, srgb(0.88, 0.85, 0.99))
+    col = n.mix(n.mul(n.sstep(0.405, 0.46, n.z), 0.5), col, srgb(0.92, 0.98, 1.0))
     n.finish(col, rough=0.16, height=n.noise(n.obj, 16.0, detail=2.0), bstr=0.15, bdist=0.004)
     bell = n.mat
     n = NB(name + "_oral", rough=0.20, spec=0.5)
-    col = n.mix(n.sstep(0.20, 0.29, n.z), srgb(0.93, 0.80, 0.94), srgb(0.80, 0.68, 0.92))
-    col = n.mix(n.mul(n.sstep(0.06, -0.06, n.z), 0.6), col, srgb(0.96, 0.88, 0.95))
+    col = n.mix(n.sstep(0.20, 0.29, n.z), srgb(0.97, 0.90, 0.99), srgb(0.88, 0.82, 0.98))
+    col = n.mix(n.mul(n.sstep(0.06, -0.06, n.z), 0.6), col, srgb(0.98, 0.94, 1.0))
     n.finish(col, rough=0.20, height=n.noise(n.obj, 30.0, detail=2.0), bstr=0.2, bdist=0.004)
     oral = n.mat
     n = NB(name + "_core", rough=0.35)
-    col = n.mix(n.sstep(0.35, 0.65, n.noise(n.obj, 14.0, detail=2.0)), srgb(0.92, 0.52, 0.46), srgb(0.98, 0.72, 0.62))
+    col = n.mix(n.sstep(0.35, 0.65, n.noise(n.obj, 14.0, detail=2.0)), srgb(0.97, 0.58, 0.62), srgb(1.0, 0.80, 0.78))
     n.finish(col, rough=0.35)
     core = n.mat
     return [bell, oral, _unused(name + "_tail"), _unused(name + "_eye"), core]
@@ -1413,7 +1444,7 @@ SPECS = {
     "stingray": {"zh": "刺鳐", "en": "Stingray", "geo": geo_stingray, "mats": mats_stingray, "bones": BONES_STINGRAY,
                  "alpha": {}, "cam": (1.65, -1.55, 0.95), "target": (0.0, 0.0, 0.0)},
     "jelly": {"zh": "水母", "en": "Jellyfish", "geo": geo_jelly, "mats": mats_jelly, "bones": BONES_JELLY,
-              "alpha": {"body": 0.72, "fin": 0.80}, "cam": (1.92, -1.82, 0.42), "target": (0.0, 0.0, 0.02)},
+              "alpha": {"body": 0.45, "fin": 0.60}, "cam": (1.92, -1.82, 0.42), "target": (0.0, 0.0, 0.02)},
     "octopus": {"zh": "章鱼", "en": "Octopus", "geo": geo_octopus, "mats": mats_octopus, "bones": BONES_OCTOPUS,
                 "alpha": {}, "cam": (1.30, -1.25, 1.05), "target": (0.04, 0.0, -0.01)},
     "squid": {"zh": "鱿鱼", "en": "Squid", "geo": geo_squid, "mats": mats_squid, "bones": BONES_SQUID,
