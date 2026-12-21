@@ -6512,6 +6512,27 @@ window.DSF = window.DSF || {};
     wrasse:     { ampK: 0.78, freqK: 1.2,  tailK: 0.9,  wagK: 0.62 },
   };
 
+  // 姿态约束（n1）：pitch=垂直运动俯仰上限(rad)、roll=转弯侧倾上限(rad)、yawWob=摆头幅度倍率、fixedYaw=true 不随 dir 掉头
+  // 按体型/习性分档：河豚/翻车鱼/刺鳐小角度；金枪鱼/海豚/虎鲸/鲨鱼/鲸鲨最大(±0.35 上限)；海马直立、螃蟹贴底、水母垂直 均不俯仰/侧倾
+  const POSE = {
+    default:    { pitch: 0.35, roll: 0.25, yawWob: 1 },
+    puffer:     { pitch: 0.16, roll: 0.10 },
+    sunfish:    { pitch: 0.15, roll: 0.12 },
+    seahorse:   { pitch: 0,    roll: 0,    yawWob: 0.25 },          // 直立：只随 dir 缓慢转身 + 微摆
+    crab:       { pitch: 0,    roll: 0,    yawWob: 0.4 },           // 贴底横爬：永远水平
+    jelly:      { pitch: 0,    roll: 0,    yawWob: 0.2, fixedYaw: true },   // 垂直脉动：不掉头、不侧倾
+    turtle:     { pitch: 0.18, roll: 0,    yawWob: 0.5 },           // 桨翼推进：不整体翻滚
+    manta:      { pitch: 0.18, roll: 0,    yawWob: 0.35 },
+    stingray:   { pitch: 0.15, roll: 0,    yawWob: 0.45 },
+    octopus:    { pitch: 0.14, roll: 0,    yawWob: 0.45 },
+    squid:      { pitch: 0.22, roll: 0.08, yawWob: 0.6 },
+    shrimp:     { pitch: 0.28, roll: 0.12, yawWob: 0.7 },
+    hammerhead: { pitch: 0.34, roll: 0.22 },
+    whaleshark: { pitch: 0.32, roll: 0.20 },
+    dolphin:    { pitch: 0.35, roll: 0.25 },
+  };
+  for (const _pk in POSE) { const _pd = POSE.default; if (POSE[_pk] !== _pd) for (const _dk in _pd) if (POSE[_pk][_dk] === undefined) POSE[_pk][_dk] = _pd[_dk]; }
+
     // 异形骨骼动画（参数照搬 tools/gltf_preview.html 的 EXO_ANIM；骨骼绕世界轴旋转、root/外套膜缩放）
     // t 为局部拍频相位：频率 ∝ f.flap（phase 按 f.freqK 折算回 f.flap 基准；蝠鲼/刺鳐按 f.flap*0.5），幅度 × spdK
     function exoReset(g) {
@@ -6615,31 +6636,44 @@ window.DSF = window.DSF || {};
         return;
       }
     }
-    // glb 骨骼鱼「S 形身体行波 + 转向弯身」（v4.6）：
+    // glb 骨骼鱼「S 形身体行波 + 转向弯身」（v4.6；n1 速度同步）：
     //   · 行波：每根骨骼 quaternion = restQ · R(axis, A_i·aK·kAmp·sin(θ − lag_i) + bend_i)
     //     A_i 头 0.02 → 尾 0.28 rad（GLB_BONE_AMP），lag 逐节 0.62 rad（6 节 ≈ 半波）→ 从头传到尾的 S 形；层级叠加后尾鳍摆幅最大
-    //   · θ：内部时钟 f._wPh，角速度 = flapBase·flapK·freqK·0.58·速度系数，封顶 GLB_WAVE_MAX=4.5 rad/s（旧版小鱼 7~13 rad/s 出虚影）
+    //   · θ：内部时钟 f._wPh，角速度 = 巡航拍频(2.2·freqK) × 实际速度比(spd)，封顶 GLB_WAVE_MAX=4.5 rad/s：
+    //     慢游慢摆、冲刺(1.85×)/追猎(2.5×)快摆、停下(spd→0)渐停（旧版固定 flapBase×0.58，小鱼 7~13 rad/s 被压到 4.5 恒定，快慢没区别）
+    //   · 幅度 kAmp：SWIM.ampK × 速度淡入(spd/0.9) × 追击系数（_alerted/FLEE/HUNT/ATTACK/dash → ×1.2）
+    //   · 异形骨架：内部时钟 f._wPh = f.flapBase×mult（蝠鲼/刺鳐×0.5）× 速度比（封顶 max(基准,4.5)）；幅度 (0.45+0.55·min(1,spd))×追击系数
     //   · 转向：按 f.yawV（偏航角速度 rad/s）叠向转弯内侧的 C 形弯身（每节最大 GLB_TURN_BEND=0.12 rad，尾端加权），f._bendS 平滑衰减
     //   · SWIM.ampK：河豚(0.22)/翻车鱼(0.15)/狮子鱼(0.35) 只微动，鳗形放大；vertical（海豚/虎鲸）绕侧向轴上下拍
     //   · dt>0 推进内部时钟；dt=0 保持当前姿势；dt 未传（外部采样）→ 直接用 phase
     function wagGlb(f, phase, spdK, dt) {
       const g = f.glb; if (!g) return;
       const k = spdK === undefined ? 1 : spdK;
+      const sp = f.sp || SPECIES[f.kind] || {};
+      const refSp = Math.max(0.8, ((sp.speed ? (sp.speed[0] + sp.speed[1]) * 0.5 : 1.5)) * (f.scale || 1));   // 该种巡航速（中值×scale）
+      // 速度比：NPC 用实际 f.speed / refSp；玩家（state='player'）用调用方 spdK 换算（main.js 的 spdK 0.55..1.13 ↔ 0..1.05 全速）
+      // 摆姿/采样工具会把 speed 与 baseSpeed 都置 0（不是真停）→ 按 0.85 巡航给相位；真停（speed→0 且 baseSpeed>0）时 spd→0 尾渐停
+      const spd = f.state === 'swim' && f.speed !== undefined
+        ? (f.baseSpeed > 0 ? Math.max(0, Math.min(2.5, f.speed / refSp)) : 0.85)
+        : Math.max(0, Math.min(2.5, (k - 0.55) / 0.55));
+      const chase = (f._alerted || f.ai === 'FLEE' || f.ai === 'HUNT' || f.ai === 'ATTACK' || (f.dash || 0) > 0) ? 1.2 : 1;   // 被追/捕食：幅度 ×1.2
+      const freqK = f.freqK || 1;
       if (g.exo) {   // 异形骨架：按种类驱动骨名映射（quaternion / scale）
         exoReset(g);
-        const freqK = f.freqK || 1;
-        const t = (phase / freqK) * ((f.kind === 'manta' || f.kind === 'stingray') ? 0.5 : 1);   // f.flap 基准相位；蝠鲼/刺鳐 ×0.5
-        wagExo(g, f.kind, t, k);
+        const mult = (f.kind === 'manta' || f.kind === 'stingray') ? 0.5 : 1;      // 蝠鲼/刺鳐翼拍取 f.flap 基准的一半
+        const baseT = Math.max(0.6, f.flapBase || 3.5) * mult;                     // 巡航相位速度(rad/s)：turtle 3.5 / manta 0.8 / jelly 3.5 / crab 3.0 / seahorse 9…
+        if (f._wPh === undefined) f._wPh = (phase / freqK) * mult;
+        if (dt !== undefined && dt > 0) f._wPh += Math.min(Math.max(baseT, GLB_WAVE_MAX), baseT * spd) * dt;   // 与速度同步；快拍异形不超过自身基准
+        else if (dt === undefined) f._wPh = (phase / freqK) * mult;
+        wagExo(g, f.kind, f._wPh, (0.45 + 0.55 * Math.min(1, spd)) * chase);
         return;
       }
       const swp = SWIM[f.kind] || {};
       const ampK = swp.ampK === undefined ? 1 : swp.ampK;
       const aK = ampK < 0.6 ? ampK : Math.min(1.35, 0.72 + 0.32 * ampK);        // 低幅种类原样（河豚/翻车鱼/鲨微动），常规鱼 0.9~1.1
-      const freqK = swp.freqK === undefined ? 1 : swp.freqK;
-      const kSpd = 0.62 + 0.38 * Math.min(1.5, k);                              // 游速→幅度/频率系数（0.81~1.19）
-      const kAmp = aK * kSpd;
-      const rateW = Math.max(0.6, (f.flapBase || 4)) * (f.flapK || 1) * freqK * 0.58 * kSpd;
-      const rate = Math.max(0.8, Math.min(GLB_WAVE_MAX, rateW));
+      const nominal = 2.2 * Math.max(0.6, Math.min(1.5, freqK));                 // 巡航相位速度(rad/s)：sardine 3.3 / tuna 3.1 / shark 2.6 / whaleshark 1.3
+      const rate = Math.max(0, Math.min(GLB_WAVE_MAX, nominal * spd));           // 速度联动 + 4.5 rad/s 封顶（防虚影）；spd→0 尾渐停
+      const kAmp = aK * Math.max(0, Math.min(1, spd / 0.9)) * chase;             // 幅度：速度淡入（停下→0）× 追击系数
       if (dt !== undefined && dt > 0) {
         if (f._wPh === undefined) f._wPh = f.phase || 0;
         f._wPh += rate * dt;
@@ -6730,6 +6764,7 @@ window.DSF = window.DSF || {};
         catchR: built.len * 0.52 + 0.45,
         scale: opts.scale || 1,
         visYaw: dir > 0 ? 0 : Math.PI, turnV: 0, yawV: 0, bankV: 0,   // yawV=角速度（阻尼惯性），bankV=平滑侧倾
+        pitchV: 0, _vyS: 0, _lyPrev: y, _head0: dir > 0 ? 0 : Math.PI,   // n1：平滑俯仰 / 垂向速度估计 / 上一帧 laneY / 初始朝向（水母不掉头）
         flapK: 1,
         _fleeZ: 0, _fleeYawT: 0, _fleeYaw: 0, _wasAlerted: false, _turnCd: 0,   // 受惊逃跑偏折 / 群居回头冷却
       };
@@ -6755,11 +6790,16 @@ window.DSF = window.DSF || {};
         const pect = Math.abs(fin.rotation.y || 0) > 0.3;
         return { fin, pect, ph: k * 1.6 + 0.4, amp: pect ? 0.24 + 0.03 * (k % 2) : 0.10 + 0.02 * (k % 2), spd: pect ? 1.65 : 0.45 };
       });
+      // 异形基础姿态（n1）：螃蟹贴底横爬（上下起伏≈0，出生就贴地）；海马直立只微前行（起伏/横摆收小）
+      if (kind === 'crab') { f.wobA = Math.min(f.wobA, 0.04); f.wobZ = Math.min(f.wobZ, 0.15); }
+      if (kind === 'seahorse') { f.wobA = Math.min(f.wobA, 0.12); f.wobZ = Math.min(f.wobZ, 0.15); }
       const fy0 = floorMinY(f, x, laneZ);
-      if (f.y < fy0) { f.y = fy0; f.laneY = fy0; }
+      if (f.y < fy0 || kind === 'crab') { f.y = fy0; f.laneY = fy0; }
+      f._lyPrev = f.y;
       f.baseSpeed = f.speed;
       f.root.position.set(x, f.y, laneZ);
       f.root.rotation.y = dir > 0 ? 0 : Math.PI;
+      f.root.rotation.order = 'YZX';   // n1：先体轴俯仰(Z)/滚转(X) 后偏航(Y) → roll 恒绕鱼体纵轴、pitch 恒绕侧轴（旧 XYZ 在 yaw≠0/π 时 bank 会变成抬头/低头）
       f.root.scale.setScalar(f.scale);
       scene.add(f.root);
       list.push(f);
@@ -6863,27 +6903,49 @@ window.DSF = window.DSF || {};
             f._fleeYaw += (f._fleeYawT - f._fleeYaw) * Math.min(1, dt * 5);
           } else f._fleeYaw += (0 - f._fleeYaw) * Math.min(1, dt * 2.2);
           f.x += f.dir * f.speed * dt;
+          // 螃蟹贴底横爬（n1）：laneY 恒等于海床贴地下限（不随追逐/躲避上升），配合 wobA≈0.04 不再浮起
+          if (f.kind === 'crab') f.laneY = floorMinY(f, f.x, f.laneZ);
           if (!sp.big) { f.y = f.laneY + Math.sin(t * f.wobF + f.phase) * f.wobA; f.z = f.laneZ + Math.sin(t * f.wobF * 0.6 + f.phase * 1.7) * f.wobZ; }
           else { f.y = f.laneY + Math.sin(t * f.wobF * 0.7 + f.phase) * f.wobA; f.z = f.laneZ + Math.sin(t * f.wobF * 0.5 + f.phase * 1.3) * f.wobZ; }
           f.root.position.set(f.x, f.y, f.z);
           const wob = Math.sin(t * f.wobF + f.phase);
           const swK = SWIM[f.kind] || {};
-          const wagK = swK.wagK === undefined ? 1 : swK.wagK;
-          const targetYaw = (f.dir > 0 ? 0 : Math.PI) + wob * 0.085 * wagK + (sp.noWag ? 0 : -Math.sin(f.swimClock * 0.5 + f.phase + 0.5) * 0.16 * wagK) + f._fleeYaw;
-          if (f.visYaw === undefined) f.visYaw = targetYaw;
-          let dY = targetYaw - f.visYaw; while (dY > Math.PI) dY -= Math.PI * 2; while (dY < -Math.PI) dY += Math.PI * 2;
+          const pose = POSE[f.kind] || POSE.default;
+          const wagK = (swK.wagK === undefined ? 1 : swK.wagK) * pose.yawWob;
+          // ---- n1 姿态 1) 航向平滑（不含摆头摆动）：目标 = dir 方向 + 受惊偏折；P 控制 + 角速度惯性(12/s)，大角度转向留弧线 ----
+          if (f.visYaw === undefined) f.visYaw = f.dir > 0 ? 0 : Math.PI;
+          if (f._head0 === undefined) f._head0 = f.visYaw;
+          const headTgt = pose.fixedYaw ? f._head0 : ((f.dir > 0 ? 0 : Math.PI) + f._fleeYaw);   // 水母不掉头（保持垂直脉动，不 180° 翻转）
+          let dY = headTgt - f.visYaw; while (dY > Math.PI) dY -= Math.PI * 2; while (dY < -Math.PI) dY += Math.PI * 2;
           const sizeK = Math.min(1, f.len * (f.scale || 1) / 3.2);                 // 小鱼灵活、大物迟缓
-          const turnRate = 10.5 - 7.4 * sizeK;
-          // 角速度阻尼：期望角速度来自逐步追 targetYaw 的 P 控制，yawV 带惯性逼近 → 转向/回头有加速与余摆，不再瞬转
-          const wantV = Math.max(-turnRate * 1.25, Math.min(turnRate * 1.25, dY * 8));
-          f.yawV += (wantV - f.yawV) * Math.min(0.45, dt * (f._alerted ? 9 : 7));   // 限幅保证低帧率(dt≤0.05)下二阶滤波仍稳定
+          const turnRate = 8.6 - 5.6 * sizeK;                                       // rad/s：沙丁鱼≈6.3 · 金枪鱼≈4.2 · 鲨鱼/鲸≈3.0
+          const rateLim = Math.min(turnRate, 0.19 / Math.max(0.001, dt));           // 每帧 yaw 步进 ≤0.19 rad（+摆头≤0.06 → 总 <0.25，低帧率也不瞬转）
+          const wantV = Math.max(-rateLim, Math.min(rateLim, dY * 7));
+          f.yawV += (wantV - f.yawV) * Math.min(0.6, dt * 12);
+          if (f.yawV > rateLim) f.yawV = rateLim; else if (f.yawV < -rateLim) f.yawV = -rateLim;
           f.visYaw += f.yawV * dt; f.turnV = f.yawV;
-          f.root.rotation.y = f.visYaw;
-          const bankT = Math.max(-0.4, Math.min(0.4, -f.yawV * 0.075));            // 目标侧倾（转弯向内侧倾）
-          f.bankV += (bankT - f.bankV) * Math.min(1, dt * 6);                      // 侧倾用 lerp 平滑，代替瞬时
+          // 摆头摆动（体波/尾摆伴生）直接叠加到输出，不进入航向滤波 → 不会为追摆动目标而抖
+          const yawWob = (wob * 0.085 + (sp.noWag ? 0 : -Math.sin(f.swimClock * 0.5 + f.phase + 0.5) * 0.16)) * wagK;
+          f.root.rotation.y = f.visYaw + yawWob;
+          // ---- 2) 垂直运动 → 俯仰：laneY 高度变化率（8/s 平滑）+ wobble 垂向速度×0.07（微幅起伏）；贴地余量不足自动收小，尾/吻不插沙 ----
+          if (f._lyPrev === undefined) f._lyPrev = f.laneY;
+          const vyLane = Math.max(-2.5, Math.min(2.5, (f.laneY - f._lyPrev) / Math.max(0.008, dt)));
+          f._lyPrev = f.laneY;
+          f._vyS = (f._vyS || 0) + (vyLane - (f._vyS || 0)) * Math.min(1, dt * 8);
+          const vyWob = Math.cos(t * f.wobF + f.phase) * f.wobF * f.wobA;
+          const clearY = f.y - floorMinY(f, f.x, f.z);                              // 距贴地下限的余量（≥0）
+          const halfLen = Math.max(0.35, f.len * (f.scale || 1) * 0.5);
+          const pitchFloor = Math.asin(Math.max(0, Math.min(1, (0.10 + Math.max(0, clearY)) / halfLen)));   // 预留 0.10m 给体高/滚转投影
+          const pitchLim = Math.max(0, Math.min(0.35, pose.pitch, pitchFloor));
+          const pitchTgt = Math.max(-pitchLim, Math.min(pitchLim, Math.atan2(f._vyS + vyWob * 0.07, Math.max(0.9, f.speed))));
+          f.pitchV = (f.pitchV || 0) + (pitchTgt - (f.pitchV || 0)) * Math.min(1, dt * 6);
+          f.pitchV = Math.max(-pitchLim, Math.min(pitchLim, f.pitchV));
+          f.root.rotation.z = f.pitchV;
+          // ---- 3) 转弯 → 向内侧倾（局部滚转绕鱼体纵轴，'YZX' 顺序下与朝向无关）；直游回正；贴地余量小自动收小 ----
+          const rollLim = Math.max(0, Math.min(0.25, pose.roll)) * Math.max(0, Math.min(1, (clearY - 0.14) / 0.6));
+          const bankT = Math.max(-rollLim, Math.min(rollLim, -f.yawV * 0.07));
+          f.bankV += (bankT - f.bankV) * Math.min(1, dt * 6);
           f.root.rotation.x = f.bankV;
-          const tilt = Math.max(-0.5, Math.min(0.5, Math.cos(t * f.wobF + f.phase) * f.wobF * f.wobA * 0.42)) * (sp.big ? 0.55 : 1);
-          f.root.rotation.z = (f.dir > 0 ? 1 : -1) * tilt * (f.kind === 'jelly' ? 0 : 1);
           if (p.tail) {
             const tp = f.swimClock + f.phase;
             const tK = swK.tailK === undefined ? 1 : swK.tailK;
