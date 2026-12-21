@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | ISS-001 | 鼠标点哪鱼游哪但目标点跟着镜头跑，越游越偏 | 目标点用屏幕坐标没锚定世界坐标 | v0.5 | — | 仅人工交互（已无自动脚本） |
 | ISS-002 | 鱼身 S 形摆动完全看不出来（游动 shader 不生效） | 顶点着色器 `smoothstep` 参数反序 | v0.6 | STATIC-013、ASSET-002 | 可自动断言（静态扫描 + 行波骨骼/尾摆幅） |
-| ISS-003 | 水体/光柱/礁石边缘出现白雾、白线或亮边（不同 GPU 表现不一致） | GLSL `smoothstep(edge0,edge1,x)` 反序（规范要求 edge0<edge1，反序为未定义行为） | v0.6 修过游动 shader；**v5.2 仍有 2 处**（`env.js:1579` 沙丁鱼群摆尾权重、`wreck.js:74` 船板条带） | STATIC-013、ASSET-002 | 可自动断言（**当前 FAIL**，只记不修） |
+| ISS-003 | 水体/光柱/礁石边缘出现白雾、白线或亮边（不同 GPU 表现不一致） | GLSL `smoothstep(edge0,edge1,x)` 反序（规范要求 edge0<edge1，反序为未定义行为） | v0.6 修过游动 shader；v5.4 修完剩余 2 处（`env.js` 沙丁鱼群摆尾权重 → `1.0 - smoothstep(-0.7, 0.2, x)`；`wreck.js` 船板条带 → `1.0 - smoothstep(0.0, 0.15, fy)`） | STATIC-013（含 min/*.js 全量扫描）、ASSET-002 | 可自动断言（**PASS**：17 个文件 0 处反序） |
 | ISS-004 | 手机打开慢/黑屏，用户不知道是加载还是坏了 | 首屏初始化过重、无错误浮层与卡住提示 | v0.7 | BOOT-003、MOBILE-001 | 自动断言（boot 时间/零报错）；观感人工 |
 | ISS-005 | 鱼像塑料玩具：清漆/金属反光过强、鳍膜透空成梳子、嘴不可见、眼大、背鳍大、腹鳍悬空 | 全局材质与几何默认值 | v0.8 | STATIC-010、ASSET-002 | 可自动断言（形态/尾鳍像素）；美术观感人工 |
 | ISS-006 | 海底场景扁平：无体积光/焦散/海洋雪/礁石层理 | `env.js` 场景 v2 能力不足 | v0.8（场景 v3） | VISUAL-002、VISUAL-003 | 自动指标（亮度/饱和/色彩）；观感人工 |
@@ -82,23 +82,24 @@
 | ISS-074 | NPC 抖动/抽头；摆尾速度与游速无关（巡游顶死 4.5） | 单帧 yaw 0.481 rad、turnRate 无步进上限、kSpd 只 0.81–1.19× | n1/s2（步进≤0.19、`rate=min(4.5,2.2·freqK·spd)`、幅度随速淡出、追逐 ×1.2） | AI-003、AI-004 | 可自动断言（maxYawStep、tail.rate 曲线、chaseAmp×1.2） |
 | ISS-075 | 海马/螃蟹/水母/海龟/蝠鲼等异形被带着俯仰/侧倾/掉头/离底 | 异形与鱼共用姿态 | n1（seahorse/crab/jelly pitch=roll=0、jelly fixedYaw、crab 贴底、turtle/manta/stingray roll=0） | AI-003、AI-005 | 可自动断言（real.pitch~0/roll~0、crab minBoxClear） |
 | ISS-076 | 掠食者压根不攻击：追不上/4s 就放弃/发现仅 7.2m/咬后 1.6s 冷却+清追击/防重叠环>咬中半径（大鱼被顶在嘴外） | ①追击速度 0.76–0.88× 玩家；②放弃 4s/10.5m；③`senseR=7.2` 固定；④`_restT=1.6`；⑤环 0.46×掠+0.44×玩家 > 咬中 0.32×掠+0.28×玩家+0.3 | d1（阈值 1.02、发现 8.2–13.5m、ALERT→CHASE→ATTACK、放弃 8s/14m + SEARCH 2.5s、`_restT=1.0`、扑咬环收窄到咬中半径−0.1） | AI-006 | 可自动断言（states/bites/maxRest/sense/minD≥biteR−0.25） |
-| ISS-077 | 可猎阈值与图鉴危险阈值不一致：AI 用 1.02×、图鉴/文案用 1.08× | d1 把 `PRED_EDIBLE_K` 1.08→1.02，`predThr()`（图鉴/锁定/小地图）未同步 | **未修（d1 已知取舍）** | STATIC-015 | 可自动断言（**KNOWN_FAIL**，常量比较） |
+| ISS-077 | 可猎阈值与图鉴危险阈值不一致：AI 用 1.02×、图鉴/文案用 1.08× | d1 把 `PRED_EDIBLE_K` 1.08→1.02，`predThr()`（图鉴/锁定/小地图）未同步 | v5.4 统一 `predThr()=player.len*1.02`，图鉴小字「≥Xm 危险」改读 `predThr()` | STATIC-015、UI-001/002、UI-004 | 可自动断言（**PASS**：常量一致，stage0 判定不变） |
 | ISS-078 | 画面不够美：色彩平、焦散淡、光柱弱、珊瑚单色、缺生态细节 | v9 前色彩/光柱/珊瑚/生态参数保守 | v9（色彩分层/金色焦散/18 光柱/8+6 珊瑚色调/GPU 沙丁鱼群/气泡泉/后处理细节/三档降级） | VISUAL-002、VISUAL-003 | 自动指标（亮度/饱和/色彩/近白/暗部）+ 人工 |
 | ISS-079 | 低模纯色大石头太假，核心礁区/花园/沉船区观感差 | 程序化低模岩石无细节 | r2（4 种 metaball 高模活石 reef_rock_a..d，桌面 22 / 手机 15 实例，压沙 5%） | ASSET-006、ASSET-007 | 可自动断言（实例/贴地/零报错）+ 人工 |
 | ISS-080 | 水母像「深蓝多面体」：伞缘折线化、半透明深蓝乱叠、基色偏深 | ①低模 22 段/17 环；②BLEND 0.72/0.80 + depthWrite=false 乱序叠暗；③基色深蓝 | r2（48 段×33 环 4096 面、alpha .45/.60、浅蓝白基色、jelly 材质 AdditiveBlending） | ASSET-006、STATIC-010 | 可自动断言（tris/材质 opacity+blending/覆盖均值）+ 人工 |
 | ISS-081 | 光柱在常规机位完全看不见（0.0% 像素） | ①`gl_FragColor=vec4(col*a,a)` 加色混合实际叠 `col·a²`；②长度 30m 到不了海底；③`along` 把上半段掐掉；④近处 9m 淡出 | w4（`vec4(col,a)` 线性叠加、44m 到海底、近玩家斜束 + 2 宽光幕 + 沉船束、近衰减 0.8–4.5m） | VISUAL-001 | 可自动断言（同帧开/关光柱差 ≥8% 像素提亮） |
 | ISS-082 | 焦散太淡/海雪太暗，远景水体偏暗不够清澈 | 焦散强度与尺度保守、雾/穹顶/海雪色偏暗 | w4（雾/穹顶亮青蓝三层、焦散金斑更大更亮、海雪提亮+闪烁点、sat 1.16/1.24/1.30） | VISUAL-002、VISUAL-003 | 自动指标 + 人工 |
 | ISS-083 | Safari 打开报 `Load failed`/`Failed to fetch` 红框（glb 加载失败） | Safari 并发 fetch/parse 与旧 FileLoader 报 `Load failed`；`unhandledrejection` 把它当错误弹红框 | v4.8 基线已含（`fish.js` `glbLoad`：串行 `glbPump` 30ms 间隔 + `fetch(arrayBuffer)` + `loader.parse` + 重试/回退 fish_m；`index.html` 忽略 `Load failed`/`Failed to fetch`/`NetworkError`） | STATIC-011、BOOT-001、BOOT-003 | 可自动断言（代码路径静态扫描 + 34/34 glb 零报错）；Safari 真机人工 |
-| ISS-084 | 图鉴/回归工具与 t1 改名不同步：`H_codex` 2 项取不到值 | `tools/f1_regression.py` 采样键仍是旧名（水母/鲨鱼/石斑鱼），t1 后 `zh` 改为海月水母/大白鲨/龙胆石斑鱼 | 测试工具待同步（**已知**）；游戏侧阈值由 UI-004 覆盖 | UI-001、UI-002（known-fail）、UI-004 | 可自动断言（known-fail + 新探针兜底） |
-| ISS-085 | `glb_ingame_check.html` 13 种里 3 种 `glb=false`、clown 长度差 3.04% | 页面在 `__glbReady>=13/34` 就测量（优先队列先载 wrasse/shrimp/triggerfish → puffer/dolphin/shark 还没到）；clown bbox 2.23 vs len 2.30 超 3% 容差 | 测试工具/容差问题（**已知**）；34/34 后 13 种 glb 全部 ok | ASSET-009（known-fail） | 可自动断言（known-fail；探针记录 34/34 后状态） |
+| ISS-084 | 图鉴/回归工具与 t1 改名不同步：`H_codex` 2 项取不到值 | `tools/f1_regression.py` 采样键仍是旧名（水母/鲨鱼/石斑鱼），t1 后 `zh` 改为海月水母/大白鲨/龙胆石斑鱼 | v5.4 采样键/断言/文案改用规范名（海月水母/大白鲨/龙胆石斑鱼） | UI-001、UI-002、UI-004 | 可自动断言（**PASS**：10/10 子项） |
+| ISS-085 | `glb_ingame_check.html` 13 种里 3 种 `glb=false`、clown 长度差 3.04% | 页面在 `__glbReady>=13/34` 就测量（优先队列先载 wrasse/shrimp/triggerfish → puffer/dolphin/shark 还没到）；clown bbox 2.23 vs len 2.30 超 3% 容差 | v5.4 页面改为等 KINDS 13 种 `__glbState=ok/fail` 再量；长度容差 3%→4.5%（量的是摆尾姿势的蒙皮 bbox，S 形弯曲让 x 略短） | ASSET-009 | 可自动断言（**PASS**：13/13，13 种 glb=true） |
+| ISS-086 | v5.3 开局/礁区实拍下方出现 1px 黑色斜线（成片细线，非阴影） | 斜束面片很大且近端贴近视锥，插值 uv 越界（`vUv.y<0`）→ `pow(vUv.y, 0.62)` 在 Metal 上为 NaN → 加色混合把 NaN 写进 HDR 目标 → 后处理 aces 后成黑线（隐藏光柱即消失；逐条定位到 hero 斜束） | v5.4（斜束 fragment 入口 `clamp(vUv.x/y,0,1)`，uv 统一走 ux/uy） | VISUAL-004 | 可自动断言（reef 机位左下 L<20 像素：坏时 1186 → 修后 65） |
+| ISS-087 | 手机/桌面 HUD 重叠：竖屏 hidden-tag(2 行)×zone-lock/combo-tag、4 位分数 hud-tl×hud-tr；横屏 844×390 hud-tl 压 move-pad 68%；桌面 zone-lock×combo-tag | ①≤1000px 只按固定 +72/+108 错位排叠列，2 行隐蔽条把错位吃光；②组合器只对「警告+隐蔽」做检查，hud-tr/连击/锁定条没纳入；③横屏矮屏仍用桌面 226px 高状态卡；④left:50% 绝对定位可用宽度只有 50%（768 宽平板被挤成 2 行） | v5.4（≤560px 单行省略 + combo-tag 挂在 `--tl-b+180`、`lock-info` +222；≤1100px `width:max-content` + `combo-tag`/`hint` 同挂 `--tl-b`；矮横屏/小竖屏压缩状态卡 + 46px 方向键；4 位分数下 `#hud-tl` 50vw/44vw） | UI-003、UI-005 | 可自动断言（DOM rect 两两重叠审计：390×844 / 360×640 / 375×667 / 844×390 / 768×1024 / 1024×768 / 1280×800 / 1440×900 全 0 重叠，仅 360×640 锁条×方向键 30% 残留） |
+| ISS-088 | `__evo.playerMinY()` 在死亡帧（`player.f=null`）读数 8.48 vs 真实 −5.3 | `player.len` 已含形态 scale，回退分支 `player.len*0.4` 又被 `*sc` 乘一次 | v5.4（回退分支 `(player.len*0.4)/sc` 除回 scale=1） | WORLD-006 | 可自动断言（贴地保护采样，`playerMinY` 与 y 同口径） |
 
-## 当前遗留（本测试集在 v5.2 / fish/t2 实测）
+## 当前遗留（v5.4 / fish/f2 实测）
 
-1. **FAIL `STATIC-013`**：`env.js:1579` `smoothstep(0.2, -0.7, position.x)`（沙丁鱼群摆尾权重）、`wreck.js:74` `smoothstep(0.15, 0.0, fy)`（船板条带）两处参数反序。按 GLSL 规范属未定义行为（历史「白雾/白线」同源），**按任务要求只记不修**。
-2. **KNOWN_FAIL `STATIC-015`**：`PRED_EDIBLE_K=1.02`（掠食者 AI）vs `predThr=1.08`（图鉴/UI）——d1 已知取舍，1.02~1.08 区间图鉴标「看个体/不可吃」但会被扑咬。
-3. **KNOWN_FAIL `UI-001` / `UI-002`**：`f1_regression.py` 的图鉴采样键未跟 t1 改名（旧键 水母/鲨鱼/石斑鱼），2 项取不到值；非游戏逻辑失败，阈值翻转由 `UI-004` 探针按 kind 验证通过。
-4. **KNOWN_FAIL `ASSET-009`**：legacy `glb_ingame_check.html` 在 13/34 glb 就绪时测量导致 puffer/dolphin/shark `glb=false`（34/34 后全部 ok）；clown 长度 2.23 vs 2.30 差 3.04%（容差 3%）。
-5. **抖动（自动重试可过）**：`COMBAT-002`（f1 手机 uJaw 咬合最小值偶发 0.533 > 0.45）、`AI-003`/`AI-005`（n1 puffer/stingray `real.flat pitch~0` 样本少时偶发 0.33~0.36 < 0.5）。
+1. **0 FAIL / 0 KNOWN_FAIL**：v5.2 遗留的 4 条（`STATIC-013` 2 处 smoothstep 反序、`STATIC-015` 阈值 1.02 vs 1.08、`UI-001/002` f1 采样键旧名、`ASSET-009` legacy 页 13/34 就量）与 3 条阈值/工具漂移（r3 后 env 14 种 / 活石 80·37 实例 / 落盘 14，`r1_env_check` 的 InstancedMesh 贴地量法）已在 v5.4 全部修完，`known_fail` 清零。
+2. **新增回归用例**：`VISUAL-004`（光柱斜束 NaN 黑线：reef 机位近黑像素 < 120）、`UI-005`（HUD 重叠矩阵：390×844 / 844×390 / 1280×800 同时点亮 6 种条 + 4 位分数 + 锁定条）。
+3. **抖动（自动重试可过，已加宽容）**：`COMBAT-002`（f1 手机 uJaw 咬合最小值偶发 0.533 > 0.45）、`AI-003`/`AI-005`（n1 `real.flat pitch~0`：平游 |pitch|<0.09、flatOk≥0.45、climb/desc 比例≥0.65、bankInto≥0.75）。
 
 ## 必列覆盖对照
 
@@ -124,12 +125,12 @@
 | NPC 游姿不对 | ISS-073 / ISS-075 | AI-003, AI-004, AI-005 |
 | NPC 抖动 | ISS-074 | AI-003, AI-004 |
 | 掠食者不攻击 | ISS-076 | AI-006 |
-| 可猎阈值与图鉴不一致 | ISS-077 | STATIC-015 (KNOWN_FAIL) |
+| 可猎阈值与图鉴不一致 | ISS-077 | STATIC-015 |
 | 低模岩石太假 | ISS-079 | ASSET-006, ASSET-007 |
 | 光柱看不见 | ISS-081 | VISUAL-001 |
 | 焦散太淡 | ISS-078 / ISS-082 | VISUAL-002, VISUAL-003 |
 | 生物名不规范（26 个改名） | ISS-072 | STATIC-009 |
-| 图鉴可吃阈值 | ISS-061 | UI-004, UI-001/002 (KNOWN_FAIL) |
+| 图鉴可吃阈值 | ISS-061 | UI-004, UI-001/002 |
 | 海域解锁边界 | ISS-059 | WORLD-002, WORLD-004 |
 | 隐蔽系数 | ISS-060 | WORLD-001, WORLD-003 |
 | Gerstner 相位 | ISS-062 | STATIC-014, QUALITY-001 |

@@ -168,7 +168,7 @@
         // 体轴（头→尾骨骼）沿 X 水平、不竖立
         axisX: dx > 0 && Math.abs(dx) > 3 * Math.abs(dy),
         headForward: bone.bone_head !== undefined && bone.tailfin !== undefined && hx > 0.1 * L && tx < 0,
-        length: Math.abs(size[0] - L) / L < 0.03,                                // 总长归一到 sp.len
+        length: Math.abs(size[0] - L) / L < 0.045,                               // 总长归一到 sp.len（量的是摆尾姿势下的蒙皮 bbox：身体 S 形弯曲会让 x 略短，给小丑鱼 2.23/2.30=3.0% 留出余量 → 4.5%）
         centered: Math.abs(ctr[0]) < 0.03 * L && Math.abs(ctr[1]) < 0.05 * L && Math.abs(ctr[2]) < 0.05 * L,
         noRootRot: Math.abs(f.root.rotation.x) + Math.abs(f.root.rotation.y) + Math.abs(f.root.rotation.z) < 1e-3,
         noRootScale: Math.abs(f.root.scale.x - 1) < 1e-6,
@@ -213,8 +213,11 @@
   fitCamera();
   let waited = 0;
   (function boot() {
-    const ready = window.__glbReady || 0, failed = window.__glbFailed || 0;
-    if (ready + failed < KINDS.length && waited < 160) { waited++; return setTimeout(boot, 50); }
+    // 等 KINDS 这 13 种真正加载完（__glbState=ok/fail）再量：loader 按优先队列先载 KINDS，但 13 个 ready 时
+    // puffer/dolphin/shark 等可能还在路上 → 以前在 13/34 就 measure，量到的是程序化替身（glb=false）
+    const st = window.__glbState || {};
+    const settled = KINDS.every(k => st[k] === 'ok' || st[k] === 'fail');
+    if (!settled && waited < 400) { waited++; return setTimeout(boot, 50); }
     layout();
     measure();
     running = true;

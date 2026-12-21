@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """probes.py —— 统一测试集的浏览器探针（复用 tools/f1_regression.py 的 Browser / CDP 封装）。
 
-三个探针：
+五个探针：
   mobile_core   390×844 ?q=medium：HUD 防重叠 / 相机自适应取景 / 贴地保护 / 吃鱼镜头稳定 / 图鉴阈值翻转
   desktop_core  1280×800 ?q=high：帧率与 DrawCall / 同点 6 鱼分离 / 掠食者主动猎杀
-  glb_ingame    tools/glb_ingame_check.html：glb 鱼游戏内朝向/比例页（legacy，known-fail）
+  hud_matrix    390×844 / 844×390 / 1280×800：强制同时点亮 隐蔽条+锁区条+连击+警告条+4 位分数+锁定条 → 逐对 rect 重叠审计
+  shaft_black   reef 机位数 1px 近黑像素：光柱斜束 pow(负 uv)=NaN 黑线回归（v5.3: 1186 → 修后 ~64）
+  glb_ingame    tools/glb_ingame_check.html：glb 鱼游戏内朝向/比例页（等 13 种真的加载完再量）
 
 只读游戏状态 + 调用已暴露的调试接口（__evo.*），不修改游戏代码。
 由 tests/run_tests.py 以 `asyncio.run(probes.run(name, base_index, root_url))` 调用。
@@ -41,35 +43,49 @@ def _errs(b):
 
 
 # --------------------------------------------------------------------------- mobile core
-HUD_JS = r"""(() => {
-  const ids = ['hud-tl','toast','hidden-tag','zone-lock','lock-info','btn-stealth','btn-dash','move-pad','zoom-pad','mm-wrap'];
-  const vis = (e) => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(), txt = (e.textContent||'').trim();
-    if (cs.display==='none' || cs.visibility==='hidden' || +cs.opacity < 0.05 || r.width < 2 || r.height < 2) return null;
-    if (['toast','hidden-tag','zone-lock','lock-info'].includes(e.id) && !txt) return null;
-    return {x:+r.x.toFixed(1), y:+r.y.toFixed(1), w:+r.width.toFixed(1), h:+r.height.toFixed(1), txt: txt.slice(0,24)}; };
+HUD_FORCE = r"""
+  const E = window.__evo, $ = (id) => document.getElementById(id), sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!E.game.started) { E.startGame(); await sleep(650); }
+  // 1) 真实内容：4 位分数 + 已吞 12 + 护盾/狂暴两枚徽章（把右上胶囊与状态卡撑到最宽）
+  try { E.player.score = 5680; E.player.eaten = 12; } catch (e) {}
+  $('eaten').textContent = '12'; $('score').textContent = '5,680';
+  const bf = $('buffs'); if (bf) bf.innerHTML = '<span class="buff">🛡 6.0s</span><span class="buff">⚡ 6.0s</span>';
+  await sleep(260);   // 让 updateHUD + ResizeObserver 把 --tl-b 写成撑高后的状态卡底边
+  // 2) 同一帧里同时点亮：隐蔽条（长文案）/ 锁区条 / 连击标签 / 警告条（或提示条）/ 锁定目标条；随即量 rect
+  const show = (el) => { if (el) { el.style.transition = 'none'; el.style.opacity = '1'; el.classList.add('show'); } };
+  const ht = $('hidden-tag'); ht.textContent = '🫥 隐蔽中 · 体力 -10/s · 约 26s · 海藻 ×0.8 · 被察觉约 9.2m'; show(ht);
+  const zl = $('zone-lock'); zl.textContent = '🔒 珊瑚花园 · 此海域需进化到第 7 形态解锁'; show(zl);
+  const ct = $('combo-tag'); ct.innerHTML = '连吃 ×6<small>得分 ×1.75</small>'; show(ct);
+  const t = $('toast'); t.textContent = '🫥 隐蔽：每秒 -10 体力 · 海藻/珊瑚礁更隐蔽 · 静止/低速最隐蔽，高速在开阔水域会暴露'; show(t);
+  if (window.__auditHint) t.style.display = 'none';   // 真实游戏里 toast() 会收起 hint，二者不会同时显示
+  const h = $('hint'); if (h) h.style.display = window.__auditHint ? '' : 'none';
+  const li = $('lock-info'); li.textContent = '🎯 龙胆石斑鱼 · 12.4m · 危险'; li.style.transition = 'none'; li.style.opacity = '1'; li.classList.add('show');
+  const ids = ['hud-tl', 'hud-tr', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+               'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap'];
   const out = {};
-  for (const id of ids) { const e = document.getElementById(id); if (e) { const v = vis(e); if (v) out[id] = v; } }
-  const pt = document.querySelector('.p-title');
-  if (pt) out.titleChildren = Array.from(pt.children).map(c => ({id:c.id, ...(vis(c)||{})})).filter(v => v.w);
-  const overlaps = [];
-  const keys = Object.keys(out).filter(k => k !== 'titleChildren');
-  for (let i=0;i<keys.length;i++) for (let j=i+1;j<keys.length;j++) {
-    const a=out[keys[i]], b=out[keys[j]];
-    const ox = Math.min(a.x+a.w,b.x+b.w) - Math.max(a.x,b.x), oy = Math.min(a.y+a.h,b.y+b.h) - Math.max(a.y,b.y);
-    if (ox > 1 && oy > 1) overlaps.push([keys[i],keys[j],+ox.toFixed(1),+oy.toFixed(1)]);
+  for (const id of ids) {
+    const e = $(id); if (!e) continue;
+    const cs = getComputedStyle(e), r = e.getBoundingClientRect(); const txt = (e.textContent || '').trim();
+    if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05 || r.width < 2 || r.height < 2) continue;
+    if (['toast', 'hidden-tag', 'zone-lock', 'lock-info'].includes(id) && !txt) continue;
+    out[id] = { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), txt: txt.slice(0, 18) };
   }
-  const tc = out.titleChildren||[];
-  for (let i=0;i<tc.length;i++) for (let j=i+1;j<tc.length;j++) if (tc[i].w && tc[j].w) {
-    const a=tc[i], b=tc[j];
-    const ox = Math.min(a.x+a.w,b.x+b.w) - Math.max(a.x,b.x), oy = Math.min(a.y+a.h,b.y+b.h) - Math.max(a.y,b.y);
-    if (ox>1&&oy>1) overlaps.push(['title:'+a.id,'title:'+b.id,+ox.toFixed(1),+oy.toFixed(1)]);
+  const keys = Object.keys(out), overlaps = [], outOfView = [];
+  for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+    const a = out[keys[i]], b = out[keys[j]], ea = $(keys[i]), eb = $(keys[j]);
+    if (ea.contains(eb) || eb.contains(ea)) continue;
+    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    if (ox > 1 && oy > 1) overlaps.push([keys[i], keys[j], +ox.toFixed(1), +oy.toFixed(1), Math.round(ox * oy),
+      Math.round(ox * oy / Math.min(a.w * a.h, b.w * b.h) * 100)]);
   }
   const vw = innerWidth, vh = innerHeight;
-  const outOfView = [];
-  for (const k of keys) { const a=out[k]; if (a.x < -0.5 || a.y < -0.5 || a.x+a.w > vw+0.5 || a.y+a.h > vh+0.5) outOfView.push(k); }
-  for (const t of tc) if (t.x < -0.5 || t.y < -0.5 || t.x+t.w > vw+0.5 || t.y+t.h > vh+0.5) outOfView.push('title:'+t.id);
-  return JSON.stringify({out, overlaps, outOfView, vw, vh, scrollW: document.documentElement.scrollWidth});
-})()"""
+  for (const k of keys) { const a = out[k]; if (a.x < -0.5 || a.y < -0.5 || a.x + a.w > vw + 0.5 || a.y + a.h > vh + 0.5) outOfView.push(k); }
+  return JSON.stringify({ vw, vh, tlB: getComputedStyle(document.documentElement).getPropertyValue('--tl-b'), out, overlaps, outOfView, scrollW: document.documentElement.scrollWidth });
+"""
+
+HUD_JS = r"""(async () => {""" + HUD_FORCE + r"""})()"""
+
+HUD_JS_HINT = r"""(async () => { window.__auditHint = true; const r = await (""" + HUD_JS + r"""); window.__auditHint = false; return r; })()"""
 
 CAM_JS = r"""(async () => {
   const E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -261,6 +277,77 @@ async def desktop_core(base_index, root_url):
     return out
 
 
+# --------------------------------------------------------------------------- light-shaft NaN black-line regression
+SHAFT_VIEW_JS = r"""(async () => {
+  const E = window.__evo, P = E.player, cam = E.cam, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!E.game.started) { E.startGame(); await sleep(500); }
+  P.invuln = 1e9; P.hp = P.maxHp || P.hp;
+  P.x = 0; P.z = -5; P.y = E.env.seabedY(P.x, P.z) + 2.6; P.vx = P.vy = P.vz = 0;
+  cam.mode = 'orbit'; cam.yaw = -1.5708; cam.pitch = 0.17; cam.userDist = 1.25; cam.lx = P.x; cam.ly = P.y; cam.lz = P.z;
+  await sleep(2600);   // 等相机 lerp 到位（与 tools/w5_shots.py 的 reef 机位同口径）
+  return JSON.stringify({cam: E.camera.position.toArray().map(v => +v.toFixed(2)), d: +cam.dist.toFixed(2), q: E.qualityInfo().tier});
+})()"""
+
+
+async def shaft_black(base_index, root_url):
+    """v5.3 光柱黑线回归：reef 机位（w5 实拍同机位）数画面左下 1px 近黑像素（L<20）。
+    根因：斜束面片近端 uv 插值越界（vUv.y<0）→ pow(负数,0.62)=NaN → 加色写入 HDR 目标 → 后处理 NaN → 成片 1px 黑色斜线。
+    v5.3 实测 1186 个；修好（fragment 入口 clamp uv）后只剩 HUD 文字 ~64 个。"""
+    b = Browser(1280, 800, "t2-shaftblack")
+    out = {"probe": "shaft_black"}
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=high")
+        out["boot"] = await _wait_boot(b)
+        await asyncio.sleep(0.4)
+        out["view"] = await b.ev(SHAFT_VIEW_JS)
+        await asyncio.sleep(0.5)
+        png = os.path.join(os.environ.get("TMPDIR", "/tmp"), "shaft_black_probe.png")
+        await b.shot(png)
+        from PIL import Image
+        im = Image.open(png).convert("RGB")
+        W, H = im.size
+        px = im.load()
+        n = tot = 0
+        for y in range(300, min(780, H)):
+            for x in range(150, min(700, W)):
+                r, g, bl = px[x, y]
+                tot += 1
+                if 0.2126 * r + 0.7152 * g + 0.0722 * bl < 20:
+                    n += 1
+        out["black"] = n
+        out["blackPct"] = round(n / max(1, tot) * 100, 2)
+        out["errors"] = _errs(b)
+    finally:
+        await b.close()
+    return out
+
+
+# --------------------------------------------------------------------------- HUD overlap matrix (portrait / landscape / desktop)
+HUD_VIEWS = [(390, 844), (844, 390), (1280, 800)]
+
+
+async def hud_matrix(base_index, root_url):
+    out = {"probe": "hud_matrix", "views": [], "errors": []}
+    for (w, h) in HUD_VIEWS:
+        b = Browser(w, h, f"t2-hudmat-{w}x{h}")
+        await b.start()
+        try:
+            await b.goto(base_index + "?q=high")
+            ok = await _wait_boot(b)
+            await asyncio.sleep(0.4)
+            v = {"view": [w, h], "boot": ok}
+            v["toast"] = await b.ev(HUD_JS)
+            v["hint"] = await b.ev(HUD_JS_HINT)
+            v["errors"] = _errs(b)
+            for e in v["errors"]:
+                out["errors"].append(f"{w}x{h}: {e}")
+            out["views"].append(v)
+        finally:
+            await b.close()
+    return out
+
+
 # --------------------------------------------------------------------------- glb in-game page (legacy)
 async def glb_ingame(base_index, root_url):
     b = Browser(1440, 900, "t2-glbpage")
@@ -285,7 +372,7 @@ async def glb_ingame(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "desktop_core": desktop_core, "glb_ingame": glb_ingame}
+PROBES = {"mobile_core": mobile_core, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame}
 
 
 async def _run(name, base_index, root_url):

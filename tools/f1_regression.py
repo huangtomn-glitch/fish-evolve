@@ -13,7 +13,7 @@
   E 隐蔽：开关、体力 -10/s、地形/速度 → 探测距离（开阔 ×0.9、高速 ×1.25、detectK≤1）、HUD 提示、被咬/啃咬自动解除
   F 海域解锁：stage1 推向海藻森林被挡+提示；stage10 进入深海岩廊
   G NPC 互食：10s 游戏时间内 npcEat>0、badTargets=0、玩家 alive/state=player、npcEat(player.f) 拒绝
-  H 图鉴：开/关/再开、34 卡、4 选项标签、手机 2 列不溢出、✕ 在视口内；成长后「水母」按新阈值翻转为可吃
+  H 图鉴：开/关/再开、34 卡、4 选项标签、手机 2 列不溢出、✕ 在视口内；成长后「海月水母」按新阈值翻转为可吃
   I 顶点注入/水面着色器：?q=high&lite=1（手机 390×844，assets/fish_m + env_m，水面 high 封顶 48²/2/2）零警告/零报错
 输出 shots2/f1_regression.json + shots2/f1_regression.md（逐项 PASS/FAIL）
 """
@@ -280,7 +280,7 @@ JS_CODEX = r"""(async () => {
       labels[txt] = (labels[txt] || 0) + 1; byName[nm] = { label: txt, fm: c.querySelector('.fm').textContent, title: c.title, cls: sp ? sp.className : '' }; });
     const b = document.getElementById('codex-body'); const panel = document.querySelector('.codex-panel').getBoundingClientRect(); const cb = document.getElementById('codex-close').getBoundingClientRect();
     const grid = document.querySelector('.cx-fish-grid'); const el = document.getElementById('codex');
-    return { cards: cards.length, labels, sample: { '沙丁鱼': byName['沙丁鱼'], '小丑鱼': byName['小丑鱼'], '石斑鱼': byName['石斑鱼'], '鲨鱼': byName['鲨鱼'], '虎鲸': byName['虎鲸'], '水母': byName['水母'] },
+    return { cards: cards.length, labels, sample: { '沙丁鱼': byName['沙丁鱼'], '小丑鱼': byName['小丑鱼'], '龙胆石斑鱼': byName['龙胆石斑鱼'], '大白鲨': byName['大白鲨'], '虎鲸': byName['虎鲸'], '海月水母': byName['海月水母'] },
       chips: document.querySelectorAll('.cx-chip').length, zones: document.querySelectorAll('.cx-zone').length,
       overflowX: b.scrollWidth - b.clientWidth, scroll: [b.scrollHeight, b.clientHeight],
       panel: [panel.left, panel.top, panel.right, panel.bottom].map(Math.round), close: [cb.left, cb.top, cb.right, cb.bottom].map(Math.round),
@@ -552,14 +552,14 @@ def judge(d):
     items = [
         chk((c.get("open1") or {}).get("isOpen") and (c.get("open1") or {}).get("hidden") is False, f"打开: {c.get('open1')}"),
         chk(s1.get("cards") == 34 and sum((s1.get("labels") or {}).values()) == 34, f"34 卡: cards={s1.get('cards')} labels={s1.get('labels')}"),
-        chk((smp.get("沙丁鱼") or {}).get("label") == "可吃" and (smp.get("小丑鱼") or {}).get("label") == "可吃" and (smp.get("鲨鱼") or {}).get("label") == "危险" and (smp.get("虎鲸") or {}).get("label") == "危险" and (smp.get("水母") or {}).get("label") == "危险" and (smp.get("石斑鱼") or {}).get("label") == "看个体",
+        chk((smp.get("沙丁鱼") or {}).get("label") == "可吃" and (smp.get("小丑鱼") or {}).get("label") == "可吃" and (smp.get("大白鲨") or {}).get("label") == "危险" and (smp.get("虎鲸") or {}).get("label") == "危险" and (smp.get("海月水母") or {}).get("label") == "危险" and (smp.get("龙胆石斑鱼") or {}).get("label") == "看个体",
             "判定(stage0, 1.6m): " + "; ".join(f"{k}={v.get('label')}" for k, v in smp.items())),
         chk(s1.get("chips") == 20 and s1.get("zones") == 5, f"阶段 chips={s1.get('chips')} 分区={s1.get('zones')}"),
         chk(s1.get("overflowX", 1) <= 0 and s1.get("panelInView") and s1.get("closeInView"), f"布局: overflowX={s1.get('overflowX')} panel={s1.get('panel')} close={s1.get('close')} inView={s1.get('panelInView')}/{s1.get('closeInView')} cols={s1.get('cols')}"),
         chk((s1.get("cols") == 2) if kind == "mobile" else (s1.get("cols", 0) >= 2), f"列数 cols={s1.get('cols')} viewport={d['viewport']}"),
         chk(s1.get("qm") == 0 and s1.get("bodyQm") == 0, f"问号 codex={s1.get('qm')} body={s1.get('bodyQm')}"),
         chk((c.get("closed") or {}).get("isOpen") is False and (c.get("closed") or {}).get("hidden") is True and c.get("reopened") is True and c.get("closed2") is True, f"关/再开/再关: closed={c.get('closed')} reopened={c.get('reopened')} closed2={c.get('closed2')}"),
-        chk((smp2.get("水母") or {}).get("label") == "可吃" and (c.get("grown") or {}).get("stage") == 8, f"成长后按玩家实际长度阈值翻转: stage={ (c.get('grown') or {}).get('stage') } len={(c.get('grown') or {}).get('len')} 水母 {(smp.get('水母') or {}).get('label')}→{(smp2.get('水母') or {}).get('label')} 鲨鱼→{(smp2.get('鲨鱼') or {}).get('label')} 沙丁鱼→{(smp2.get('沙丁鱼') or {}).get('label')}"),
+        chk((smp2.get("海月水母") or {}).get("label") == "可吃" and (c.get("grown") or {}).get("stage") == 8, f"成长后按玩家实际长度阈值翻转: stage={ (c.get('grown') or {}).get('stage') } len={(c.get('grown') or {}).get('len')} 海月水母 {(smp.get('海月水母') or {}).get('label')}→{(smp2.get('海月水母') or {}).get('label')} 大白鲨→{(smp2.get('大白鲨') or {}).get('label')} 沙丁鱼→{(smp2.get('沙丁鱼') or {}).get('label')}"),
         chk(errs_ok and not bad_warnings(e), "零报错/零着色器警告 " + errs_msg + " badWarnings=" + str(bad_warnings(e))),
     ]
     out["H_codex"] = items

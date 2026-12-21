@@ -71,7 +71,7 @@
         const ms = smoothstep(0.50, 0.74, fbm(u * 5.0 + r * 3.3, v * 5.0 + 9.2, 4) + (rt.m - 0.5) * 0.12) * o.moss;
         R += (52 - R) * ms; G += (74 - G) * ms; B += (36 - B) * ms;
         // 沿板缝（每块板下缘）的潮湿/青苔生长带
-        const band = smoothstep(0.15, 0.0, fy) * o.band;
+        const band = (1 - smoothstep(0.0, 0.15, fy)) * o.band;
         R += (46 - R) * band; G += (70 - G) * band; B += (38 - B) * band;
         const st = smoothstep(0.58, 0.86, fbm(u * 7.7 + 31.1, v * 7.7 + 1.3, 3)) * 0.5;
         R *= 1 - st * 0.55; G *= 1 - st * 0.55; B *= 1 - st * 0.48;

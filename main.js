@@ -479,7 +479,7 @@ window.DSF = window.DSF || {};
     for (let k = 0; k < zl.length; k++) { const z = zl[k], got = !!codex.zones[z.name]; h += '<span class="cx-zone' + (got ? ' got' : '') + '">' + (got ? '✓ ' : '○ ') + z.name + '</span>'; }
     h += '</div></div>';
     // 3) 鱼种图鉴（全部 34 种：真实名 / 可否吃·危险 / 已吞次数 / 是否遇见）
-    h += '<div class="cx-sec"><div class="cx-h">鱼种图鉴<small>按你当前实际长度 ' + player.len.toFixed(1) + 'm 的阈值（≤' + (player.len * 0.92).toFixed(1) + 'm 可吃 · ≥' + (player.len * 1.08).toFixed(1) + 'm 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6' + (player.frenzyT > 0 ? '（生效中）' : '') + '</small></div><div class="cx-fish-grid">';
+    h += '<div class="cx-sec"><div class="cx-h">鱼种图鉴<small>按你当前实际长度 ' + player.len.toFixed(1) + 'm 的阈值（≤' + (player.len * 0.92).toFixed(1) + 'm 可吃 · ≥' + predThr().toFixed(1) + 'm 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6' + (player.frenzyT > 0 ? '（生效中）' : '') + '</small></div><div class="cx-fish-grid">';
     const eatMax = preyThr(), dngMin = predThr();
     for (let k = 0; k < kinds.length; k++) {
       const kind = kinds[k], s = sp[kind], zh = s.zh || s.name, seen = !!codex.seen[kind];
@@ -571,7 +571,7 @@ window.DSF = window.DSF || {};
   const solids = (env.solids || []).concat(glowWorld && glowWorld.solids ? glowWorld.solids : []);   // 所有礁石/船体的碰撞圆柱（zones 加载后再 push）
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
   const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
-  const predThr = () => player.len * (isFinal() ? 999 : 1.08);
+  const predThr = () => player.len * (isFinal() ? 999 : 1.02);   // 与掠食者 PRED_EDIBLE_K=1.02 统一（图鉴『可吃/看个体/危险』阈值 = AI 可猎阈值）
   function coverAt(x, y, z) { const pad = Math.max(1.5, (player.len || 2) * 0.6); for (const c of covers) { const dx = x - c.x, dz = z - c.z, rr = c.r + pad; if (dx * dx + dz * dz < rr * rr && y < c.top + 0.6) return c; } return null; }   // 贴近礁石塔的一圈就算隐蔽（碰撞会把鱼推到塔边）
 
   // ---------- 生态事件计数（NPC 互食 / 小鱼逃散；自动化验收读取） ----------
@@ -1078,8 +1078,10 @@ window.DSF = window.DSF || {};
   // 玩家鱼 y 下限：真实沙面高度(x,z) + 到体底的距离（体高一半×scale）+ 0.15 缓冲（不再用常量 WORLD.yMin）
   function playerMinY(x, z) {
     const f = player.f, st = STAGES[player.stage];
-    const h = (f && f.parts && f.parts.H) ? f.parts.H : player.len * 0.4;   // 完整体高（scale=1）
     const sc = (f && f.scale) || (st && st.scale) || 1;
+    // parts.H / player.len 都是「已含当前形态 scale」的完整体高；但下面的公式还要再乘 sc，
+    // 所以 f==null（死亡/结算帧，player.f 已清空）走回退分支时先除回 scale=1，避免 scale 被乘两次（p1 L3：stage20 读数 8.48 vs 真实 -5.3）
+    const h = (f && f.parts && f.parts.H) ? f.parts.H : (player.len * 0.4) / sc;
     return env.seabedY(x, z) + h * 0.5 * sc + 0.15;
   }
   // ---------- 玩家移动 ----------

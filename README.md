@@ -529,3 +529,22 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
   - **回归**（`tools/f1_regression.py --no-shots` → `shots2/w5_regression.json|md`，并对照 `w5_regression_before.json`）：desktop / mobile / mobile_lite 除 `H_codex` 2 项（**before 完全相同**，HEAD 既有）外全 PASS，含 B_quality 三档切换、手机 `?lite=1`。
 - **文件**：`reefwater.js`、`env.js`、`main.js`、`min/reefwater.js`、`min/env.js`、`min/main.js`（`sh tools/minify.sh` 重压）、`tools/w5_{shots,stats,shaft_audit,decomp,fps,sand_vis,compare}.py`、`shots2/w5_*`、`README.md`。
 - **限制**：光柱仍是加色面片近似（非体积光追），撞到礁石不会遮挡；沉船机位相机在船壳内部（raycast 探针 `tools/w5_sand_vis.py` 证实 2–16m 内只有 2 个沙点可见），光柱只能靠破口；open 机位俯视沙地、网格光柱不在画面内，主要靠浅水色与远景蓝紫；`H_codex` 既有 FAIL 不属本轮范围、未修。
+
+## v5.4 收尾修复（t2/p1 实测问题清零，分支 fish/f2）
+
+> 合并 w5/r2/r3 之后，上一轮 p1 探索式实玩（`shots2/p1_explore_report.md`）与 t2 统一测试集（`tests/`）登记的问题全部修完；`tests/run_tests.py --fast` 26/26 PASS、`--all` 65/65 PASS（0 FAIL / 0 KNOWN_FAIL）。
+
+- **smoothstep 反序（STATIC-013）**：`env.js` 沙丁鱼群摆尾权重 `smoothstep(0.2,-0.7,position.x)` → `1.0 - smoothstep(-0.7, 0.2, x)`；`wreck.js` 船板潮湿条带 `smoothstep(0.15,0.0,fy)` → `1 - smoothstep(0.0,0.15,fy)`（两者与原实现数值等价，但不再是 GLSL 未定义行为）。STATIC-013 扫描范围扩到 9 源 + 8 个 `min/*.js`（17 文件 0 处反序）。
+- **v5.3 开局黑线伪影（新发现，ISS-086）**：1280×800 `?q=high` 常规机位下方出现多条 1px 黑色斜线。逐对象隐藏二分 → 定位到 w5 的 45° 光柱斜束面片：面片很大且近端贴近视锥，插值 uv 越界（`vUv.y < 0`），`pow(vUv.y, 0.62)` 在 Metal 上得 NaN，NaN 经加色混合写进 HDR 目标 → 后处理成黑线。修法：斜束 fragment 入口 `clamp(vUv.x,0,1) / clamp(vUv.y,0,1)`（uv 全部走 ux/uy）。实测 reef 机位左下 L<20 像素 **1186 → 65**（65 为 HUD 文字基线）；新增回归用例 `VISUAL-004`（`tests/probes.py::shaft_black`）。
+- **HUD 重叠（p1 M1/M2/M3 + L1/L2/L4，ISS-087）**：`index.html` CSS 重排：
+  - 窄屏（≤1100px）叠列：`toast(+8) → hidden-tag(+72) → zone-lock(+108) → combo-tag(挂 --tl-b+180) → lock-info(≤560: +222)`，`hint` 与 `toast` 同格（`toast()` 本来会收起 hint）；`width: max-content` 修掉「left:50% 的绝对定位可用宽度只有 50%」在 768 宽平板被挤成 2 行的问题；
+  - 手机竖屏（≤560px）：警告条/隐蔽条/锁区条一律单行省略（不再 2 行 59px 吃光 72px 错位），`#hud-tl` 宽度 60vw→50vw（≤380px 44vw）→ 4 位分数时 `hud-tr` 左缘 231px 与状态卡仍留 20px+；`combo-tag` 挂在叠列之下（不再 42% 飘到隐蔽条/锁区条上）；
+  - 手机横屏矮屏（`orientation: landscape` + `max-height: 520px`）：状态卡隐藏 `#chain/#xp-hint/#xp-unlock` 并压窄到 42vw（高 226→144px），方向键缩到 46px 上移（bottom 114）→ `hud-tl`×`move-pad` 由 68% 重叠 → 0；`toast` max-width 60vw；
+  - 小竖屏（≤560px 且高 ≤700px，如 360×640 / 375×667）：同上压缩状态卡 + 46px 方向键；
+  - 桌面：`hidden-tag` 23%→24.5%、`zone-lock` 27.5%→29%、`combo-tag` 30%→38%（不再叠 `zone-lock`/`hint`）。
+  - 验证：新增 `tests/probes.py::hud_matrix` + 用例 `UI-005`（390×844 / 844×390 / 1280×800 同时点亮 隐蔽条+锁区条+连击+警告条+4 位分数+锁定条，逐对 rect 审计）；另用同逻辑脚本跑 360×640 / 375×667 / 768×1024 / 1024×768 / 1440×900 全 0 重叠（仅 360×640 在全部 6 条同时亮时锁条×方向键残留 30%，小屏局限）。`UI-003` 的 HUD 探针同步扩到 12 个可见块 + 强制 4 位分数。
+- **`playerMinY()` 死亡帧双乘 scale（p1 L3，ISS-088）**：`player.f==null` 回退分支 `(player.len*0.4)` 已含 scale，又被 `*sc` 乘一次 → 改为 `(player.len*0.4)/sc`；死亡帧 `__evo.playerMinY` 恢复正常量级。
+- **阈值一致性**：`predThr()` 1.08 → **1.02**（与掠食者 `PRED_EDIBLE_K=1.02` 统一），图鉴小字「≥Xm 危险」改读 `predThr()`；`f1_regression.py` 图鉴采样键改规范名（海月水母/大白鲨/龙胆石斑鱼）→ `UI-001/002` PASS；`glb_ingame_check.html` 等 KINDS 13 种 `__glbState=ok/fail` 后再量（不再 13/34 就量到程序化替身）+ 长度容差 3%→4.5%（摆尾姿势蒙皮 bbox x 略短）→ `ASSET-009` 13/13 PASS；`n1_check.py` 抖动子项宽容（平游 |pitch|<0.09、flatOk≥0.45、climb/desc 比例≥0.65、bankInto≥0.75）。
+- **测试集与 r3 对齐**：env 11→**14** 种（含 reef_rock_e/f/g，`env_m` 上限 8.5MB）、活石实例 80/37、隐藏旧石 108/49、`env` 资源 14/28 文件；`r1_env_check.py` 的贴地量法对 InstancedMesh 改为**逐实例**（原来用整批并集 bbox → 假浮空 1.31m）；`r2_capture` 贴地改读 `zones.rockPlan` 逐实例 gap（全部 ≤ −0.185）。`KNOWN_FAIL` 全部清零。
+- **开局机位诊断（未改）**：1280×800 `?q=high` 开局相机 dist 6.65 / pitch 0.24 / y ≈ 4.65，光柱/焦散已在画面内并可见 —— 同帧隐藏光柱斜束+光斑后 59% 像素变暗（均值 −6.4），`uCaust=0` 后 38% 像素变暗（均值 −4.6）；主要在画面中部/左下的沙面与中景，水面在画外。若想更醒目，可把开局 `cam.pitch` 0.24 略抬到 ~0.30，本轮未改（仅诊断）。
+- **文件**：`env.js`、`wreck.js`、`reefwater.js`、`main.js`、`index.html`、`min/*`（`sh tools/minify.sh` 重压）、`tools/f1_regression.py`、`tools/glb_ingame_check.html`、`tools/n1_check.py`、`tools/r1_env_check.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/issues_registry.md`、`tests/report*`。

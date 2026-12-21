@@ -16,9 +16,9 @@
       "expectation": "assets/fish 34/34、assets/fish_m 34/34、与 fish.js GLB_KINDS 集合一致、每个 fish_m < fish"
     },
     {
-      "id": "STATIC-003", "title": "环境 GLB 完整性 11/11（env + env_m < 8MB）", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-003", "title": "环境 GLB 完整性 14/14（env + env_m < 8.5MB）", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:env_inventory", "fast": true,
-      "expectation": "assets/env 11/11（含 reef_rock_a..d）、assets/env_m 11/11、env_m 合计 < 8MB、逐个更小"
+      "expectation": "assets/env 14/14（含 reef_rock_a..g）、assets/env_m 14/14、env_m 合计 < 8.5MB、逐个更小"
     },
     {
       "id": "STATIC-004", "title": "check_glb 全量 34/34 OK（骨骼/蒙皮/无 NaN）", "category": "static", "severity": "high", "mode": "auto",
@@ -26,9 +26,9 @@
       "expectation": "check_glb.py 对 34 个鱼 glb 全部输出 -> OK（skins=1, skinned, nan=false）"
     },
     {
-      "id": "STATIC-005", "title": "check_env_glb 全量 11/11 OK（贴图/TANGENT/UV/NaN）", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-005", "title": "check_env_glb 全量 14/14 OK（贴图/TANGENT/UV/NaN）", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:check_env_glb", "fast": true,
-      "expectation": "check_env_glb.py 对 11 个环境 glb 全部 -> OK、0 个 CHECK"
+      "expectation": "check_env_glb.py 对 14 个环境 glb 全部 -> OK、0 个 CHECK"
     },
     {
       "id": "STATIC-006", "title": "fish_m 精简检查 make_lite_glb --check 34/34", "category": "static", "severity": "high", "mode": "auto",
@@ -36,9 +36,9 @@
       "expectation": "make_lite_glb.py --check --all：rc=0，校验通过 34 个，贴图 512×512"
     },
     {
-      "id": "STATIC-007", "title": "env_m 精简检查 make_env_lite --check 11/11", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-007", "title": "env_m 精简检查 make_env_lite --check 14/14", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:make_env_lite", "fast": true,
-      "expectation": "make_env_lite.py --check：rc=0，校验通过 11 个，合计 < 8MB"
+      "expectation": "make_env_lite.py --check：rc=0，校验通过 14 个，合计 < 8.5MB"
     },
     {
       "id": "STATIC-008", "title": "min/*.js 与源文件 terser 重压逐字节一致", "category": "static", "severity": "high", "mode": "auto",
@@ -76,10 +76,9 @@
       "expectation": "reefwater.js 含 for (int it = 0; it < 3; it++) 逆映射、Gerstner、getSkyColor/refract、uSssCol"
     },
     {
-      "id": "STATIC-015", "title": "图鉴危险阈值与掠食者可猎阈值一致（1.08 vs 1.02）", "category": "static", "severity": "low", "mode": "auto",
-      "runner": "static:codex_pred_threshold", "fast": true, "known_fail": true,
-      "known_fail_reason": "d1 已知取舍：PRED_EDIBLE_K=1.02（掠食者 AI），图鉴/UI predThr=1.08 未同步；1.02~1.08 区间图鉴标『看个体/不可吃』但会被扑咬。",
-      "expectation": "PRED_EDIBLE_K 与 predThr 常量一致；当前不一致（KNOWN_FAIL）"
+      "id": "STATIC-015", "title": "图鉴危险阈值与掠食者可猎阈值一致（统一 1.02）", "category": "static", "severity": "low", "mode": "auto",
+      "runner": "static:codex_pred_threshold", "fast": true,
+      "expectation": "PRED_EDIBLE_K 与图鉴/UI predThr 常量一致（均 1.02；图鉴小字『≥Xm 危险』也读 predThr）"
     },
 
     {
@@ -173,16 +172,14 @@
       "expectation": "f1 G_npc_eco 手机全 PASS"
     },
     {
-      "id": "UI-001", "title": "f1 桌面图鉴：34 卡/标签/布局/开关/阈值翻转（旧采样键失效）", "category": "ui", "severity": "medium", "mode": "browser",
-      "runner": "f1", "select": {"page": "desktop", "key": "H_codex"}, "fast": true, "known_fail": true,
-      "known_fail_reason": "f1_regression.py 图鉴采样键仍是改名前的 水母/鲨鱼/石斑鱼；t1 改名后 zh=海月水母/大白鲨/龙胆石斑鱼 → 两项判定取不到值（工具未同步，非游戏逻辑失败）。阈值翻转另由 UI-004 探针按 kind 验证。",
-      "expectation": "f1 H_codex 桌面全 PASS（当前 2 项因采样键失败，KNOWN_FAIL）"
+      "id": "UI-001", "title": "f1 桌面图鉴：34 卡/标签/布局/开关/阈值翻转", "category": "ui", "severity": "medium", "mode": "browser",
+      "runner": "f1", "select": {"page": "desktop", "key": "H_codex"}, "fast": true,
+      "expectation": "f1 H_codex 桌面全 PASS（采样键=规范名 沙丁鱼/小丑鱼/大白鲨/虎鲸/海月水母/龙胆石斑鱼；stage8 海月水母翻可吃）"
     },
     {
-      "id": "UI-002", "title": "f1 手机图鉴：2 列不溢出/34 卡/关闭在视口内（同上采样键）", "category": "ui", "severity": "medium", "mode": "browser",
-      "runner": "f1", "select": {"page": "mobile", "key": "H_codex"}, "known_fail": true,
-      "known_fail_reason": "同 UI-001（f1 采样键未跟 t1 改名）。",
-      "expectation": "f1 H_codex 手机全 PASS（当前 2 项因采样键失败，KNOWN_FAIL）"
+      "id": "UI-002", "title": "f1 手机图鉴：2 列不溢出/34 卡/关闭在视口内", "category": "ui", "severity": "medium", "mode": "browser",
+      "runner": "f1", "select": {"page": "mobile", "key": "H_codex"},
+      "expectation": "f1 H_codex 手机全 PASS（34 卡/2 列/✕ 在视口内/阈值翻转）"
     },
 
     {
@@ -227,9 +224,9 @@
     },
 
     {
-      "id": "ASSET-003", "title": "r1 手机默认 env_m：11/11、37 实例、fallback 0、零报错、贴地不浮空", "category": "asset", "severity": "high", "mode": "browser",
+      "id": "ASSET-003", "title": "r1 手机默认 env_m：14/14、59 实例、fallback 0、零报错、贴地不浮空", "category": "asset", "severity": "medium", "mode": "browser",
       "runner": "r1env", "select": {"scenario": "mobile_default"},
-      "expectation": "base=env_m, ready 11/11, instances 37, fallback 0, dir 全 env_m/, envRes 11 文件, gaps max<=0.02"
+      "expectation": "base=env_m, ready 14/14, instances 59, fallback 0, dir 全 env_m/, envRes 14 文件, gaps max<=0.02（InstancedMesh 活石逐实例量）"
     },
     {
       "id": "ASSET-004", "title": "r1 手机 ?envglb=0：关闭环境 glb，0 实例 / 0 请求 / 零报错", "category": "asset", "severity": "medium", "mode": "browser",
@@ -237,19 +234,19 @@
       "expectation": "enabled=false, instances=0, envRes files=0"
     },
     {
-      "id": "MOBILE-002", "title": "r1 手机 ?envglb=1：强制全量 assets/env，11/11、37 实例", "category": "mobile", "severity": "medium", "mode": "browser",
+      "id": "MOBILE-002", "title": "r1 手机 ?envglb=1：强制全量 assets/env，14/14、59 实例", "category": "mobile", "severity": "medium", "mode": "browser",
       "runner": "r1env", "select": {"scenario": "mobile_envglb1"},
-      "expectation": "base=env, ready 11/11, instances 37"
+      "expectation": "base=env, ready 14/14, instances 59"
     },
     {
-      "id": "MOBILE-003", "title": "r1 手机拦截 env_m → 逐个回退 assets/env（fallback 11，11/11）", "category": "mobile", "severity": "high", "mode": "browser",
+      "id": "MOBILE-003", "title": "r1 手机拦截 env_m → 逐个回退 assets/env（fallback 14，14/14）", "category": "mobile", "severity": "high", "mode": "browser",
       "runner": "r1env", "select": {"scenario": "mobile_block_envm"},
-      "expectation": "fallback=11, ready 11/11, dir 全 assets/env/, envRes 22 文件"
+      "expectation": "fallback=14, ready 14/14, dir 全 assets/env/, envRes 28 文件"
     },
     {
-      "id": "ASSET-005", "title": "r1 桌面默认：base=env，11/11、65 实例（43 珊瑚 + 22 活石）", "category": "asset", "severity": "high", "mode": "browser",
+      "id": "ASSET-005", "title": "r1 桌面默认：base=env，14/14、123 实例（43 珊瑚 + 80 活石）", "category": "asset", "severity": "medium", "mode": "browser",
       "runner": "r1env", "select": {"scenario": "desktop_default"},
-      "expectation": "base=env, ready 11/11, instances 65"
+      "expectation": "base=env, ready 14/14, instances 123"
     },
     {
       "id": "VISUAL-001", "title": "w4 光柱常规机位可见性：桌面/手机 reef+wreck 同帧开/关差", "category": "visual", "severity": "high", "mode": "browser",
@@ -267,14 +264,14 @@
       "expectation": "同 VISUAL-002（手机 3 机位）"
     },
     {
-      "id": "ASSET-006", "title": "r2 桌面高模活石 22 实例 + 水母外观/材质（加色 .45/.60、4096 面、浅蓝白）", "category": "asset", "severity": "high", "mode": "browser",
+      "id": "ASSET-006", "title": "r2 桌面高模活石 80 实例 + 水母外观/材质（加色 .45/.60、4096 面、浅蓝白）", "category": "asset", "severity": "medium", "mode": "browser",
       "runner": "r2cap", "select": {"device": "desktop"},
-      "expectation": "instances 65, rockPlan 22, hiddenProc 23, rockGapMax<=0, errors=[]；jelly body opacity<=0.5/fin<=0.65 且 blending=2；tris>=4000；cover meanRGB 均值>=110 且 G>=B-5"
+      "expectation": "instances 123, rockPlan 80, hiddenProc 108, rockPlan gap max<=0, errors=[]；jelly body opacity<=0.5/fin<=0.65 且 blending=2；tris>=4000；cover meanRGB 均值>=110 且 G>=B-5"
     },
     {
-      "id": "ASSET-007", "title": "r2 手机高模活石 15 实例（env_m）", "category": "asset", "severity": "high", "mode": "browser",
+      "id": "ASSET-007", "title": "r2 手机高模活石 37 实例（env_m）", "category": "asset", "severity": "high", "mode": "browser",
       "runner": "r2cap", "select": {"device": "mobile"},
-      "expectation": "instances 37, rockPlan 15, hiddenProc 16, rockGapMax<=0, errors=[]"
+      "expectation": "instances 59, rockPlan 37, hiddenProc 49, rockPlan gap max<=0, errors=[]"
     },
     {
       "id": "ASSET-008", "title": "r1 手机 fish_m 34 种实拍对比：problems=[]、清晰度比中位>=0.85", "category": "asset", "severity": "medium", "mode": "browser",
@@ -282,10 +279,9 @@
       "expectation": "r1_fish_m.py：lite 34 / full 34、problems=[]、零报错、lapRatioMedian>=0.85"
     },
     {
-      "id": "ASSET-009", "title": "glb_ingame_check.html 13 种朝向/比例页（legacy）", "category": "asset", "severity": "low", "mode": "browser",
-      "runner": "glbpage", "select": {}, "known_fail": true,
-      "known_fail_reason": "legacy 页面在 __glbReady>=13/34 时就测量（优先队列先载入 wrasse/shrimp/triggerfish，puffer/dolphin/shark 尚未到货 → glb=false）；等 34/34 后 13 种 glb 全部 ok；本次 clown 长度归一 2.23 vs 2.30 差 3.04% 略超 3% 容差。",
-      "expectation": "13/13 PASS（当前 9/13，KNOWN_FAIL）"
+      "id": "ASSET-009", "title": "glb_ingame_check.html 13 种朝向/比例页", "category": "asset", "severity": "low", "mode": "browser",
+      "runner": "glbpage", "select": {},
+      "expectation": "页面等 13 种 KINDS 全部加载完再量 → 13/13 PASS（13 种 glb=true；长度容差 4.5%：摆尾姿势下蒙皮 bbox 的 x 会略短）"
     },
 
     {
@@ -296,7 +292,17 @@
     {
       "id": "UI-004", "title": "探针图鉴阈值：按 kind 读 34 卡，stage0 判定 + stage8 水母翻转可吃", "category": "ui", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "mobile_core", "section": "codex"},
-      "expectation": "stage0(1.6m) 沙丁鱼/小丑鱼=可吃，大白鲨/虎鲸/海月水母=危险，龙胆石斑鱼=看个体；stage8(4.31m) 海月水母=可吃"
+      "expectation": "stage0(1.6m) 沙丁鱼/小丑鱼=可吃，大白鲨/虎鲸/海月水母=危险，龙胆石斑鱼=看个体；stage8(4.31m) 海月水母=可吃（predThr=1.02）"
+    },
+    {
+      "id": "VISUAL-004", "title": "光柱 NaN 黑线回归：reef 机位左下近黑像素(L<20) < 120（v5.3 坏时 1186）", "category": "visual", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "shaft_black", "section": "shaft_black"},
+      "expectation": "斜束 fragment 入口 clamp uv 后，1280×800 ?q=high reef 机位（与 w5 实拍同机位）左下 550×480 区域 L<20 像素 ≤ 120（基线 HUD 文字 ~64）"
+    },
+    {
+      "id": "UI-005", "title": "HUD 重叠矩阵：390×844 / 844×390 / 1280×800 同时点亮 隐蔽条+锁区条+连击+警告条+4位分数+锁定条", "category": "ui", "severity": "medium", "mode": "browser",
+      "runner": "probe", "select": {"probe": "hud_matrix", "section": "hud_views"},
+      "expectation": "三种视口 × toast/hint 两变体：两两重叠面积 < 60px² 或 < 2%；无 outOfView；无横向滚动"
     },
     {
       "id": "QUALITY-003", "title": "探针相机自适应取景：按鱼体高拉远 + 注视点上抬（stage0/8/14）", "category": "quality", "severity": "high", "mode": "browser",

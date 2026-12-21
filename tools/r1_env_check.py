@@ -40,17 +40,31 @@ HARNESS = r"""
     if (window.__zones && window.__zones.update) window.__zones.update(12, 0.016, C);   // 按相机位置做分区可见裁剪
     H.render(12);
   };
-  // 全部 envglb 实例包围盒底 - 沙面 gap（世界坐标）
+  // 全部 envglb 实例包围盒底 - 沙面 gap（世界坐标）；InstancedMesh（r3 起 7 种活石走 InstancedMesh）按「逐个实例」量：
+  // setFromObject(InstancedMesh) 给的是整批实例的并集 bbox，会拿最深处的沙面去比最浅的石头 → 假浮空
   H.gaps = function () {
     const env = E.env; if (!window.__zones) return { err: 'no zones' };
     S.updateMatrixWorld(true);
     const out = {}; let n = 0;
+    const push = (k, gap) => { (out[k] = out[k] || []).push(+gap.toFixed(3)); n++; };
     const walk = (o) => {
       if (o.userData && o.userData.envGlb) {
         const k = o.userData.envGlb;
-        const b = new THREE.Box3().setFromObject(o);
-        const gap = b.min.y - env.seabedY(o.position.x, o.position.z);
-        (out[k] = out[k] || []).push(+gap.toFixed(3)); n++;
+        if (o.isInstancedMesh) {
+          o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox, m = new THREE.Matrix4(), wm = new THREE.Matrix4(), pos = new THREE.Vector3(), b = new THREE.Box3();
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, m);
+            const e = m.elements, sc = Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+            if (sc < 1e-4) continue;                       // 隐藏实例（旧低模大石缩 0）不算
+            wm.multiplyMatrices(o.matrixWorld, m);
+            b.copy(bb).applyMatrix4(wm); pos.setFromMatrixPosition(wm);
+            push(k, b.min.y - env.seabedY(pos.x, pos.z));
+          }
+        } else {
+          const b = new THREE.Box3().setFromObject(o);
+          push(k, b.min.y - env.seabedY(o.position.x, o.position.z));
+        }
       }
       for (const c of o.children) walk(c);
     };

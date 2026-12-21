@@ -48,7 +48,7 @@ TERSER = os.environ.get("TERSER") or os.path.expanduser("~/agent-lab/tools/min/n
 MIN_FILES = ["audio.js", "env.js", "reefwater.js", "fish.js", "main.js", "zones.js", "flora.js", "wreck.js"]
 ROOT_JS = ["audio.js", "env.js", "fish.js", "flora.js", "gltf_loader.js", "main.js", "reefwater.js", "wreck.js", "zones.js"]
 ENV_KINDS = ["wreck", "staghorn", "brain", "seafan", "table", "rock_a", "rock_b",
-             "reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d"]
+             "reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d", "reef_rock_e", "reef_rock_f", "reef_rock_g"]
 FISH_SHAPE = ["clown", "tang", "tuna", "sardine", "butterfly", "angel", "yellowtail", "snapper", "grouper",
               "lionfish", "puffer", "dolphin", "shark", "wrasse", "parrot", "triggerfish", "mahi",
               "barracuda", "golden", "eel", "angler", "sunfish", "hammerhead", "whaleshark", "orca"]
@@ -203,17 +203,17 @@ def static_env_inventory(ctx):
         names = sorted(f[:-4] for f in os.listdir(d) if f.endswith(".glb"))
         miss = sorted(set(ENV_KINDS) - set(names))
         extra = sorted(set(names) - set(ENV_KINDS))
-        if miss or extra or len(names) != 11:
+        if miss or extra or len(names) != len(ENV_KINDS):
             fails.append(f"{sub}: {len(names)} 个, 缺 {miss}, 多 {extra}")
         tot[sub] = sum(os.path.getsize(os.path.join(d, n + ".glb")) for n in names if os.path.exists(os.path.join(d, n + ".glb")))
     for k in ENV_KINDS:
         pf, pm = os.path.join(ROOT, "assets", "env", k + ".glb"), os.path.join(ROOT, "assets", "env_m", k + ".glb")
         if os.path.exists(pf) and os.path.exists(pm) and os.path.getsize(pm) >= os.path.getsize(pf):
             fails.append(f"{k} env_m >= env")
-    if tot.get("env_m", 0) >= 8 * 1024 * 1024:
-        fails.append(f"env_m 合计 {tot['env_m']/1048576:.2f}MB >= 8MB")
+    if tot.get("env_m", 0) >= 8.5 * 1024 * 1024:   # r3 加了 reef_rock_e/f/g（14 种），make_env_lite 的上限同步到 8.5MB
+        fails.append(f"env_m 合计 {tot['env_m']/1048576:.2f}MB >= 8.5MB")
     ok = not fails
-    ev = f"env 11/11, env_m 11/11; env_m 合计 {tot.get('env_m',0)/1048576:.2f}MB (<8MB), 源 {tot.get('env',0)/1048576:.2f}MB"
+    ev = f"env {len(ENV_KINDS)}/{len(ENV_KINDS)}, env_m {len(ENV_KINDS)}/{len(ENV_KINDS)}; env_m 合计 {tot.get('env_m',0)/1048576:.2f}MB (<8.5MB), 源 {tot.get('env',0)/1048576:.2f}MB"
     if fails:
         ev += " | " + format_fails(fails)
     return (STATUS_PASS if ok else STATUS_FAIL), ev
@@ -240,8 +240,8 @@ def static_check_env_glb(ctx):
     out = r["out"]
     n_ok = out.count("-> OK")
     n_chk = out.count("-> CHECK")
-    ok = r["rc"] == 0 and n_ok == 11 and n_chk == 0
-    ev = f"{n_ok}/11 OK, {n_chk} CHECK; rc={r['rc']}"
+    ok = r["rc"] == 0 and n_ok == len(ENV_KINDS) and n_chk == 0
+    ev = f"{n_ok}/{len(ENV_KINDS)} OK, {n_chk} CHECK; rc={r['rc']}"
     if not ok:
         ev += " | " + "; ".join([l.strip() for l in out.splitlines() if "CHECK" in l][:5]) + " | " + trunc(out, 300)
     return (STATUS_PASS if ok else STATUS_FAIL), ev
@@ -256,7 +256,7 @@ def static_make_lite(ctx):
 
 def static_make_env_lite(ctx):
     r = run_cmd([PY, os.path.join(TOOLS, "make_env_lite.py"), "--check"], timeout=120, env=ctx.env)
-    ok = r["rc"] == 0 and "校验通过：11" in r["out"]
+    ok = r["rc"] == 0 and f"校验通过：{len(ENV_KINDS)}" in r["out"]
     tail = [l for l in r["out"].strip().splitlines() if l.strip()][-3:]
     return (STATUS_PASS if ok else STATUS_FAIL), f"rc={r['rc']}; " + " / ".join(tail)
 
@@ -375,7 +375,8 @@ def static_index_refs(ctx):
 
 def static_smoothstep(ctx):
     bad = []
-    for f in ROOT_JS:
+    files = list(ROOT_JS) + ["min/" + f for f in sorted(os.listdir(os.path.join(ROOT, "min"))) if f.endswith(".js")]
+    for f in files:
         s = open(os.path.join(ROOT, f)).read()
         for m in re.finditer(r"smoothstep\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,", s):
             a, b = float(m.group(1)), float(m.group(2))
@@ -383,7 +384,7 @@ def static_smoothstep(ctx):
                 line = s[:m.start()].count("\n") + 1
                 bad.append(f"{f}:{line} {m.group(0).strip(' ,')},...)")
     ok = not bad
-    ev = ("全部字面量 smoothstep 满足 edge0 < edge1" if ok else
+    ev = (f"{len(files)} 个文件（9 源 + 8 min）全部字面量 smoothstep 满足 edge0 < edge1" if ok else
           f"GLSL 规范 smoothstep 要求 edge0<edge1；发现 {len(bad)} 处反序（未定义行为，历史白雾/白线问题同源）: " + "; ".join(bad))
     return (STATUS_PASS if ok else STATUS_FAIL), ev
 
@@ -736,10 +737,10 @@ def _r1env_eval(rep, scenario, r=None):
     chk(not errs, f"errs={errs[:2]}")
     if scenario == "mobile_default":
         chk(e.get("enabled") is True and e.get("base") == "env_m", f"base={e.get('base')} enabled={e.get('enabled')}")
-        chk(e.get("ready") == 11 and e.get("failed") == 0 and e.get("total") == 11, f"ready={e.get('ready')}/{e.get('total')} failed={e.get('failed')}")
-        chk(e.get("instances") == 37 and e.get("fallback") == 0, f"instances={e.get('instances')} fallback={e.get('fallback')}")
+        chk(e.get("ready") == 14 and e.get("failed") == 0 and e.get("total") == 14, f"ready={e.get('ready')}/{e.get('total')} failed={e.get('failed')}")
+        chk(e.get("instances") == 59 and e.get("fallback") == 0, f"instances={e.get('instances')} fallback={e.get('fallback')}")
         chk(set((e.get("dir") or {}).values()) == {"assets/env_m/"}, f"dir={set((e.get('dir') or {}).values())}")
-        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 11, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
+        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 14, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
         gaps = (v.get("gaps") or {}).get("gaps") or {}
         gmax = max([max(x) for x in gaps.values() if x] or [0])
         chk(gmax <= 0.02, f"gaps max={gmax} > 0.02（浮空）")
@@ -747,14 +748,14 @@ def _r1env_eval(rep, scenario, r=None):
         chk(e.get("enabled") is False and e.get("instances") == 0, f"enabled={e.get('enabled')} instances={e.get('instances')}")
         chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 0, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
     elif scenario == "mobile_envglb1":
-        chk(e.get("base") == "env" and e.get("ready") == 11 and e.get("instances") == 37, f"base={e.get('base')} ready={e.get('ready')} instances={e.get('instances')}")
+        chk(e.get("base") == "env" and e.get("ready") == 14 and e.get("instances") == 59, f"base={e.get('base')} ready={e.get('ready')} instances={e.get('instances')}")
     elif scenario == "mobile_block_envm":
-        chk(e.get("fallback") == 11, f"fallback={e.get('fallback')}")
-        chk(e.get("ready") == 11 and e.get("failed") == 0, f"ready={e.get('ready')} failed={e.get('failed')}")
+        chk(e.get("fallback") == 14, f"fallback={e.get('fallback')}")
+        chk(e.get("ready") == 14 and e.get("failed") == 0, f"ready={e.get('ready')} failed={e.get('failed')}")
         chk(set((e.get("dir") or {}).values()) == {"assets/env/"}, f"dir={set((e.get('dir') or {}).values())}")
-        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 22, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
+        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 28, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
     elif scenario == "desktop_default":
-        chk(e.get("base") == "env" and e.get("ready") == 11 and e.get("instances") == 65, f"base={e.get('base')} ready={e.get('ready')} instances={e.get('instances')}")
+        chk(e.get("base") == "env" and e.get("ready") == 14 and e.get("instances") == 123, f"base={e.get('base')} ready={e.get('ready')} instances={e.get('instances')}")
     ok = not fails
     ev = (f"base={e.get('base')} ready={e.get('ready')}/{e.get('total')} failed={e.get('failed')} instances={e.get('instances')} "
           f"fallback={e.get('fallback')} files={(v.get('info') or {}).get('envResTotal', {}).get('files')} errs={len(errs)}")
@@ -902,14 +903,18 @@ def _r2_eval(rep, device):
     errs = rep.get("errors") or []
     if errs:
         fails.append("errors=" + str(errs[:2]))
-    if e.get("ready") != 11 or e.get("failed") != 0:
+    if e.get("ready") != 14 or e.get("failed") != 0:
         fails.append(f"env ready={e.get('ready')} failed={e.get('failed')}")
+    # r3：7 种活石 108/49 实例、旧低模大石隐藏 108/49；贴地余量读 zones.rockPlan 的逐实例 gap（r2_capture 的 rockGapMax 是合并 bbox，对 InstancedMesh 已失真）
+    rp = info.get("rockPlan") or []
+    gp = [r.get("gap") for r in rp if isinstance(r, dict) and r.get("gap") is not None]
+    gap_max = max(gp) if gp else None
+    if gap_max is None or gap_max > 0:
+        fails.append(f"rockPlan gap max={gap_max} > 0（浮空）")
     if device == "desktop":
-        for k, want in (("instances", 65), ("rockPlan", 22), ("hiddenProc", 23)):
+        for k, want in (("instances", 123), ("rockPlan", 80), ("hiddenProc", 108)):
             if e.get(k) != want:
                 fails.append(f"{k}={e.get(k)} != {want}")
-        if (info.get("rockGapMax") is None) or info.get("rockGapMax") > 0:
-            fails.append(f"rockGapMax={info.get('rockGapMax')} > 0")
         j = ((rep.get("jelly") or {}).get("info")) or {}
         mats = j.get("jellyMats") or []
         m_body = [m for m in mats if m.get("name", "").endswith("_body")]
@@ -925,14 +930,12 @@ def _r2_eval(rep, device):
         if cov and (sum(cov) / 3 < 110 or cov[1] < cov[2] - 5):
             fails.append(f"jelly cover meanRGB={cov} 偏暗/偏蓝")
     else:
-        for k, want in (("instances", 37), ("rockPlan", 15), ("hiddenProc", 16)):
+        for k, want in (("instances", 59), ("rockPlan", 37), ("hiddenProc", 49)):
             if e.get(k) != want:
                 fails.append(f"{k}={e.get(k)} != {want}")
-        if (info.get("rockGapMax") is None) or info.get("rockGapMax") > 0:
-            fails.append(f"rockGapMax={info.get('rockGapMax')} > 0")
     ok = not fails
-    ev = (f"env {e.get('ready')}/11 base={e.get('base')} instances={e.get('instances')} rockPlan={e.get('rockPlan')} "
-          f"hiddenProc={e.get('hiddenProc')} rockGapMax={info.get('rockGapMax')} errs={len(errs)}")
+    ev = (f"env {e.get('ready')}/14 base={e.get('base')} instances={e.get('instances')} rockPlan={e.get('rockPlan')} "
+          f"hiddenProc={e.get('hiddenProc')} rockGap(rockPlan)={gap_max} errs={len(errs)}")
     if device == "desktop" and not fails:
         ev += f"; jelly mats additive .45/.60, tris={sum(m.get('tris',0) for m in (((rep.get('jelly') or {}).get('info') or {}).get('jellyMats') or []) if 'tris' in m)}, cover={((rep.get('jelly') or {}).get('info') or {}).get('cover', {}).get('meanRGB')}"
     if fails:
@@ -1006,6 +1009,54 @@ def _probe_eval(case, res):
         ev = f"可见块={list((h.get('out') or {}).keys())}; overlaps={ov}; outOfView={oov}; scrollW={sw}/{vw}"
         if errs:
             ev += f"; errors={errs[:2]}"
+        return ok, trunc(ev, 1500)
+    if sec == "shaft_black":
+        s = res or {}
+        n = s.get("black")
+        v = s.get("view") or {}
+        fails = []
+        if n is None:
+            fails.append("无 black 计数")
+        elif n > 120:
+            fails.append(f"黑色像素={n} > 120（光柱 NaN 黑线回归？v5.3 实测 1186）")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"reef 机位 cam={v.get('cam')} dist={v.get('d')} tier={v.get('q')}；画面左下 150..700×300..780 近黑像素(L<20)={n} ({s.get('blackPct')}%；v5.3 坏时 1186，修后只剩 HUD 文字 ~64)"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    if sec == "hud_views":
+        views = res.get("views") or []
+        fails = []
+        if len(views) < 3:
+            fails.append(f"views={len(views)} < 3（390×844 / 844×390 / 1280×800）")
+        evs = []
+        for v in views:
+            vw, vh = (v.get("view") or [0, 0])[:2]
+            s0 = v.get("toast") or {}
+            for tag in ("toast", "hint"):
+                s = v.get(tag) or {}
+                if not s or "overlaps" not in s:
+                    fails.append(f"{vw}x{vh}/{tag}: 无结果")
+                    continue
+                for ov in s.get("overlaps") or []:
+                    area = ov[4] if len(ov) > 4 else 0
+                    pct = ov[5] if len(ov) > 5 else 0
+                    if area >= 60 and pct >= 2:
+                        fails.append(f"{vw}x{vh}/{tag}: {ov[0]}×{ov[1]} {ov[2]}×{ov[3]}={area}px² {pct}%")
+                if s.get("outOfView"):
+                    fails.append(f"{vw}x{vh}/{tag}: outOfView={s['outOfView']}")
+                sw = s.get("scrollW")
+                if sw is not None and sw > (s.get("vw") or vw):
+                    fails.append(f"{vw}x{vh}/{tag}: scrollW={sw}>{s.get('vw') or vw}")
+            evs.append(f"{vw}x{vh} tl-b={s0.get('tlB')} 可见块={len(s0.get('out') or {})} 重叠对={len(s0.get('overlaps') or [])}")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 1500)
     if sec == "camera":
         c = res.get("camera") or {}
@@ -1170,8 +1221,8 @@ def _glbpage_eval(res):
     all_ok_full = all(states.get(k) == "ok" for k in ("puffer", "dolphin", "shark"))
     ok = (pass_n == total and total == 13)
     ev = (f"页面 {pass_n}/{total} PASS; 失败: {', '.join(fails) or '无'}; "
-          f"页面就绪时 glbReady={(res or {}).get('atReady', {}).get('ready')}/34（puffer/dolphin/shark 尚未加载 → glb=false）; "
-          f"34/34 后三者 state={'ok' if all_ok_full else states}")
+          f"页面就绪时 glbReady={(res or {}).get('atReady', {}).get('ready')}/34（等 KINDS 13 种 __glbState=ok/fail 后测量）; "
+          f"34/34 时 puffer/dolphin/shark state={'ok' if all_ok_full else states}")
     return ok, trunc(ev, 1600)
 
 
