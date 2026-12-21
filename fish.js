@@ -6686,7 +6686,7 @@ window.DSF = window.DSF || {};
       // 转向弯身：yawV>0（右转）→ 尾端向左（外侧）滞留 = 躯干向转弯内侧弯；yawV→0 按 dt*5.5 指数衰减
       const yv = f.yawV || 0;
       const bendTgt = Math.max(-GLB_TURN_BEND, Math.min(GLB_TURN_BEND, -yv * 0.085));
-      if (dt !== undefined && dt > 0) f._bendS = (f._bendS || 0) + (bendTgt - (f._bendS || 0)) * Math.min(1, dt * 5.5);
+      if (dt !== undefined && dt > 0) f._bendS = (f._bendS || 0) + (bendTgt - (f._bendS || 0)) * (1 - Math.exp(-5.5 * dt));
       else if (dt === undefined) f._bendS = bendTgt;
       const bend = f._bendS || 0;
       const ax = swp.vertical ? g.axisSide : g.axisUp;
@@ -6854,13 +6854,13 @@ window.DSF = window.DSF || {};
           const b = list[j];
           if (b === a || b.state !== 'swim' || b.kind !== a.kind) continue;
           if (Math.abs(b.x - a.x) > 9) continue;
-          const dy = b.y - a.y, dz = (b.laneZ !== undefined ? b.laneZ : b.z) - (a.laneZ !== undefined ? a.laneZ : a.z);
+          const dy = b.laneY - a.laneY, dz = (b.laneZ !== undefined ? b.laneZ : b.z) - (a.laneZ !== undefined ? a.laneZ : a.z);
           if (Math.abs(dy) > 4 || Math.abs(dz) > 4) continue;
-          n++; sx += b.x; sy += b.y; sz += (b.laneZ !== undefined ? b.laneZ : b.z); sd += b.dir;
+          n++; sx += b.x; sy += b.laneY; sz += (b.laneZ !== undefined ? b.laneZ : b.z); sd += b.dir;   // n2：群中心用 laneY（不含个体 wobble）→ 不再把别人的起伏拉进自己的 laneY
         }
         if (!n) continue;
         const ty = sy / n, tz = sz / n, tx = sx / n;
-        const k = Math.min(1, dt * (a._alerted ? 0.25 : 0.9));     // 轻拉力；受惊时松手让位给逃跑
+        const k = 1 - Math.exp(-(a._alerted ? 0.25 : 0.9) * dt);     // 轻拉力（dt 无关指数）；受惊时松手让位给逃跑
         a.laneY += (ty - a.laneY) * k;
         a.laneZ += (tz - a.laneZ) * k;
         if (n >= 2 && !a._alerted && a._turnCd <= 0 && sd * a.dir < 0 && (tx - a.x) * a.dir < -1.2) {
@@ -6877,11 +6877,11 @@ window.DSF = window.DSF || {};
           if (f.dash > 0) f.dash -= dt;
           const spdTgt = f.baseSpeed * (f.dash > 0 ? 1.85 : 1);
           const dvCap = 12 * dt;
-          const dvWant = (spdTgt - f.speed) * Math.min(1, dt * 10);
+          const dvWant = (spdTgt - f.speed) * (1 - Math.exp(-10 * dt));
           f.speed += Math.max(-dvCap, Math.min(dvCap, dvWant));
           // 摆尾/身体行波提频：高速（f.speed > baseSpeed×1.2，如冲刺 dash）时 swimFreq×1.3，否则回基准 f.flap*freqK
           const boostTgt = f.speed > f.baseSpeed * 1.2 ? 1.3 : 1;
-          f.flapK += (boostTgt - f.flapK) * Math.min(1, dt * 12);
+          f.flapK += (boostTgt - f.flapK) * (1 - Math.exp(-12 * dt));
           const fq = f.flapBase * f.flapK * f.freqK;                 // 当前有效行波频率（基准 flapBase × 加速倍率 × 种类 freqK）
           f.swimClock += f.flapBase * f.flapK * dt;                  // 尾/鳍拍频时钟（按 flapBase*flapK 累计）
           for (let mi = 0; mi < f.swimMats.length; mi++) {
@@ -6902,20 +6902,35 @@ window.DSF = window.DSF || {};
           }
           f._wasAlerted = !!f._alerted;
           if (canFlee && f._alerted) {
-            f.laneZ += (f._fleeZ - f.laneZ) * Math.min(1, dt * 4.2);
-            f._fleeYaw += (f._fleeYawT - f._fleeYaw) * Math.min(1, dt * 5);
-          } else f._fleeYaw += (0 - f._fleeYaw) * Math.min(1, dt * 2.2);
-          f.x += f.dir * f.speed * dt;
+            // n2：横向折返也带速度状态（≤4.2 m/s、6/s 加速）→ 不再一帧横跳 0.5m（低帧闪现）
+            const wZ = Math.max(-4.2, Math.min(4.2, (f._fleeZ - f.laneZ) * 4.2));
+            f._vFleeZ = (f._vFleeZ || 0) + (wZ - (f._vFleeZ || 0)) * (1 - Math.exp(-6 * dt));
+            f.laneZ += f._vFleeZ * dt;
+            f._fleeYaw += (f._fleeYawT - f._fleeYaw) * (1 - Math.exp(-5 * dt));
+          } else {
+            f._fleeYaw += (0 - f._fleeYaw) * (1 - Math.exp(-2.2 * dt));
+            if (f._vFleeZ) f._vFleeZ += (0 - f._vFleeZ) * (1 - Math.exp(-6 * dt));
+          }
+          // n2：位移沿平滑后的航向 visYaw（转向走弧线、速度连续）→ 不再 dir 一翻位置瞬间反向、身体还在慢慢转的“倒退一抖”
+          const poseM = POSE[f.kind] || POSE.default;
+          const moveYaw = poseM.fixedYaw ? (f.dir > 0 ? 0 : Math.PI) : (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw);
+          f.x += Math.cos(moveYaw) * f.speed * dt;
           // 螃蟹贴底横爬（n1）：laneY 恒等于海床贴地下限（不随追逐/躲避上升），配合 wobA≈0.04 不再浮起
           if (f.kind === 'crab') f.laneY = floorMinY(f, f.x, f.laneZ);
-          if (!sp.big) { f.y = f.laneY + Math.sin(t * f.wobF + f.phase) * f.wobA; f.z = f.laneZ + Math.sin(t * f.wobF * 0.6 + f.phase * 1.7) * f.wobZ; }
-          else { f.y = f.laneY + Math.sin(t * f.wobF * 0.7 + f.phase) * f.wobA; f.z = f.laneZ + Math.sin(t * f.wobF * 0.5 + f.phase * 1.3) * f.wobZ; }
+          // z 轴 wobble 连续；垂直 wobble 幅度随距贴地下限的余量连续收小（n2：贴地平滑收幅，不再靠底部硬夹 laneY 回弹 → 方波式一抖一抖）
+          if (!sp.big) f.z = f.laneZ + Math.sin(t * f.wobF * 0.6 + f.phase * 1.7) * f.wobZ;
+          else f.z = f.laneZ + Math.sin(t * f.wobF * 0.5 + f.phase * 1.3) * f.wobZ;
+          const fyMin = floorMinY(f, f.x, f.z);
+          const clrLane = f.laneY - fyMin;
+          const wobY = Math.min(f.wobA, Math.max(0, clrLane - 0.05));
+          f._wobY = wobY; f._clrY = clrLane;
+          f.y = f.laneY + (sp.big ? Math.sin(t * f.wobF * 0.7 + f.phase) : Math.sin(t * f.wobF + f.phase)) * wobY;
           f.root.position.set(f.x, f.y, f.z);
           const wob = Math.sin(t * f.wobF + f.phase);
           const swK = SWIM[f.kind] || {};
           const pose = POSE[f.kind] || POSE.default;
           const wagK = (swK.wagK === undefined ? 1 : swK.wagK) * pose.yawWob;
-          // ---- n1 姿态 1) 航向平滑（不含摆头摆动）：目标 = dir 方向 + 受惊偏折；P 控制 + 角速度惯性(12/s)，大角度转向留弧线 ----
+          // ---- n1 姿态 1) 航向平滑（不含摆头摆动）：目标 = dir 方向 + 受惊偏折；n2 改临界阻尼 P=3 ↔ 阻尼 12/s（2√(3·12)=12）→ 无过冲、不来回摆，全程 dt 无关指数 ----
           if (f.visYaw === undefined) f.visYaw = f.dir > 0 ? 0 : Math.PI;
           if (f._head0 === undefined) f._head0 = f.visYaw;
           const headTgt = pose.fixedYaw ? f._head0 : ((f.dir > 0 ? 0 : Math.PI) + f._fleeYaw);   // 水母不掉头（保持垂直脉动，不 180° 翻转）
@@ -6923,31 +6938,36 @@ window.DSF = window.DSF || {};
           const sizeK = Math.min(1, f.len * (f.scale || 1) / 3.2);                 // 小鱼灵活、大物迟缓
           const turnRate = 8.6 - 5.6 * sizeK;                                       // rad/s：沙丁鱼≈6.3 · 金枪鱼≈4.2 · 鲨鱼/鲸≈3.0
           const rateLim = Math.min(turnRate, 0.19 / Math.max(0.001, dt));           // 每帧 yaw 步进 ≤0.19 rad（+摆头≤0.06 → 总 <0.25，低帧率也不瞬转）
-          const wantV = Math.max(-rateLim, Math.min(rateLim, dY * 7));
-          f.yawV += (wantV - f.yawV) * Math.min(0.6, dt * 12);
+          const wantV = Math.max(-rateLim, Math.min(rateLim, dY * 3.0));
+          f.yawV += (wantV - f.yawV) * (1 - Math.exp(-12 * dt));
           if (f.yawV > rateLim) f.yawV = rateLim; else if (f.yawV < -rateLim) f.yawV = -rateLim;
           f.visYaw += f.yawV * dt; f.turnV = f.yawV;
           // 摆头摆动（体波/尾摆伴生）直接叠加到输出，不进入航向滤波 → 不会为追摆动目标而抖
           const yawWob = (wob * 0.085 + (sp.noWag ? 0 : -Math.sin(f.swimClock * 0.5 + f.phase + 0.5) * 0.16)) * wagK;
           f.root.rotation.y = f.visYaw + yawWob;
-          // ---- 2) 垂直运动 → 俯仰：laneY 高度变化率（8/s 平滑）+ wobble 垂向速度×0.07（微幅起伏）；贴地余量不足自动收小，尾/吻不插沙 ----
+          // ---- 2) 垂直运动 → 俯仰：laneY 高度变化率（8/s，dt 无关指数）+ wobble 垂向速度×0.07；贴地余量不足自动收小，尾/吻不插沙 ----
           if (f._lyPrev === undefined) f._lyPrev = f.laneY;
-          const vyLane = Math.max(-2.5, Math.min(2.5, (f.laneY - f._lyPrev) / Math.max(0.008, dt)));
+          // n2：被推挤/硬夹造成的 laneY 突跳不进俯仰 —— 只信「合法」垂向运动（≤4 m/s），其余按本帧预算限幅
+          const dLane = f.laneY - f._lyPrev;
+          const dMax = 4.0 * dt + 0.004;
+          const vyLane = Math.max(-2.5, Math.min(2.5, Math.max(-dMax, Math.min(dMax, dLane)) / Math.max(0.008, dt)));
           f._lyPrev = f.laneY;
-          f._vyS = (f._vyS || 0) + (vyLane - (f._vyS || 0)) * Math.min(1, dt * 8);
-          const vyWob = Math.cos(t * f.wobF + f.phase) * f.wobF * f.wobA;
-          const clearY = f.y - floorMinY(f, f.x, f.z);                              // 距贴地下限的余量（≥0）
+          f._vyS = (f._vyS || 0) + (vyLane - (f._vyS || 0)) * (1 - Math.exp(-8 * dt));
+          const vyWob = Math.cos(t * f.wobF + f.phase) * f.wobF * (f._wobY === undefined ? f.wobA : f._wobY);
+          const clearY = f._clrY === undefined ? Math.max(0, f.laneY - floorMinY(f, f.x, f.z)) : f._clrY;   // 距贴地下限的余量（按 laneY，不含 wobble → 不随 wobble 抖）
           const halfLen = Math.max(0.35, f.len * (f.scale || 1) * 0.5);
           const pitchFloor = Math.asin(Math.max(0, Math.min(1, (0.10 + Math.max(0, clearY)) / halfLen)));   // 预留 0.10m 给体高/滚转投影
           const pitchLim = Math.max(0, Math.min(0.35, pose.pitch, pitchFloor));
-          const pitchTgt = Math.max(-pitchLim, Math.min(pitchLim, Math.atan2(f._vyS + vyWob * 0.07, Math.max(0.9, f.speed))));
-          f.pitchV = (f.pitchV || 0) + (pitchTgt - (f.pitchV || 0)) * Math.min(1, dt * 6);
+          const vyP = f._vyS - Math.max(-0.05, Math.min(0.05, f._vyS));            // 0.05 m/s 死区：静止/微漂不起俯仰（平游更稳）
+          const pitchTgt = Math.max(-pitchLim, Math.min(pitchLim, Math.atan2(vyP + vyWob * 0.07, Math.max(0.9, f.speed))));
+          f.pitchV = (f.pitchV || 0) + (pitchTgt - (f.pitchV || 0)) * (1 - Math.exp(-6 * dt));
           f.pitchV = Math.max(-pitchLim, Math.min(pitchLim, f.pitchV));
           f.root.rotation.z = f.pitchV;
           // ---- 3) 转弯 → 向内侧倾（局部滚转绕鱼体纵轴，'YZX' 顺序下与朝向无关）；直游回正；贴地余量小自动收小 ----
           const rollLim = Math.max(0, Math.min(0.25, pose.roll)) * Math.max(0, Math.min(1, (clearY - 0.14) / 0.6));
           const bankT = Math.max(-rollLim, Math.min(rollLim, -f.yawV * 0.07));
-          f.bankV += (bankT - f.bankV) * Math.min(1, dt * 6);
+          f.bankV += (bankT - f.bankV) * (1 - Math.exp(-6 * dt));
+          f.bankV = Math.max(-rollLim, Math.min(rollLim, f.bankV));
           f.root.rotation.x = f.bankV;
           if (p.tail) {
             const tp = f.swimClock + f.phase;

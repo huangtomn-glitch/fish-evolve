@@ -445,3 +445,20 @@
   - **回归**（`tools/f1_regression.py --no-shots` → `shots2/w4_regression.md|json`）：desktop / mobile / mobile_lite 共 20 项 18 PASS；`H_codex` 2 项 FAIL 为 **HEAD 既有**（对 HEAD worktree 跑出完全相同的 2 项 FAIL），其余 A_boot / A_start / B_quality / C_evolve_chain / D_eat_bite_jaw / E_stealth / F_zone_unlock / G_npc_eco / I_lite 全 PASS、零报错。
 - **文件**：`main.js`、`env.js`、`reefwater.js`、`min/main.js`、`min/env.js`、`min/reefwater.js`（`sh tools/minify.sh` 重压，`node --check` 通过）、`tools/w4_shots.py`、`tools/w4_stats.py`、`tools/w4_shaft_probe.py`、`tools/w4_fps.py`、`shots2/w4_*`、`README.md`。
 - **限制**：光柱仍是加色面片近似（非体积光追）；沉船区深水且画面被沉船/礁体占满，均值只 +5.9%（桌面）/ +1.4%（手机），改善主要在远水色相与饱和；headless 帧率绝对值噪声大（10–20fps），未在真机手机 GPU 上测；`H_codex` 既有 FAIL 不属本轮范围、未修。
+
+## n2：NPC 鱼游动「一抖一抖」修复——逐帧轨迹定位 + 平滑/迟滞/软分离/步进/LOD 滞回（分支 fish/n2）
+
+- **反馈**：n1 之后 NPC 鱼游动仍「一抖一抖」。新增 `tools/n2_jitter.py` 在真实主循环逐帧采样（root.position / rotation / visYaw / yawV / pitchV / bankV / laneY / speed / dir / ai），离线算 |Δv|/帧（位置二阶差分）、|Δa|（三阶/急动度）、yaw/roll/pitch 反号次数。定位到 6 个源并修：
+  1. **AI `dir` 逐帧反号（主因）**：追猎/逃跑/领地/搜索用 `dir = sign(target.x − x)`（死区 0.2m），贴脸或低帧时目标在两侧来回 → dir 每帧翻；0.3s 一次的 `refreshNpcEco` 在两条威胁（/两只猎物）间切换 → 逃跑方向每 0.3s 反号。→ `faceDir()` 迟滞（目标明确在另一侧 >0.45m 且掉头冷却 0.28s 才反向；初惊立即逃），威胁/猎物锁定加滞回（旧目标仍有效且不比最近候选远 35% 就沿用）。
+  2. **dir 翻转时位置瞬时反向、身体还在慢慢转**：n1 平滑了 visYaw，但位移仍是 `x += dir·speed·dt`（瞬间 ±speed），身体要 0.5s 才转过来 → 视觉倒退一抖。→ 位移沿 `visYaw`（`x += cos(visYaw)·speed·dt`；水母等 `fixedYaw` 仍按 dir）→ 转向走弧线、速度连续。
+  3. **航向 P 控制器欠阻尼 + 帧率相关**：n1 `wantV=dY·7`、`yawV += (wantV−yawV)·min(0.6, dt·12)`（ζ≈0.65 过冲、回正来回摆）；`min(1, dt·k)`/`min(0.6, dt·12)` 类系数随帧率变。→ 临界阻尼 P=3（2√(3·12)=12）+ `1−exp(−12dt)`；俯仰/侧倾/速度/摆尾/群拉力/逃跑偏折/横向折返全部换 dt 无关指数。
+  4. **laneY 突跳进俯仰 + 一步到最大速度**：分离推挤/贴地硬夹的 laneY 阶跃被 `(laneY−prev)/dt` 放大成俯仰抽动；`laneY += clamp(diff,±1)·min(1,dt·k)` 首帧就从 0 跳到 3.6 m/s。→ 分离改指数软推（3.2/s、双向各半）；lane 追踪加 6/s 加速度状态（`steerLane`，C1 连续）；俯仰只信合法垂向运动（≤4 m/s 预算）+ 0.05 m/s 死区；贴地余量按 laneY（不含 wobble）。
+  5. **贴地硬夹回弹**：`if (y<minY) { y=minY; if (laneY<minY) laneY=minY }` 每帧把 laneY 顶高 → 贴地时方波；→ wobble 垂直幅度随距贴地下限余量连续收小（`y = laneY ± wobY` 恒 ≥ floorMinY），laneY 不再被反复顶起。
+  6. **礁石碰撞 + 远景 LOD**：斜擦也每帧硬贴石面、随后被逃跑 dir 立刻拉回 → 每 3~4 帧硬顶；→ 只在正对石心时掉头并锁 0.5s，斜擦沿石面滑开；70m 消隐加 66m 滞回（LOD 分层本就有 16↔12 / 38↔30 滞回，且只切 visible 不动位置）。
+- **量化（`tools/n2_jitter.py` + `tools/n2_report.py` → `shots2/n2_report.md|json`；桌面 1440×900 `?q=high`，rAF 节流使 dt 固定 0.05（before/after 同帧率），3 次重复；手机 390×844 `lite=1` 12~15fps；全程零报错）**：
+  - 桌面 mean|Δv|/帧：opencruise **1.17→0.39 (-67%)**、openturn **3.13→0.73 (-77%)**、reefcruise **2.47→1.16 (-53%)**、reefturn **5.17→1.02 (-80%)**、floor **0.82→0.30 (-64%)**、school 0.076→0.046 (-39%，绝对值已很小)；max|Δv| -63~-87%、mean|Δa| -65~-88%；yaw 反号/s -42~-85%、roll -48~-84%、yawV -49~-87%。calm（开阔纯巡航）两者都 ~0.007 m/s/帧（1e-4 位置量化底噪）。
+  - 固定步长（停 rAF、手推 `FS.update(t,dt)`、每 0.6s 翻全部 dir）：60fps max|Δv| **4.78→0.21 (-96%)**、mean|Δa| **15.2→1.0 (-93%)**、roll 反号 -60%；14fps mean|Δv| **0.55→0.26 (-53%)**、max|Δv| 4.76→0.47 (-90%)、mean|Δa| -92%——60/14fps 同一套 dt 无关系数，轨迹一致。
+  - 手机：opencruise -62%、openturn -76%、reefcruise -74%、reefturn -84%、floor -86%、school -62%（mean|Δv|/帧）；openturn/reefcruise/reefturn/floor 的 yaw 反号 -63~-84%（opencruise 手机 yaw 反号仅 -12%，该场景剩余主要是追猎爆发/横移速度变化，max|Δv| 已 -83%、mean|Δa| -88%）。
+  - 回归：`tools/n1_check.py` 桌面 **312/312 PASS**、手机 **80/80 PASS**、零报错；`tools/shot.py` 桌面 `?q=high` / 手机 390×844 零报错（`shots2/n2_shot_desktop.png` / `n2_shot_mobile.png`）。
+- **文件**：`fish.js`、`main.js`、`min/fish.js`、`min/main.js`（`sh tools/minify.sh`）、`tools/n2_jitter.py`、`tools/n2_report.py`、`shots2/n2_report.md|json`、`shots2/n2_shot_*.png`、`README.md`。
+- **限制**：headless 帧率 6~20fps 不稳，所以 A/B 用节流固定 dt + 固定步长 60/14fps 手推验证，未在真机 60fps 实测；AI 行为有轻微变化（贴脸掉头不再逐帧反号、跨 70m 边界不再闪、斜擦礁石改为滑开不回头、追猎/逃跑 lane 转向带 0.2s 加速；速度/视野/咬中距离/进化等玩法数值未改）；calm/school 的绝对抖动本来就低，`school` mean|Δv| 降 39% 未到 50%（jerk -76%、max|Δv| -72%）。

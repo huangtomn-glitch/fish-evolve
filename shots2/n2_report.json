@@ -1,0 +1,950 @@
+{
+ "desktop_throttle": {
+  "calm": {
+   "fps_before": 7.666666666666669,
+   "fps_after": 6.9666666666666694,
+   "n_before": 15,
+   "n_after": 15,
+   "metrics": {
+    "meanDv": {
+     "before": 0.00674,
+     "after": 0.0083,
+     "pct": 23.1
+    },
+    "p95Dv": {
+     "before": 0.00991,
+     "after": 0.01161,
+     "pct": 17.1
+    },
+    "maxDv": {
+     "before": 0.01042,
+     "after": 0.01247,
+     "pct": 19.7
+    },
+    "meanJerk": {
+     "before": 0.0719,
+     "after": 0.06789,
+     "pct": -5.6
+    },
+    "meanD2": {
+     "before": 0.00034,
+     "after": 0.00041,
+     "pct": 22.7
+    },
+    "yawRevPerS": {
+     "before": 0.08972,
+     "after": 0.09841,
+     "pct": 9.7
+    },
+    "yawVRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "rollRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchStepMean": {
+     "before": 0.00029,
+     "after": 0.00035,
+     "pct": 20.0
+    }
+   }
+  },
+  "school": {
+   "fps_before": 8.433333333333332,
+   "fps_after": 6.7666666666666675,
+   "n_before": 18,
+   "n_after": 18,
+   "metrics": {
+    "meanDv": {
+     "before": 0.076,
+     "after": 0.04627,
+     "pct": -39.1
+    },
+    "p95Dv": {
+     "before": 0.20544,
+     "after": 0.08823,
+     "pct": -57.1
+    },
+    "maxDv": {
+     "before": 1.71658,
+     "after": 0.47279,
+     "pct": -72.5
+    },
+    "meanJerk": {
+     "before": 2.14292,
+     "after": 0.50805,
+     "pct": -76.3
+    },
+    "meanD2": {
+     "before": 0.00426,
+     "after": 0.00231,
+     "pct": -45.6
+    },
+    "yawRevPerS": {
+     "before": 0.72852,
+     "after": 0.50221,
+     "pct": -31.1
+    },
+    "yawVRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "rollRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchRevPerS": {
+     "before": 0.45433,
+     "after": 0.14101,
+     "pct": -69.0
+    },
+    "pitchStepMean": {
+     "before": 0.00206,
+     "after": 0.0009,
+     "pct": -56.4
+    }
+   }
+  },
+  "opencruise": {
+   "fps_before": 8.780000000000003,
+   "fps_after": 6.637931034482756,
+   "n_before": 30,
+   "n_after": 29,
+   "metrics": {
+    "meanDv": {
+     "before": 1.17376,
+     "after": 0.38858,
+     "pct": -66.9
+    },
+    "p95Dv": {
+     "before": 5.37032,
+     "after": 0.88468,
+     "pct": -83.5
+    },
+    "maxDv": {
+     "before": 11.24769,
+     "after": 1.5095,
+     "pct": -86.6
+    },
+    "meanJerk": {
+     "before": 39.28525,
+     "after": 4.81035,
+     "pct": -87.8
+    },
+    "meanD2": {
+     "before": 0.0591,
+     "after": 0.02029,
+     "pct": -65.7
+    },
+    "yawRevPerS": {
+     "before": 0.85011,
+     "after": 0.49399,
+     "pct": -41.9
+    },
+    "yawVRevPerS": {
+     "before": 0.66783,
+     "after": 0.34033,
+     "pct": -49.0
+    },
+    "rollRevPerS": {
+     "before": 0.85212,
+     "after": 0.44726,
+     "pct": -47.5
+    },
+    "pitchRevPerS": {
+     "before": 2.00142,
+     "after": 1.36464,
+     "pct": -31.8
+    },
+    "pitchStepMean": {
+     "before": 0.01437,
+     "after": 0.00891,
+     "pct": -38.0
+    }
+   }
+  },
+  "openturn": {
+   "fps_before": 8.166666666666664,
+   "fps_after": 6.311111111111109,
+   "n_before": 30,
+   "n_after": 27,
+   "metrics": {
+    "meanDv": {
+     "before": 3.13275,
+     "after": 0.73023,
+     "pct": -76.7
+    },
+    "p95Dv": {
+     "before": 10.13486,
+     "after": 1.40008,
+     "pct": -86.2
+    },
+    "maxDv": {
+     "before": 15.2279,
+     "after": 4.40745,
+     "pct": -71.1
+    },
+    "meanJerk": {
+     "before": 109.43169,
+     "after": 13.2712,
+     "pct": -87.9
+    },
+    "meanD2": {
+     "before": 0.15691,
+     "after": 0.03651,
+     "pct": -76.7
+    },
+    "yawRevPerS": {
+     "before": 2.76945,
+     "after": 0.68481,
+     "pct": -75.3
+    },
+    "yawVRevPerS": {
+     "before": 2.45731,
+     "after": 0.46881,
+     "pct": -80.9
+    },
+    "rollRevPerS": {
+     "before": 2.99165,
+     "after": 0.55648,
+     "pct": -81.4
+    },
+    "pitchRevPerS": {
+     "before": 3.0981,
+     "after": 1.15772,
+     "pct": -62.6
+    },
+    "pitchStepMean": {
+     "before": 0.02102,
+     "after": 0.01157,
+     "pct": -45.0
+    }
+   }
+  },
+  "reefcruise": {
+   "fps_before": 8.350000000000003,
+   "fps_after": 5.7103448275862085,
+   "n_before": 30,
+   "n_after": 29,
+   "metrics": {
+    "meanDv": {
+     "before": 2.4685,
+     "after": 1.15746,
+     "pct": -53.1
+    },
+    "p95Dv": {
+     "before": 8.51195,
+     "after": 3.06417,
+     "pct": -64.0
+    },
+    "maxDv": {
+     "before": 14.74961,
+     "after": 4.29077,
+     "pct": -70.9
+    },
+    "meanJerk": {
+     "before": 92.95201,
+     "after": 32.24158,
+     "pct": -65.3
+    },
+    "meanD2": {
+     "before": 0.12373,
+     "after": 0.05787,
+     "pct": -53.2
+    },
+    "yawRevPerS": {
+     "before": 2.49761,
+     "after": 0.58432,
+     "pct": -76.6
+    },
+    "yawVRevPerS": {
+     "before": 2.59579,
+     "after": 0.41135,
+     "pct": -84.2
+    },
+    "rollRevPerS": {
+     "before": 2.72434,
+     "after": 0.55948,
+     "pct": -79.5
+    },
+    "pitchRevPerS": {
+     "before": 1.83318,
+     "after": 1.549,
+     "pct": -15.5
+    },
+    "pitchStepMean": {
+     "before": 0.00938,
+     "after": 0.01154,
+     "pct": 23.0
+    }
+   }
+  },
+  "reefturn": {
+   "fps_before": 7.866666666666663,
+   "fps_after": 6.800000000000003,
+   "n_before": 30,
+   "n_after": 30,
+   "metrics": {
+    "meanDv": {
+     "before": 5.1672,
+     "after": 1.02187,
+     "pct": -80.2
+    },
+    "p95Dv": {
+     "before": 12.84112,
+     "after": 2.32125,
+     "pct": -81.9
+    },
+    "maxDv": {
+     "before": 18.71974,
+     "after": 6.9911,
+     "pct": -62.7
+    },
+    "meanJerk": {
+     "before": 194.03096,
+     "after": 23.30172,
+     "pct": -88.0
+    },
+    "meanD2": {
+     "before": 0.25898,
+     "after": 0.05319,
+     "pct": -79.5
+    },
+    "yawRevPerS": {
+     "before": 4.99837,
+     "after": 0.76727,
+     "pct": -84.6
+    },
+    "yawVRevPerS": {
+     "before": 4.77397,
+     "after": 0.61824,
+     "pct": -87.0
+    },
+    "rollRevPerS": {
+     "before": 4.46771,
+     "after": 0.70244,
+     "pct": -84.3
+    },
+    "pitchRevPerS": {
+     "before": 2.49514,
+     "after": 1.24098,
+     "pct": -50.3
+    },
+    "pitchStepMean": {
+     "before": 0.01601,
+     "after": 0.01192,
+     "pct": -25.6
+    }
+   }
+  },
+  "floor": {
+   "fps_before": 7.366666666666666,
+   "fps_after": 6.7,
+   "n_before": 15,
+   "n_after": 15,
+   "metrics": {
+    "meanDv": {
+     "before": 0.8156,
+     "after": 0.29748,
+     "pct": -63.5
+    },
+    "p95Dv": {
+     "before": 2.19983,
+     "after": 1.02767,
+     "pct": -53.3
+    },
+    "maxDv": {
+     "before": 6.83426,
+     "after": 1.46759,
+     "pct": -78.5
+    },
+    "meanJerk": {
+     "before": 28.41887,
+     "after": 4.33836,
+     "pct": -84.7
+    },
+    "meanD2": {
+     "before": 0.04148,
+     "after": 0.01488,
+     "pct": -64.1
+    },
+    "yawRevPerS": {
+     "before": 0.92624,
+     "after": 0.39948,
+     "pct": -56.9
+    },
+    "yawVRevPerS": {
+     "before": 0.80078,
+     "after": 0.13228,
+     "pct": -83.5
+    },
+    "rollRevPerS": {
+     "before": 0.95254,
+     "after": 0.36138,
+     "pct": -62.1
+    },
+    "pitchRevPerS": {
+     "before": 0.96497,
+     "after": 0.7926,
+     "pct": -17.9
+    },
+    "pitchStepMean": {
+     "before": 0.01056,
+     "after": 0.00637,
+     "pct": -39.7
+    }
+   }
+  }
+ },
+ "fixed_step": {
+  "fix60": {
+   "fps_before": 60.0,
+   "fps_after": 60.0,
+   "n_before": 20,
+   "n_after": 20,
+   "metrics": {
+    "meanDv": {
+     "before": 0.12873,
+     "after": 0.10085,
+     "pct": -21.7
+    },
+    "p95Dv": {
+     "before": 0.01672,
+     "after": 0.19702,
+     "pct": 1078.2
+    },
+    "maxDv": {
+     "before": 4.78325,
+     "after": 0.20847,
+     "pct": -95.6
+    },
+    "meanJerk": {
+     "before": 15.18809,
+     "after": 1.00668,
+     "pct": -93.4
+    },
+    "meanD2": {
+     "before": 0.00215,
+     "after": 0.00168,
+     "pct": -21.7
+    },
+    "yawRevPerS": {
+     "before": 1.35566,
+     "after": 1.35566,
+     "pct": 0.0
+    },
+    "yawVRevPerS": {
+     "before": 1.25524,
+     "after": 1.25524,
+     "pct": 0.0
+    },
+    "rollRevPerS": {
+     "before": 1.12972,
+     "after": 0.45189,
+     "pct": -60.0
+    },
+    "pitchRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchStepMean": {
+     "before": 0.00042,
+     "after": 0.00018,
+     "pct": -56.4
+    }
+   }
+  },
+  "fix14": {
+   "fps_before": 14.0,
+   "fps_after": 14.0,
+   "n_before": 20,
+   "n_after": 20,
+   "metrics": {
+    "meanDv": {
+     "before": 0.54723,
+     "after": 0.25586,
+     "pct": -53.2
+    },
+    "p95Dv": {
+     "before": 4.75593,
+     "after": 0.45134,
+     "pct": -90.5
+    },
+    "maxDv": {
+     "before": 4.7566,
+     "after": 0.46736,
+     "pct": -90.2
+    },
+    "meanJerk": {
+     "before": 15.11932,
+     "after": 1.28834,
+     "pct": -91.5
+    },
+    "meanD2": {
+     "before": 0.03907,
+     "after": 0.01827,
+     "pct": -53.2
+    },
+    "yawRevPerS": {
+     "before": 1.48908,
+     "after": 1.43817,
+     "pct": -3.4
+    },
+    "yawVRevPerS": {
+     "before": 1.27272,
+     "after": 1.27272,
+     "pct": 0.0
+    },
+    "rollRevPerS": {
+     "before": 1.14545,
+     "after": 1.14545,
+     "pct": 0.0
+    },
+    "pitchRevPerS": {
+     "before": 0.06364,
+     "after": 0.05091,
+     "pct": -20.0
+    },
+    "pitchStepMean": {
+     "before": 0.00233,
+     "after": 0.00083,
+     "pct": -64.2
+    }
+   }
+  }
+ },
+ "mobile": {
+  "calm": {
+   "fps_before": 12.8,
+   "fps_after": 14.7,
+   "n_before": 5,
+   "n_after": 5,
+   "metrics": {
+    "meanDv": {
+     "before": 0.01112,
+     "after": 0.01342,
+     "pct": 20.7
+    },
+    "p95Dv": {
+     "before": 0.00785,
+     "after": 0.01636,
+     "pct": 108.3
+    },
+    "maxDv": {
+     "before": 0.51617,
+     "after": 0.43698,
+     "pct": -15.3
+    },
+    "meanJerk": {
+     "before": 0.37243,
+     "after": 0.85615,
+     "pct": 129.9
+    },
+    "meanD2": {
+     "before": 0.0092,
+     "after": 0.01251,
+     "pct": 36.1
+    },
+    "yawRevPerS": {
+     "before": 0.0,
+     "after": 0.05912,
+     "pct": 0.0
+    },
+    "yawVRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "rollRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchStepMean": {
+     "before": 0.00021,
+     "after": 0.00039,
+     "pct": 85.3
+    }
+   }
+  },
+  "school": {
+   "fps_before": 12.1,
+   "fps_after": 12.299999999999999,
+   "n_before": 6,
+   "n_after": 6,
+   "metrics": {
+    "meanDv": {
+     "before": 0.17872,
+     "after": 0.0675,
+     "pct": -62.2
+    },
+    "p95Dv": {
+     "before": 1.21464,
+     "after": 0.09103,
+     "pct": -92.5
+    },
+    "maxDv": {
+     "before": 3.12167,
+     "after": 3.01105,
+     "pct": -3.5
+    },
+    "meanJerk": {
+     "before": 10.10272,
+     "after": 3.10585,
+     "pct": -69.3
+    },
+    "meanD2": {
+     "before": 0.01258,
+     "after": 0.01547,
+     "pct": 23.0
+    },
+    "yawRevPerS": {
+     "before": 0.29268,
+     "after": 0.20833,
+     "pct": -28.8
+    },
+    "yawVRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "rollRevPerS": {
+     "before": 0.0,
+     "after": 0.0,
+     "pct": 0.0
+    },
+    "pitchRevPerS": {
+     "before": 0.4878,
+     "after": 0.10417,
+     "pct": -78.6
+    },
+    "pitchStepMean": {
+     "before": 0.0014,
+     "after": 0.00045,
+     "pct": -67.9
+    }
+   }
+  },
+  "opencruise": {
+   "fps_before": 14.5,
+   "fps_after": 12.260000000000002,
+   "n_before": 10,
+   "n_after": 10,
+   "metrics": {
+    "meanDv": {
+     "before": 0.93063,
+     "after": 0.35235,
+     "pct": -62.1
+    },
+    "p95Dv": {
+     "before": 4.35914,
+     "after": 0.94623,
+     "pct": -78.3
+    },
+    "maxDv": {
+     "before": 10.26979,
+     "after": 1.71623,
+     "pct": -83.3
+    },
+    "meanJerk": {
+     "before": 49.40258,
+     "after": 5.71769,
+     "pct": -88.4
+    },
+    "meanD2": {
+     "before": 0.06263,
+     "after": 0.03559,
+     "pct": -43.2
+    },
+    "yawRevPerS": {
+     "before": 0.77515,
+     "after": 0.68469,
+     "pct": -11.7
+    },
+    "yawVRevPerS": {
+     "before": 0.54548,
+     "after": 0.32946,
+     "pct": -39.6
+    },
+    "rollRevPerS": {
+     "before": 0.9187,
+     "after": 0.42593,
+     "pct": -53.6
+    },
+    "pitchRevPerS": {
+     "before": 1.80868,
+     "after": 0.94648,
+     "pct": -47.7
+    },
+    "pitchStepMean": {
+     "before": 0.00897,
+     "after": 0.00982,
+     "pct": 9.5
+    }
+   }
+  },
+  "openturn": {
+   "fps_before": 12.599999999999998,
+   "fps_after": 13.87,
+   "n_before": 10,
+   "n_after": 10,
+   "metrics": {
+    "meanDv": {
+     "before": 3.76126,
+     "after": 0.88334,
+     "pct": -76.5
+    },
+    "p95Dv": {
+     "before": 12.49286,
+     "after": 2.66049,
+     "pct": -78.7
+    },
+    "maxDv": {
+     "before": 19.76546,
+     "after": 10.95893,
+     "pct": -44.6
+    },
+    "meanJerk": {
+     "before": 193.02293,
+     "after": 33.94017,
+     "pct": -82.4
+    },
+    "meanD2": {
+     "before": 0.17868,
+     "after": 0.09498,
+     "pct": -46.8
+    },
+    "yawRevPerS": {
+     "before": 2.89361,
+     "after": 0.85168,
+     "pct": -70.6
+    },
+    "yawVRevPerS": {
+     "before": 2.61948,
+     "after": 0.67943,
+     "pct": -74.1
+    },
+    "rollRevPerS": {
+     "before": 3.01544,
+     "after": 0.57417,
+     "pct": -81.0
+    },
+    "pitchRevPerS": {
+     "before": 2.92407,
+     "after": 0.9091,
+     "pct": -68.9
+    },
+    "pitchStepMean": {
+     "before": 0.01513,
+     "after": 0.00923,
+     "pct": -39.0
+    }
+   }
+  },
+  "reefcruise": {
+   "fps_before": 14.400000000000002,
+   "fps_after": 12.044444444444444,
+   "n_before": 10,
+   "n_after": 9,
+   "metrics": {
+    "meanDv": {
+     "before": 1.53857,
+     "after": 0.4025,
+     "pct": -73.8
+    },
+    "p95Dv": {
+     "before": 7.19934,
+     "after": 1.12296,
+     "pct": -84.4
+    },
+    "maxDv": {
+     "before": 11.70229,
+     "after": 3.28832,
+     "pct": -71.9
+    },
+    "meanJerk": {
+     "before": 81.60622,
+     "after": 8.43961,
+     "pct": -89.7
+    },
+    "meanD2": {
+     "before": 0.0968,
+     "after": 0.0405,
+     "pct": -58.2
+    },
+    "yawRevPerS": {
+     "before": 1.62088,
+     "after": 0.60272,
+     "pct": -62.8
+    },
+    "yawVRevPerS": {
+     "before": 1.59245,
+     "after": 0.3965,
+     "pct": -75.1
+    },
+    "rollRevPerS": {
+     "before": 1.73463,
+     "after": 0.74941,
+     "pct": -56.8
+    },
+    "pitchRevPerS": {
+     "before": 2.18961,
+     "after": 0.6991,
+     "pct": -68.1
+    },
+    "pitchStepMean": {
+     "before": 0.00813,
+     "after": 0.00836,
+     "pct": 2.9
+    }
+   }
+  },
+  "reefturn": {
+   "fps_before": 15.2,
+   "fps_after": 13.2,
+   "n_before": 10,
+   "n_after": 10,
+   "metrics": {
+    "meanDv": {
+     "before": 5.15512,
+     "after": 0.84691,
+     "pct": -83.6
+    },
+    "p95Dv": {
+     "before": 14.79998,
+     "after": 2.08228,
+     "pct": -85.9
+    },
+    "maxDv": {
+     "before": 23.96291,
+     "after": 8.30542,
+     "pct": -65.3
+    },
+    "meanJerk": {
+     "before": 249.90465,
+     "after": 27.90195,
+     "pct": -88.8
+    },
+    "meanD2": {
+     "before": 0.24548,
+     "after": 0.0804,
+     "pct": -67.2
+    },
+    "yawRevPerS": {
+     "before": 4.81963,
+     "after": 0.75742,
+     "pct": -84.3
+    },
+    "yawVRevPerS": {
+     "before": 5.01241,
+     "after": 0.69916,
+     "pct": -86.1
+    },
+    "rollRevPerS": {
+     "before": 4.69913,
+     "after": 0.81568,
+     "pct": -82.6
+    },
+    "pitchRevPerS": {
+     "before": 3.18095,
+     "after": 1.36918,
+     "pct": -57.0
+    },
+    "pitchStepMean": {
+     "before": 0.01822,
+     "after": 0.00979,
+     "pct": -46.3
+    }
+   }
+  },
+  "floor": {
+   "fps_before": 15.0,
+   "fps_after": 13.0,
+   "n_before": 5,
+   "n_after": 5,
+   "metrics": {
+    "meanDv": {
+     "before": 0.92644,
+     "after": 0.12824,
+     "pct": -86.2
+    },
+    "p95Dv": {
+     "before": 2.927,
+     "after": 0.59918,
+     "pct": -79.5
+    },
+    "maxDv": {
+     "before": 9.86394,
+     "after": 1.14694,
+     "pct": -88.4
+    },
+    "meanJerk": {
+     "before": 42.42005,
+     "after": 1.92497,
+     "pct": -95.5
+    },
+    "meanD2": {
+     "before": 0.06119,
+     "after": 0.0255,
+     "pct": -58.3
+    },
+    "yawRevPerS": {
+     "before": 1.32786,
+     "after": 0.22749,
+     "pct": -82.9
+    },
+    "yawVRevPerS": {
+     "before": 1.27868,
+     "after": 0.0,
+     "pct": -100.0
+    },
+    "rollRevPerS": {
+     "before": 1.42622,
+     "after": 0.05687,
+     "pct": -96.0
+    },
+    "pitchRevPerS": {
+     "before": 0.54098,
+     "after": 0.39811,
+     "pct": -26.4
+    },
+    "pitchStepMean": {
+     "before": 0.00643,
+     "after": 0.00407,
+     "pct": -36.7
+    }
+   }
+  }
+ },
+ "errors": {
+  "desktop": {
+   "browser": [],
+   "page": []
+  },
+  "fixed": {
+   "browser": [],
+   "page": []
+  },
+  "mobile": {
+   "browser": [],
+   "page": []
+  }
+ }
+}

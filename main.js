@@ -1255,7 +1255,8 @@ window.DSF = window.DSF || {};
     if (f.aiT < AI_DWELL && AI_PRI[want] <= AI_PRI[f.ai]) return;   // 驻留期内只允许升级到更高优先级（如 FLEE/ATTACK/ESCAPE）
     f.ai = want; f.aiT = 0;
   }
-  const FISH_LOD_D2 = 70 * 70;         // 远景 LOD：离玩家 > 70m 的 NPC 鱼隐藏（雾里已看不清；游回 70m 内再显示）
+  const FISH_LOD_D2 = 70 * 70;         // 远景 LOD：离玩家 > 70m 的 NPC 鱼隐藏（雾里已看不清）
+  const FISH_LOD_SHOW_D2 = 66 * 66;    // n2 滞回：< 66m 才重新显示（防止在 70m 边界反复消隐/出现）
   // 渲染端降 draw call（只切 visible，不改模型/行为/碰撞/捕获；玩家鱼与近景鱼完全不动）：
   //  LOD1 中远（>16m 进，<12m 出）：只隐藏纯装饰小件（包围球半径 < 主体 12% 的 Mesh：眼珠/高光/小棘等），保轮廓；
   //  LOD2 远（>38m 进，<30m 出）：只保留主体 Mesh + 尾，鳍/眼等全部小件隐藏（每条省 10~35 次 draw call）。
@@ -1320,6 +1321,21 @@ window.DSF = window.DSF || {};
   }
   function _npcPosY(f) { return f.laneY !== undefined ? f.laneY : f.y; }
   function _npcPosZ(f) { return f.laneZ !== undefined ? f.laneZ : f.z; }
+  // ---- n2：dt 无关平滑 + 朝向迟滞（修「一抖一抖」：低帧/贴脸时 dir 逐帧反号 → visYaw/bank 来回抽） ----
+  function steerLane(f, ty, tz, rY, rZ, dt) {    // n2：lane 追踪带速度状态（6/s 加速）→ 位移 C1 连续，不在一帧内从 0 跳到 3.6 m/s
+    const wy = Math.max(-rY, Math.min(rY, (ty - f.laneY) * rY));
+    const wz = Math.max(-rZ, Math.min(rZ, (tz - f.laneZ) * rZ));
+    const k = 1 - Math.exp(-6 * dt);
+    f._vLy = (f._vLy || 0) + (wy - (f._vLy || 0)) * k;
+    f._vLz = (f._vLz || 0) + (wz - (f._vLz || 0)) * k;
+    f.laneY += f._vLy * dt; f.laneZ += f._vLz * dt;
+    f._steered = true;
+  }
+  function faceDir(f, want, side, dead) {        // 只有目标明确在另一侧(>dead)且掉头冷却(0.28s)结束才反向
+    if (want === f.dir) return;
+    if ((f._dirCd || 0) > 0 || Math.abs(side) < dead) return;
+    f.dir = want; f._dirCd = 0.28;
+  }
   function refreshNpcEco() {
     const list = fishSys.list, n = list.length;
     const sense = stealthSenseRadius();
@@ -1344,6 +1360,13 @@ window.DSF = window.DSF || {};
             const dx = b.x - ax, dy = _npcPosY(b) - ay, dz = _npcPosZ(b) - az, d2 = dx * dx + dy * dy + dz * dz;
             if (d2 < bestD2) { bestD2 = d2; best = b; }
           }
+          if (best && a._hunt && a._hunt !== best) {      // n2 猎物锁定滞回：原猎物仍可吃、在视野内且不比最近候选远 35% → 沿用（0.3s 采样不再在两只猎物间来回换目标 → 追向每 0.3s 反号）
+            const ph = a._hunt;
+            if (ph.state === 'swim' && ph.root && ph.root.parent && npcCanEat(a, ph)) {
+              const pdx = ph.x - ax, pdy = _npcPosY(ph) - ay, pdz = _npcPosZ(ph) - az, pd2 = pdx * pdx + pdy * pdy + pdz * pdz;
+              if (pd2 < vis2 && pd2 < bestD2 * 1.35) { best = ph; bestD2 = pd2; }
+            }
+          }
           if (best) {
             if (a._hunt !== best) { a._hunt = best; a._huntT = 0; window.__eco.npcHunts++; }
           } else if (a._hunt) a._hunt = null;
@@ -1361,6 +1384,16 @@ window.DSF = window.DSF || {};
           if (afl > pfl * NPC_EAT_THR) continue;                  // p 吃不了 a，不算威胁
           const dx = p.x - a.x, dy = _npcPosY(p) - ay2, dz = _npcPosZ(p) - az2, d2 = dx * dx + dy * dy + dz * dz;
           if (d2 < bestTD2) { bestTD2 = d2; bestT = p; }
+        }
+        if (bestT && a._npcThreat && a._npcThreat.f && a._npcThreat.f !== bestT) {   // n2 威胁锁定滞回：旧威胁仍有效且不比最近候选远 16% → 沿用（防 0.3s 采样在两条威胁间切换 → 逃跑 dir 每 0.3s 反号）
+          const pf = a._npcThreat.f;
+          if (pf.state === 'swim' && pf.root && pf.root.parent && pf.kind !== a.kind) {
+            const pfl = pf.len * (pf.scale || 1);
+            if (pfl >= afl / NPC_EAT_THR) {
+              const pdx = pf.x - a.x, pdy = _npcPosY(pf) - ay2, pdz = _npcPosZ(pf) - az2, pd2 = pdx * pdx + pdy * pdy + pdz * pdz;
+              if (pd2 < 6.5 * 6.5 && pd2 < bestTD2 * 1.35) { bestT = pf; bestTD2 = pd2; }
+            }
+          }
         }
       }
       a._npcThreat = bestT ? { f: bestT, d: Math.sqrt(bestTD2) } : null;
@@ -1399,7 +1432,7 @@ window.DSF = window.DSF || {};
       if (f === player.f) continue;
       const ldx = f.x - player.x, ldy = f.y - player.y, ldz = f.z - player.z;
       const d2 = ldx * ldx + ldy * ldy + ldz * ldz;
-      const far = d2 > FISH_LOD_D2;
+      const far = f._lodFar ? d2 > FISH_LOD_SHOW_D2 : d2 > FISH_LOD_D2;
       if (far !== !!f._lodFar) { f._lodFar = far; f.root.visible = !far; }
       if (far) continue;
       let tier = f._lodTier || 0;
@@ -1437,6 +1470,7 @@ window.DSF = window.DSF || {};
       if (f._eatPause > 0) f._eatPause -= dt;
       if (f._restT > 0) f._restT -= dt;              // 咬后冷却 / 搜索后冷却：所有行为分支都计时（原先只在掠食分支里减，鱼转去捕食 NPC 时会冻结）
       if (f._counterCd > 0) f._counterCd -= dt;
+      if (f._dirCd > 0) f._dirCd -= dt;              // n2：掉头冷却计时
       if (f._hunt && (f._hunt.state !== 'swim' || !f._hunt.root || !f._hunt.root.parent)) { f._hunt = null; f._huntT = 0; }
       const senseR = predSenseRange(fl);   // 掠食者发现距离：按体型 8.2~13.5m × 隐蔽倍率（≤1）
       const playerThreatens = player.alive && ((fl <= preyThr() && d < 3.4) || (!player.hidden && !isFinal() && fl > player.len * PRED_EDIBLE_K && d < Math.max(6.5, senseR + 0.6)));
@@ -1449,9 +1483,8 @@ window.DSF = window.DSF || {};
         else {
           const hdx = t.x - f.x, hdy = _npcPosY(t) - f.laneY, hdz = _npcPosZ(t) - f.laneZ, hd = Math.hypot(hdx, hdy, hdz);
           f._huntT = (f._huntT || 0) + dt;
-          if (Math.abs(hdx) > 0.2) f.dir = hdx >= 0 ? 1 : -1;   // 死区：贴脸时不再左右抖
-          f.laneY += clamp(_npcPosY(t) - f.laneY, -1, 1) * Math.min(1, dt * 3.6);
-          f.laneZ += (_npcPosZ(t) - f.laneZ) * Math.min(1, dt * 3.6);
+          faceDir(f, hdx >= 0 ? 1 : -1, hdx, 0.45);             // n2 迟滞+冷却：贴脸/低帧不再每帧左右反号
+          steerLane(f, _npcPosY(t), _npcPosZ(t), 3.6, 3.6, dt);
           if (f._burstCd > 0) f._burstCd -= dt;
           if (hd < 4.5 && (f._burstCd || 0) <= 0) { f.dash = Math.max(f.dash || 0, 0.34); f._burstCd = 1.8; }   // 追近爆发扑咬
           f.baseSpeed = Math.min(10, f._spd * 2.5);   // 捕猎冲刺：巡游 2.5×（封顶 10m/s）；prey 受惊逃跑 1.85× 自身巡游速，快鱼仍能逃掉
@@ -1466,15 +1499,17 @@ window.DSF = window.DSF || {};
         const npcClose = !!(nt && nt.d < 4.6 && nt.f && nt.f.state === 'swim' && nt.f.root && nt.f.root.parent);
         if (d < 3.2 || npcClose) {
           const fromNpc = npcClose && (d >= 3.2 || nt.d < d);
-          const fleeDir = (fromNpc ? (f.x - nt.f.x) : dx) >= 0 ? 1 : -1;   // 远离威胁的方向
-          f.dir = fleeDir; f.baseSpeed = f._spd * (fromNpc ? 1.85 : 1.55);
+          const away = fromNpc ? (f.x - nt.f.x) : dx;
+          const fleeDir = away >= 0 ? 1 : -1;   // 远离威胁的方向
+          f.baseSpeed = f._spd * (fromNpc ? 1.85 : 1.55);
           if (!f._alerted) {
             f._alerted = true; f._juke = false;
+            f.dir = fleeDir; f._dirCd = 0.28;                          // 初惊：立即逃离（不经冷却），随后 0.28s 内不再反号
             // 中型猎物（> 0.6 玩家长）：30% 概率不直线逃，而是反向冲刺 0.25s 折返穿过玩家、改变逃跑方向；小鱼只逃
             if (!fromNpc && fl > player.len * 0.6 && Math.random() < 0.3) { f._juke = true; f.dir = -fleeDir; f.dash = Math.max(f.dash || 0, 0.25); }
             else f.dash = Math.max(f.dash || 0, fromNpc ? 0.36 : 0.28);   // 受惊瞬间窜一下（NPC 威胁更快）
           } else if (!fromNpc && f._juke && f.dash > 0) f.dir = -fleeDir;   // 反向冲刺期间：继续朝玩家折返
-          else f._juke = false;
+          else { f._juke = false; faceDir(f, fleeDir, away, 0.5); }        // n2：持续逃跑迟滞+冷却（威胁在正上/正下或刚掉头时不左右抽）
           f._fleeHold = 1.5;                         // 逃离后保持 FLEE 标签 1.5s 再回 IDLE
           setAI(f, 'FLEE');
         } else { f.baseSpeed = f._spd; f._alerted = false; f._juke = false;
@@ -1498,9 +1533,8 @@ window.DSF = window.DSF || {};
         }
         if (f._counterT > 0) {                        // 反击期：不逃，转身加速扑向玩家（标 ATTACK）
           f._counterT -= dt;
-          f.dir = dx >= 0 ? -1 : 1;
-          f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 2.1);
-          f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.5);
+          faceDir(f, dx >= 0 ? -1 : 1, dx, 0.45);
+          steerLane(f, player.y, player.z, 2.1, 1.5, dt);
           f.baseSpeed = f._spd * 1.2;
           if (player.alive && d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
           setAI(f, 'ATTACK');
@@ -1525,10 +1559,9 @@ window.DSF = window.DSF || {};
               const ly = f._lastY === undefined ? player.y : f._lastY;
               const lz = f._lastZ === undefined ? player.z : f._lastZ;
               const hx = lx - f.x;
-              if (Math.abs(hx) > 0.8) f.dir = hx >= 0 ? 1 : -1;
-              else f.dir = Math.sin(game.time * 3.2 + (f.phase || 0)) >= 0 ? 1 : -1;
-              f.laneY += clamp(ly - f.laneY, -1, 1) * Math.min(1, dt * 2.0);
-              f.laneZ += (lz - f.laneZ) * Math.min(1, dt * 1.6);
+              if (Math.abs(hx) > 0.8) faceDir(f, hx >= 0 ? 1 : -1, hx, 0.8);
+              else faceDir(f, Math.sin(game.time * 3.2 + (f.phase || 0)) >= 0 ? 1 : -1, 1, 0);
+              steerLane(f, ly, lz, 2.0, 1.6, dt);
               f.baseSpeed = f._spd * 1.6;
               setAI(f, 'SEARCH');
             }
@@ -1538,9 +1571,8 @@ window.DSF = window.DSF || {};
             f._lastX = player.x; f._lastY = player.y; f._lastZ = player.z;
             if (f._burstCd > 0) f._burstCd -= dt;
             if (d < 5.5 && (f._burstCd || 0) <= 0) { f.dash = Math.max(f.dash || 0, 0.34); f._burstCd = 2.2; }   // 掠食者短距爆发
-            f.dir = dx >= 0 ? -1 : 1;
-            f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 2.4);
-            f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.8);
+            faceDir(f, dx >= 0 ? -1 : 1, dx, 0.45);
+            steerLane(f, player.y, player.z, 2.4, 1.8, dt);
             f.baseSpeed = STAGES[player.stage].speed * (d < 4.5 ? 1.06 : 0.96);
             if (d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
             if (f._chasing) {                          // 没咬中（bitePlayer 会置 _chasing=false / _restT=1.0）
@@ -1555,9 +1587,8 @@ window.DSF = window.DSF || {};
             if (game.time - warnT > 5) { warnT = game.time; toast('⚠ 被' + (f.sp.zh || f.sp.name) + '盯上了！往远处游或冲刺甩掉它'); audio.warn(); }
           }
           f._alertT -= dt;
-          f.dir = dx >= 0 ? -1 : 1;
-          f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 1.6);
-          f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.2);
+          faceDir(f, dx >= 0 ? -1 : 1, dx, 0.45);
+          steerLane(f, player.y, player.z, 1.6, 1.2, dt);
           f.baseSpeed = f._spd * 0.8;
           f._lastX = player.x; f._lastY = player.y; f._lastZ = player.z;
           setAI(f, 'ALERT');
@@ -1566,7 +1597,7 @@ window.DSF = window.DSF || {};
           if (f._chasing) { f._chasing = false; f._searchT = 0; }   // 追丢/冷却中/玩家躲好 → 结束追击
           f._alertT = 0;
           f.baseSpeed = f._spd;
-          if (f._restT > 0) { f.dir = dx >= 0 ? 1 : -1; setAI(f, 'ESCAPE'); }   // 咬完/被甩掉：游开恢复，结束回 IDLE
+          if (f._restT > 0) { faceDir(f, dx >= 0 ? 1 : -1, dx, 0.45); setAI(f, 'ESCAPE'); }   // 咬完/被甩掉：游开恢复，结束回 IDLE
           else setAI(f, 'IDLE');
         }
       } else {
@@ -1579,18 +1610,23 @@ window.DSF = window.DSF || {};
           f._terrT += dt;
           if (f._terrT > 1.2) { f._terrCd = 4.0; f._terrT = 0; f.dash = 0.45; floatText('领地!', f.x, f.y + f.len * 0.45, f.z); }
         } else f._terrT = Math.max(0, f._terrT - dt * 0.6);
-        if (f._terrCd > 3.2) { f.dir = dx >= 0 ? -1 : 1; f.baseSpeed = f._spd * 1.35; }
+        if (f._terrCd > 3.2) { faceDir(f, dx >= 0 ? -1 : 1, dx, 0.45); f.baseSpeed = f._spd * 1.35; }
         // 状态标签：领地驱赶=ATTACK；玩家更大且贴近=潜在危险 ALERT；有同种邻鱼=SCHOOLING；否则 IDLE
         if (f._terrCd > 3.2) setAI(f, 'ATTACK');
         else if (player.alive && player.len > fl && d < 4.5) setAI(f, 'ALERT');
         else if (player.alive && !player.hidden && d < 4.5) {
           // 不可吃的更大鱼（0.92~1.02× 玩家）：看到玩家 → 转身、缓慢逼近示威（ALERT，只顶不咬；在出生点逗留 >1.2s 才升级为 ATTACK 驱赶）
-          f.dir = dx >= 0 ? -1 : 1; f.baseSpeed = f._spd * (d > 3.2 ? 1.15 : 0.85);
+          faceDir(f, dx >= 0 ? -1 : 1, dx, 0.45); f.baseSpeed = f._spd * (d > 3.2 ? 1.15 : 0.85);
           setAI(f, 'ALERT');
         }
         else setAI(f, f._nb ? 'SCHOOLING' : 'IDLE');
       }
-      // 鱼也不能游进石头：撞到就沿石面滑开并掉头
+      if (!f._steered) {                                   // n2：不在追踪分支 → lane 速度状态指数回落（下次切入不残留）
+        const dk = Math.exp(-6 * dt);
+        f._vLy = (f._vLy || 0) * dk; f._vLz = (f._vLz || 0) * dk;
+      }
+      f._steered = false;
+      // 鱼也不能游进石头：沿石面滑开（n2：正对石心才掉头并锁 0.5s；斜擦只滑不反号 → 不再被 fleeing 方向每几帧拉回石面反复硬顶）
       if (f.state === 'swim') {
         for (let si = 0; si < solids.length; si++) {
           const so = solids[si];
@@ -1602,7 +1638,10 @@ window.DSF = window.DSF || {};
             const d = Math.sqrt(d2) || 0.001;
             f.x = so.x + dx / d * rr;
             f.laneZ = f.z = so.z + dz / d * rr;
-            f.dir = dx >= 0 ? 1 : -1;
+            if (Math.abs(dz) < rr * 0.4 && Math.abs(dx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s；斜擦交给滑面
+              faceDir(f, dx >= 0 ? 1 : -1, dx, 0.15);
+              f._dirCd = Math.max(f._dirCd || 0, 0.5);
+            }
           }
         }
       }
@@ -1621,10 +1660,12 @@ window.DSF = window.DSF || {};
         const dy = b.laneY - a.laneY;
         const d = Math.hypot(dx, dy, dz);
         if (d < need && d > 0.001) {
-          const push = Math.min(0.6, (need - d) * 0.62);
-          a.laneY -= dy / d * push * 0.7; b.laneY += dy / d * push * 0.7;
-          a.laneZ -= dz / d * push; b.laneZ += dz / d * push;
-          a.x -= dx / d * push * 0.5; b.x += dx / d * push * 0.5;
+          // n2 软分离：指数趋近（3.2/s，dt 无关）+ 双向各半，重叠量连续变化 → 不再每帧硬顶出速度阶跃/来回反推
+          const push = (need - d) * (1 - Math.exp(-3.2 * dt));
+          const ux = dx / d, uy = dy / d, uz = dz / d;
+          a.laneY -= uy * push * 0.7; b.laneY += uy * push * 0.7;
+          a.laneZ -= uz * push; b.laneZ += uz * push;
+          a.x -= ux * push * 0.5; b.x += ux * push * 0.5;
           a.laneY = Math.max(a.laneY, fishSys.floorMinY(a, a.x, a.laneZ !== undefined ? a.laneZ : a.z));
           b.laneY = Math.max(b.laneY, fishSys.floorMinY(b, b.x, b.laneZ !== undefined ? b.laneZ : b.z));
         }
