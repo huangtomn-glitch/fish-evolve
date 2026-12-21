@@ -242,53 +242,75 @@
     surf.position.y = SY; surf.frustumCulled = false; surf.renderOrder = 5;
     group.add(surf);
 
-    // ---- 体积光柱（加色面片，围着核心珊瑚礁散布；亮度沿用 v4.1 调低后的参数，由所在位置水面波高涨落）
-    function makeShaftMat(phase, tint, power) {
+    // ---- 体积光柱（加色面片）—— w4「清澈透亮 + 看得见丁达尔光」：
+    //   · 从水面向下一直延伸到海底（H=44：SY → SY-44，穿过沙面被深度裁掉，不硬边）
+    //   · 距离衰减放慢（26..200 → 60..230；近处 0.8..4.5m 才淡出，常规视角也看得见）
+    //   · 半径整体 ×1.25；额外 2 条更宽的「顶光幕」（uWide=1，低频 shimmer）+ 1 条近玩家斜向亮束 + 沉船区 3 条
+    //   · 画质裁剪按数组顺序（近玩家亮束 → 2 宽幕 → 沉船束 → 环散布），medium/low 优先保留近景光柱
+    function makeShaftMat(phase, tint, power, isWide) {
       return new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-        uniforms: { uTime: uTime, uPhase: { value: phase }, uPower: { value: power }, uCrest: { value: 0.5 }, uColor: { value: new THREE.Color(tint) } },
-        vertexShader: 'varying vec2 vUv; varying float vFade; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vFade = (1.0 - smoothstep(26.0, 200.0, d)) * smoothstep(1.0, 9.0, d); gl_Position = projectionMatrix * mv; }',
+        uniforms: { uTime: uTime, uPhase: { value: phase }, uPower: { value: power }, uCrest: { value: 0.5 }, uWide: { value: isWide ? 1 : 0 }, uColor: { value: new THREE.Color(tint) } },
+        vertexShader: 'varying vec2 vUv; varying float vFade; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vFade = (1.0 - smoothstep(60.0, 230.0, d)) * smoothstep(0.8, 4.5, d); gl_Position = projectionMatrix * mv; }',
         fragmentShader: [
-          'varying vec2 vUv; varying float vFade; uniform float uTime, uPhase, uPower, uCrest; uniform vec3 uColor;',
+          'varying vec2 vUv; varying float vFade; uniform float uTime, uPhase, uPower, uCrest, uWide; uniform vec3 uColor;',
           'void main(){',
           '  float t = uTime;',
           '  float x = vUv.x - 0.5;',
-          '  // 水流推动的缓慢摆动：两个频率叠加，随高度略有相位差（uCrest = 上方水面波峰活跃度，摆动幅度随之变化）',
-          '  float swK = 0.75 + 0.5 * uCrest;',
-          '  float sway = (0.085 * sin(t * 0.16 + uPhase + vUv.y * 3.0) + 0.040 * sin(t * 0.27 + uPhase * 1.7 + vUv.y * 5.8)) * swK;',
+          '  // 水流推动的缓慢摆动：两个频率叠加，随高度略有相位差；宽光幕摆得更慢（低频）',
+          '  float swK = (0.75 + 0.5 * uCrest) * mix(1.0, 0.55, uWide);',
+          '  float sway = (0.085 * sin(t * mix(0.16, 0.07, uWide) + uPhase + vUv.y * 3.0) + 0.040 * sin(t * mix(0.27, 0.11, uWide) + uPhase * 1.7 + vUv.y * 5.8)) * swK;',
           '  float xx = x + sway * (0.35 + 0.65 * vUv.y);',
           '  // 宽而柔的外层光幕（大范围柔边，低强度）',
-          '  float wide = (1.0 - smoothstep(0.04, 0.50, abs(xx))) * 0.26;',
-          '  // 主束：单一宽高斯（σ≈0.29 面片宽），两侧自然衰减；不再有窄亮芯',
+          '  float wide = (1.0 - smoothstep(0.02, mix(0.50, 0.58, uWide), abs(xx))) * mix(0.26, 0.20, uWide);',
+          '  // 主束：宽高斯（宽光幕更平更柔，像一整片从水面垂下的光帘）',
           '  float bx = xx - 0.055 * sin(t * 0.13 + uPhase * 0.6);',
-          '  float mid = exp(-bx * bx * 6.0) * 0.52;',
+          '  float mid = exp(-bx * bx * mix(6.0, 3.0, uWide)) * mix(0.52, 0.36, uWide);',
           '  float s = wide + mid;',
-          '  // 沿光束：顶部（水面）最亮，向下渐隐散开',
-          '  float along = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.54, 1.0, vUv.y));',
-          '  float shimmer = 0.84 + 0.16 * sin(t * 0.8 + vUv.y * 7.0 + uPhase + x * 9.0 + uCrest * 1.6);',
-          '  float breathe = 0.65 + 0.35 * sin(t * 0.19 + uPhase * 2.6);',
+          '  // 沿光束：顶部（水面）柔边后最亮，向下缓慢衰减一直到海底（uv.y=1 水面 / 0 海底），不再在半空断掉',
+          '  float topSoft = 1.0 - smoothstep(0.975, 1.0, vUv.y);',
+          '  float along = smoothstep(0.0, 0.030, vUv.y) * topSoft * (0.32 + 0.68 * pow(vUv.y, 0.62));',
+          '  float shimmer = 0.84 + 0.16 * sin(t * mix(0.8, 0.30, uWide) + uPhase + vUv.y * 7.0 + x * mix(9.0, 3.5, uWide) + uCrest * 1.6);',
+          '  float breathe = 0.65 + 0.35 * sin(t * mix(0.19, 0.10, uWide) + uPhase * 2.6);',
           '  float a = s * along * shimmer * breathe * vFade * uPower * 0.30;',
-          '  // 越靠近水面越偏暖（v9 多加一点浅金），深处保持青蓝；波峰活跃时顶部略暖',
-          '  vec3 col = mix(uColor, vec3(1.0, 0.94, 0.80), (0.16 + 0.14 * uCrest) * smoothstep(0.25, 0.95, vUv.y));',
-          '  gl_FragColor = vec4(col * a, a);',
+          '  // 越靠近水面越偏暖（浅金），深处保持青蓝；波峰活跃时顶部略暖',
+          '  vec3 col = mix(uColor, vec3(1.0, 0.94, 0.80), (0.18 + 0.14 * uCrest) * smoothstep(0.28, 0.96, vUv.y));',
+          '  gl_FragColor = vec4(col, a);   // w4：加色混合按 col·a 线性叠加（旧写法 col*a 的 alpha 又被乘一次，弱束几乎看不见）',
           '}'
         ].join('\n')
       });
     }
     const shafts = [];
-    const N_SH = MOBILE ? 6 : 18;    // v9：光柱数量 5/14 → 6/18，分三档宽度（宽光幕 / 中束 / 窄亮芯）叠层次，总亮度不升
-    const H = 30;
-    for (let i = 0; i < N_SH; i++) {
+    const H = 44;                               // 光柱长度：水面 SY → SY-44（穿过海底被深度裁掉，视觉上一直落到沙面）
+    const SY_MID = SY - H * 0.5;
+    const DEFS = [];
+    // 0) 近玩家斜向亮束（自水面向下斜到沙面，reef 常规机位正前方）
+    DEFS.push({ x: 6.4, z: -4.4, w: 6.0, pw: 0.32, tint: 0xd6f2e4, wide: 0, ry: Math.PI / 2 + 0.20, tiltZ: -0.13, hero: 1 });
+    // 1-2) 更宽的顶光幕（低频 shimmer，像整片从水面垂下的光帘）：桌面 2 条，手机 1 条（控 overdraw）
+    DEFS.push({ x: 17.0, z: -7.0, w: MOBILE ? 20.0 : 26.0, pw: 0.32, tint: 0x9fe0ee, wide: 1, ry: Math.PI / 2 - 0.12, tiltZ: -0.05 });
+    if (!MOBILE) DEFS.push({ x: 11.0, z: -17.0, w: 22.0, pw: 0.30, tint: 0x8fd8ec, wide: 1, ry: Math.PI / 2 + 0.42, tiltZ: 0.04 });
+    // 3-5) 沉船区（(29,45) 附近斜向，沉船机位可见）：桌面 3 条 / 手机 2 条
+    DEFS.push({ x: 30.0, z: 47.0, w: 8.0, pw: 0.36, tint: 0xa4e4e0, wide: 0, ry: 0.84, tiltZ: -0.10 });
+    DEFS.push({ x: 34.0, z: 51.0, w: 13.0, pw: 0.36, tint: 0x7fd6ea, wide: 0, ry: 0.84, tiltZ: 0.06 });
+    if (!MOBILE) DEFS.push({ x: 40.0, z: 56.5, w: 16.0, pw: 0.36, tint: 0xc6ecdc, wide: 0, ry: 0.80, tiltZ: -0.04 });
+    // 6+) 核心礁盘环散布（原 18 根的分布，宽度 ×1.25、功率略降以控总量）
+    const N_RING = MOBILE ? 5 : 14;
+    for (let i = 0; i < N_RING; i++) {
       const cls = i % 3;
-      const w = cls === 0 ? 12 + (i % 4) * 3.2 : cls === 1 ? 7.5 + (i % 3) * 2.0 : 4.0 + (i % 3) * 1.5;
-      const pw = cls === 0 ? 0.64 : cls === 1 ? 0.80 : 0.92;
+      const w = (cls === 0 ? 12 + (i % 4) * 3.2 : cls === 1 ? 7.5 + (i % 3) * 2.0 : 4.0 + (i % 3) * 1.5) * 1.25;
+      const pw = cls === 0 ? 0.13 : cls === 1 ? 0.16 : 0.18;
       const tint = cls === 0 ? 0x7fd6ea : cls === 1 ? 0xa4e4e0 : 0xc6ecdc;
-      const mat = makeShaftMat(i * 0.618, tint, pw);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, H), mat);
-      const a = (i / N_SH) * Math.PI * 2 + 0.4, r = 9 + (i * 7.3) % 42;
-      m.position.set(Math.cos(a) * r, SY - H * 0.5 + 1.0, Math.sin(a) * r - 6);
-      m.rotation.y = -a + Math.PI / 2 + (i % 2 ? 0.35 : -0.3);
-      m.userData.baseYaw = m.rotation.y; m.userData.basePower = pw;
+      const a = (i / N_RING) * Math.PI * 2 + 0.9, r = 9 + (i * 7.3) % 44;
+      DEFS.push({ x: Math.cos(a) * r, z: Math.sin(a) * r - 6, w: w, pw: pw, tint: tint, wide: 0, ry: -a + Math.PI / 2 + (i % 2 ? 0.35 : -0.3), tiltZ: 0 });
+    }
+    const N_SH = DEFS.length;                   // 桌面 20（原 18 + 2 顶光幕）/ 手机 9（原 6 + 宽幕 / 沉船束；medium 可见 5、low 3）
+    for (let i = 0; i < N_SH; i++) {
+      const d = DEFS[i];
+      const mat = makeShaftMat(i * 0.618, d.tint, d.pw, d.wide);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(d.w, H), mat);
+      m.position.set(d.x, SY_MID, d.z);
+      m.rotation.y = d.ry; if (d.tiltZ) m.rotation.z = d.tiltZ;
+      m.userData.baseYaw = m.rotation.y; m.userData.basePower = d.pw; m.userData.hero = d.hero || 0;
       m.frustumCulled = false; m.renderOrder = 4;
       group.add(m); shafts.push(m);
     }

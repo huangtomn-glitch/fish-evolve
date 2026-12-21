@@ -149,8 +149,9 @@ window.DSF = window.DSF || {};
     const solids = [];      // 碰撞体：{x,z,r,top} 圆柱（鱼不能游进石头）
 
     // ---- 配色（整体低饱和自然海色）
-    scene.fog = new THREE.FogExp2(0x1886b4, 0.0022);   // v9：中浅水更清透的蔚蓝（main 每帧按深度覆盖）
-    scene.background = new THREE.Color(0x061a33);
+    // w4 清澈透亮：中浅水更清透的蔚蓝、背景底色不再发黑（main 每帧按深度覆盖 scene.fog.color）
+    scene.fog = new THREE.FogExp2(0x1fa4d2, 0.0022);
+    scene.background = new THREE.Color(0x0b2f52);
 
     // ============================================================ 背景穹顶（水色随深度/方向渐变 + 水体浑浊感）
     const backdropMat = new THREE.ShaderMaterial({
@@ -168,18 +169,19 @@ window.DSF = window.DSF || {};
         'void main(){',
         '  vec3 d = normalize(vDir);',
         '  float h = d.y;',
-        '  vec3 abyss = vec3(0.0040, 0.0120, 0.0420);',
-        '  vec3 deep  = vec3(0.0080, 0.0420, 0.1100);',
-        '  vec3 mid   = vec3(0.0140, 0.1100, 0.2100);',
-        '  vec3 hi    = vec3(0.0340, 0.2300, 0.2700);',
-        '  vec3 top   = vec3(0.0850, 0.3900, 0.3600);',
+        '  // w4 清澈热带海域：深蓝(底) → 中蓝 → 亮青蓝(上) 至少 3 层明显渐变，整体提亮但仍留深蓝层次',
+        '  vec3 abyss = vec3(0.0055, 0.0230, 0.0860);',
+        '  vec3 deep  = vec3(0.0100, 0.0640, 0.1660);',
+        '  vec3 mid   = vec3(0.0190, 0.1480, 0.2820);',
+        '  vec3 hi    = vec3(0.0360, 0.2620, 0.3220);',
+        '  vec3 top   = vec3(0.0820, 0.4050, 0.3860);',
         '  vec3 col = mix(abyss, deep, smoothstep(-0.78, -0.32, h));',
         '  col = mix(col, mid, smoothstep(-0.32, 0.00, h));',
         '  col = mix(col, hi,  smoothstep(-0.02, 0.40, h));',
         '  col = mix(col, top, smoothstep(0.36, 0.95, h));',
         '  vec2 sp = d.xz / max(0.28, abs(d.y) + 0.38);',
         '  float murk = vn(sp * 2.1 + vec2(uTime * 0.020, 0.0)) * 0.62 + vn(sp * 4.8 - vec2(0.0, uTime * 0.014) + 3.1) * 0.38;',
-        '  col *= 0.82 + 0.34 * murk * smoothstep(-0.45, 0.5, h);',
+        '  col *= 0.88 + 0.26 * murk * smoothstep(-0.45, 0.5, h);',
         '  vec3 sunDir = normalize(vec3(0.06, 0.72, -0.68));',
         '  float s = max(dot(d, sunDir), 0.0);',
         '  col += vec3(0.090, 0.240, 0.240) * pow(s, 3.0) * 0.9;',
@@ -198,15 +200,16 @@ window.DSF = window.DSF || {};
     scene.add(new THREE.Mesh(new THREE.SphereGeometry(170, 36, 22), backdropMat));
 
     // ============================================================ 灯光
-    const hemi = new THREE.HemisphereLight(0xd9f4ff, 0x234a58, 1.32);   // v9：天光更清透、地面反光偏蓝青（不再发绿）
+    // w4：天光/补光一轮 +10~20%，让水面下更「透亮」（main 每帧按深度覆盖强度）
+    const hemi = new THREE.HemisphereLight(0xd9f4ff, 0x2c5a6a, 1.32);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff3dc, 2.85);
+    const sun = new THREE.DirectionalLight(0xfff3dc, 2.74);
     sun.position.set(8, 30, 12);
     scene.add(sun);
-    const rim = new THREE.DirectionalLight(0x3fa8e0, 0.62);
+    const rim = new THREE.DirectionalLight(0x4cb4ea, 0.72);
     rim.position.set(-18, 9, -20);
     scene.add(rim);
-    const fill = new THREE.DirectionalLight(0x62b0c8, 0.30);
+    const fill = new THREE.DirectionalLight(0x6cbad2, 0.40);
     fill.position.set(0, -6, 14);
     scene.add(fill);
 
@@ -253,10 +256,10 @@ window.DSF = window.DSF || {};
           '#include <tonemapping_fragment>',
           [
             '{',
-            '  float ca = causticNet(vWPos.xz * 0.150, uTime * 0.40 + 3.0);',
+            '  float ca = causticNet(vWPos.xz * 0.118, uTime * 0.40 + 3.0);',
             '  float upM = clamp(vWNrm.y, 0.0, 1.0);',
             '  float df = 1.0 - smoothstep(14.0, 80.0, vWDist);',
-            '  gl_FragColor.rgb += vec3(0.62, 0.56, 0.36) * min(ca, 2.4) * (0.10 + 0.90 * upM * upM) * ' + strength.toFixed(3) + ' * df;   // v9：暖金焦散（珊瑚/礁石上也看得见）',
+            '  gl_FragColor.rgb += vec3(0.68, 0.60, 0.36) * min(ca, 2.4) * (0.10 + 0.90 * upM * upM) * ' + strength.toFixed(3) + ' * df;   // w4：暖金焦散（沙地/礁石/珊瑚可见）',
             '}',
             '#include <tonemapping_fragment>'
           ].join('\n')
@@ -332,7 +335,7 @@ window.DSF = window.DSF || {};
       vertexColors: true, map: sandTex.map, normalMap: sandTex.nmap, normalScale: new THREE.Vector2(1.55, 1.55),
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.22, color: 0xfff4e4,
     });
-    addCaustics(sandMat, 1.38);
+    addCaustics(sandMat, 1.50);   // w4：沙地金色光斑更亮
     const sandMesh = new THREE.Mesh(sandStations, sandMat);
     scene.add(sandMesh);
 
@@ -1015,13 +1018,13 @@ window.DSF = window.DSF || {};
     // ============================================================ 合并成网格
     // 岩石（含 8 塔）
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35 });
-    addCaustics(rockMat, 0.68);
+    addCaustics(rockMat, 0.78);
     const rockMesh = new THREE.Mesh(mergeParts(rockParts), rockMat);
     scene.add(rockMesh);
 
     // 珊瑚/生物静态部分
     const coralMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.0, envMapIntensity: 0.42 });
-    addCaustics(coralMat, 0.42);
+    addCaustics(coralMat, 0.48);
     const coralMesh = new THREE.Mesh(mergeParts(coralParts), coralMat);
     scene.add(coralMesh);
 
@@ -1306,7 +1309,7 @@ window.DSF = window.DSF || {};
       g.setIndex(idx);
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-        uniforms: { uTime: uTime, uColor: { value: C(0x17485c) } },
+        uniforms: { uTime: uTime, uColor: { value: C(0x1c5f78) } },   // w4：雾幕从暗 teal 提到亮青蓝（远景不再发黑）
         vertexShader: 'varying vec2 vUv; varying float vOp; attribute float aOp; void main(){ vUv = uv; vOp = aOp; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: [
           'varying vec2 vUv; varying float vOp; uniform float uTime; uniform vec3 uColor;',
@@ -1448,7 +1451,7 @@ window.DSF = window.DSF || {};
       geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
       const mat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-        uniforms: { uTime: uTime, uPixelRatio: pixelRatio, uColor: { value: new THREE.Color(0x5d8b9c) } },
+        uniforms: { uTime: uTime, uPixelRatio: pixelRatio, uColor: { value: new THREE.Color(0x9fd6e4) } },   // w4：海雪提亮（被阳光照亮的颗粒）
         vertexShader: [
           'attribute float aSize; attribute float aSeed; uniform float uTime; uniform float uPixelRatio; varying float vA;',
           'void main(){',
@@ -1459,13 +1462,15 @@ window.DSF = window.DSF || {};
           '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
           '  float dist = -mv.z;',
           '  vA = (0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * (0.5 + aSeed) + aSeed * 30.0))) * smoothstep(1.5, 5.0, dist);',
+          '  float tw = smoothstep(0.80, 1.0, fract(aSeed * 7.31)) * pow(0.5 + 0.5 * sin(uTime * (1.6 + aSeed * 2.6) + aSeed * 57.0), 6.0);   // w4：少量闪烁点（像被光照亮的浮尘）',
+          '  vA *= 0.88 + 1.35 * tw;',
           '  gl_PointSize = min(aSize * uPixelRatio * (70.0 / max(2.5, dist)), 3.5 * uPixelRatio);',   // 海雪只做细小颗粒：限最大直径（约 3.5 CSS px）
           '  gl_Position = projectionMatrix * mv;',
           '}'
         ].join('\n'),
         fragmentShader: [
           'uniform vec3 uColor; uniform float uOpacity; varying float vA;',
-          'void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); float a = (1.0 - smoothstep(0.05, 0.5, r)) * vA; gl_FragColor = vec4(uColor, a * 0.20); }'
+          'void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); float a = (1.0 - smoothstep(0.05, 0.5, r)) * vA; gl_FragColor = vec4(uColor, a * 0.30); }'
         ].join('\n')
       });
       const pts = new THREE.Points(geo, mat);

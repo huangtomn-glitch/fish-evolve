@@ -1,0 +1,177 @@
+{
+ "desktop/reef": {
+  "meanDeltaL": 3.1,
+  "pctPixelsGt3": 27.6,
+  "maxDeltaL": 25,
+  "rows8": [
+   11736,
+   20314,
+   19667,
+   10902,
+   6978,
+   1164,
+   0,
+   0
+  ],
+  "cols8": [
+   12391,
+   9447,
+   2848,
+   4232,
+   16546,
+   18185,
+   6745,
+   367
+  ],
+  "shaftsActive": 20,
+  "tier": "high",
+  "shafts": 20,
+  "shaftsVisible": 20
+ },
+ "desktop/wreck": {
+  "meanDeltaL": 1.12,
+  "pctPixelsGt3": 20.8,
+  "maxDeltaL": 36,
+  "rows8": [
+   6107,
+   12755,
+   8583,
+   4171,
+   5092,
+   8661,
+   5671,
+   2287
+  ],
+  "cols8": [
+   140,
+   5183,
+   22103,
+   10642,
+   11068,
+   4191,
+   0,
+   0
+  ],
+  "shaftsActive": 20,
+  "tier": "high",
+  "shafts": 20,
+  "shaftsVisible": 20
+ },
+ "desktop/open": {
+  "meanDeltaL": 0.21,
+  "pctPixelsGt3": 2.4,
+  "maxDeltaL": 8,
+  "rows8": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2562,
+   3687
+  ],
+  "cols8": [
+   0,
+   3922,
+   2178,
+   149,
+   0,
+   0,
+   0,
+   0
+  ],
+  "shaftsActive": 20,
+  "tier": "high",
+  "shafts": 20,
+  "shaftsVisible": 20
+ },
+ "mobile/reef": {
+  "meanDeltaL": 2.26,
+  "pctPixelsGt3": 21.7,
+  "maxDeltaL": 21,
+  "rows8": [
+   190,
+   1410,
+   3595,
+   3403,
+   2798,
+   52,
+   0,
+   0
+  ],
+  "cols8": [
+   282,
+   131,
+   240,
+   599,
+   1802,
+   2422,
+   2758,
+   3214
+  ],
+  "shaftsActive": 5,
+  "tier": "medium",
+  "shafts": 9,
+  "shaftsVisible": 5
+ },
+ "mobile/wreck": {
+  "meanDeltaL": 1.07,
+  "pctPixelsGt3": 17.0,
+  "maxDeltaL": 14,
+  "rows8": [
+   984,
+   2558,
+   3739,
+   364,
+   912,
+   181,
+   144,
+   64
+  ],
+  "cols8": [
+   945,
+   1863,
+   705,
+   787,
+   1365,
+   1370,
+   1095,
+   816
+  ],
+  "shaftsActive": 5,
+  "tier": "medium",
+  "shafts": 9,
+  "shaftsVisible": 5
+ },
+ "mobile/open": {
+  "meanDeltaL": 0.14,
+  "pctPixelsGt3": 1.7,
+  "maxDeltaL": 4,
+  "rows8": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   46,
+   840
+  ],
+  "cols8": [
+   606,
+   280,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "shaftsActive": 5,
+  "tier": "medium",
+  "shafts": 9,
+  "shaftsVisible": 5
+ },
+ "errors": []
+}
