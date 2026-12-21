@@ -268,25 +268,27 @@
           '  float shimmer = 0.84 + 0.16 * sin(t * 0.8 + vUv.y * 7.0 + uPhase + x * 9.0 + uCrest * 1.6);',
           '  float breathe = 0.65 + 0.35 * sin(t * 0.19 + uPhase * 2.6);',
           '  float a = s * along * shimmer * breathe * vFade * uPower * 0.30;',
-          '  // 越靠近水面越偏暖（克制），深处保持青蓝；波峰活跃时顶部略暖',
-          '  vec3 col = mix(uColor, vec3(1.0, 0.97, 0.90), (0.10 + 0.10 * uCrest) * smoothstep(0.25, 0.95, vUv.y));',
+          '  // 越靠近水面越偏暖（v9 多加一点浅金），深处保持青蓝；波峰活跃时顶部略暖',
+          '  vec3 col = mix(uColor, vec3(1.0, 0.94, 0.80), (0.16 + 0.14 * uCrest) * smoothstep(0.25, 0.95, vUv.y));',
           '  gl_FragColor = vec4(col * a, a);',
           '}'
         ].join('\n')
       });
     }
     const shafts = [];
-    const N_SH = MOBILE ? 5 : 14;
+    const N_SH = MOBILE ? 6 : 18;    // v9：光柱数量 5/14 → 6/18，分三档宽度（宽光幕 / 中束 / 窄亮芯）叠层次，总亮度不升
     const H = 30;
     for (let i = 0; i < N_SH; i++) {
-      const wide = (i % 2 === 0);
-      const w = wide ? 12 + (i % 3) * 4.5 : 5 + (i % 3) * 2.2;
-      const mat = makeShaftMat(i * 0.618, wide ? 0x86d8e6 : 0xa8e6dc, wide ? 0.72 : 0.85);
+      const cls = i % 3;
+      const w = cls === 0 ? 12 + (i % 4) * 3.2 : cls === 1 ? 7.5 + (i % 3) * 2.0 : 4.0 + (i % 3) * 1.5;
+      const pw = cls === 0 ? 0.64 : cls === 1 ? 0.80 : 0.92;
+      const tint = cls === 0 ? 0x7fd6ea : cls === 1 ? 0xa4e4e0 : 0xc6ecdc;
+      const mat = makeShaftMat(i * 0.618, tint, pw);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, H), mat);
       const a = (i / N_SH) * Math.PI * 2 + 0.4, r = 9 + (i * 7.3) % 42;
       m.position.set(Math.cos(a) * r, SY - H * 0.5 + 1.0, Math.sin(a) * r - 6);
       m.rotation.y = -a + Math.PI / 2 + (i % 2 ? 0.35 : -0.3);
-      m.userData.baseYaw = m.rotation.y;
+      m.userData.baseYaw = m.rotation.y; m.userData.basePower = pw;
       m.frustumCulled = false; m.renderOrder = 4;
       group.add(m); shafts.push(m);
     }
@@ -328,7 +330,7 @@
           var nz = 0.5 + 0.5 * Math.sin(t * 0.11 * (1 + (i % 3) * 0.17) + i * 1.7);
           var act = 0.65 * crest01 + 0.35 * nz;                            // 0..1，均值≈0.5
           s.rotation.y = s.userData.baseYaw + Math.sin(t * 0.07 + i) * 0.22 * (0.7 + 0.6 * hv);
-          s.material.uniforms.uPower.value = (i % 2 === 0 ? 0.72 : 0.85) * (0.74 + 0.37 * act);   // 均值 0.925 = v4.1 的 0.85+0.15*sin，总亮度不变
+          s.material.uniforms.uPower.value = (s.userData.basePower || 0.8) * (0.74 + 0.37 * act);   // 均值 0.925 = 基线幅度；v9 按各自档位基准功率加权
           s.material.uniforms.uCrest.value = act;
         }
       }

@@ -755,21 +755,22 @@ window.DSF = window.DSF || {};
     const c = C(hex), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
     return new THREE.Color(lerp(l, c.r, 0.8), lerp(l, c.g, 0.8), lerp(l, c.b, 0.8));
   }
+  // v9：珊瑚多色系（粉/橙/紫/青绿/黄/红/蓝），根部暗色保留、枝尖更亮更饱和；深浅对比靠 dark→mid→tip 渐变
   const CORAL_PAL = {
-    branchA: { dark: CS(0x5e3a42), mid: CS(0xae767e), tip: CS(0xe6d0be) },
-    branchB: { dark: CS(0x5e4128), mid: CS(0xb28456), tip: CS(0xead4b4) },
-    brainA: { groove: CS(0x38342a), ridge: CS(0xb4a880), base: CS(0x6a5b4a) },
-    brainB: { groove: CS(0x3a2e28), ridge: CS(0xc09a78), base: CS(0x7a5746) },
-    tableA: { dark: CS(0x4c3c38), mid: CS(0x94796a), rim: CS(0xd6c0a4), under: CS(0xb8ac98) },
-    tableB: { dark: CS(0x384442), mid: CS(0x6e8a80), rim: CS(0xc0d0bc), under: CS(0xaab4a4) },
-    fanA: { dark: CS(0x4a2228), mid: CS(0x8a4038), tip: CS(0xd09070) },
-    fanB: { dark: CS(0x3e2a46), mid: CS(0x7a4a7c), tip: CS(0xb890b0) },
-    tubeA: { dark: CS(0x3a2a44), mid: CS(0x7a5a80), lip: CS(0xdcc6d4), inner: CS(0x150c16), inner2: CS(0x241626) },
-    tubeB: { dark: CS(0x4a2e28), mid: CS(0xa8643e), lip: CS(0xe8c8a4), inner: CS(0x1a0e0c), inner2: CS(0x2a1812) },
-    anemoA: { col0: CS(0x4a2a30), col1: CS(0x86443e), disc: CS(0xb47a68), t0: CS(0xc08a70), t1: CS(0xf2e2cc) },
-    anemoB: { col0: CS(0x363446), col1: CS(0x74708c), disc: CS(0xa89ab8), t0: CS(0xa890b4), t1: CS(0xf0e4ec) },
-    softA: { dark: CS(0x5a3440), mid: CS(0xa05c64), tip: CS(0xe6c0ae) },
-    softB: { dark: CS(0x5e4a2e), mid: CS(0xb2925a), tip: CS(0xf0e0b4) },
+    branchA: { dark: CS(0x5a2e40), mid: CS(0xc45a7c), tip: CS(0xffd2c8) },
+    branchB: { dark: CS(0x5c3a20), mid: CS(0xc47a3e), tip: CS(0xffd8a8) },
+    brainA: { groove: CS(0x38342a), ridge: CS(0xc8a86a), base: CS(0x6a5b4a) },
+    brainB: { groove: CS(0x3a2e28), ridge: CS(0xd08a5e), base: CS(0x7a5746) },
+    tableA: { dark: CS(0x4c3430), mid: CS(0xa8745e), rim: CS(0xe8b890), under: CS(0xc0a890) },
+    tableB: { dark: CS(0x2c4440), mid: CS(0x4a9a86), rim: CS(0x9adcc4), under: CS(0x8ab8a4) },
+    fanA: { dark: CS(0x4a2228), mid: CS(0xa83c30), tip: CS(0xf08058) },
+    fanB: { dark: CS(0x3e2a46), mid: CS(0x8a44a0), tip: CS(0xd098e0) },
+    tubeA: { dark: CS(0x3a2a44), mid: CS(0x8a5aa8), lip: CS(0xe6c0e8), inner: CS(0x150c16), inner2: CS(0x241626) },
+    tubeB: { dark: CS(0x4a2e28), mid: CS(0xc4622e), lip: CS(0xf6c890), inner: CS(0x1a0e0c), inner2: CS(0x2a1812) },
+    anemoA: { col0: CS(0x4a2a30), col1: CS(0x9a3e50), disc: CS(0xc87a88), t0: CS(0xd08090), t1: CS(0xffdce0) },
+    anemoB: { col0: CS(0x36324a), col1: CS(0x6a5aa8), disc: CS(0xa890d0), t0: CS(0xa890d8), t1: CS(0xf0dcff) },
+    softA: { dark: CS(0x5a2c3e), mid: CS(0xb8506a), tip: CS(0xf6c0b8) },
+    softB: { dark: CS(0x5e4a2e), mid: CS(0xcc9440), tip: CS(0xffe6a8) },
   };
   function scaleGB(gb, s) { for (let i = 0; i < gb.p.length; i++) gb.p[i] *= s; }
   function childDir(d, az, tilt) {
