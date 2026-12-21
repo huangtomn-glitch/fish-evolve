@@ -42,12 +42,16 @@ import env_common as EC
 import build_coral as BC          # 复用预览棚（setup_studio / render_preview）与 clamp/smoothstep
 from build_exotic import NB, srgb  # Object 坐标程序化材质节点小工具
 
-KINDS = ["reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d"]
-ZH = {"reef_rock_a": "活石 A（多瓣团块）", "reef_rock_b": "活石 B（海蚀拱）", "reef_rock_c": "活石 C（层状台阶）", "reef_rock_d": "活石 D（尖峰礁柱）"}
-TARGET_LO = {"reef_rock_a": 2900, "reef_rock_b": 3100, "reef_rock_c": 2700, "reef_rock_d": 3000}
+KINDS = ["reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d", "reef_rock_e", "reef_rock_f", "reef_rock_g"]
+ZH = {"reef_rock_a": "活石 A（多瓣团块）", "reef_rock_b": "活石 B（海蚀拱）", "reef_rock_c": "活石 C（层状台阶）", "reef_rock_d": "活石 D（尖峰礁柱）",
+      "reef_rock_e": "活石 E（平顶礁台）", "reef_rock_f": "活石 F（碎礁堆）", "reef_rock_g": "活石 G（海蚀礁柱）"}
+TARGET_LO = {"reef_rock_a": 2900, "reef_rock_b": 3100, "reef_rock_c": 2700, "reef_rock_d": 3000,
+             "reef_rock_e": 2600, "reef_rock_f": 2500, "reef_rock_g": 3000}
 AO_FLOOR = 0.30
 ASPECT = 0.568                    # metaball ELLIPSOID（stiffness 2.0 / threshold 0.6）可见半径 ≈ 0.568 × radius × size
-Z_STRETCH = {"reef_rock_a": 0.60, "reef_rock_b": 0.86, "reef_rock_c": 0.62, "reef_rock_d": 1.02}   # 归一宽 1.0 后的目标高（归一后按 z 拉伸）
+Z_STRETCH = {"reef_rock_a": 0.60, "reef_rock_b": 0.86, "reef_rock_c": 0.62, "reef_rock_d": 1.02,
+             "reef_rock_e": 0.50, "reef_rock_f": 0.60, "reef_rock_g": 1.55}   # 归一宽后的目标高（归一后按 z 拉伸）
+WIDTH = {"reef_rock_g": 0.82}     # max(x,y) 归一宽（默认 1.0）；g 为细高海蚀柱，宽 0.82 × 高 1.55
 
 clamp = BC.clamp
 smoothstep = BC.smoothstep
@@ -131,6 +135,67 @@ SPECS = {
             (0.27, 0.05, 0.22, 0.11, 0.11, 0.12),
             (-0.06, 0.22, 0.44, 0.09, 0.09, 0.10),
             (0.02, 0.02, 0.68, 0.07, 0.07, 0.08),
+        ],
+    },
+    "reef_rock_e": {               # 平顶礁台：宽扁底座 + 两层错叠礁板 + 侧翼扶壁（高≈0.50）
+        "seed": 23, "off": (5.2, 3.7, 0.9), "res": 0.019, "disp": 1.0, "green": 0.74, "pink": 0.60, "dark": 0.46,
+        "lobes": [
+            (0.00, 0.00, -0.08, 0.50, 0.44, 0.24),
+            (0.02, -0.02, 0.10, 0.40, 0.36, 0.16),
+            (-0.04, 0.03, 0.22, 0.30, 0.27, 0.10),
+            (0.42, -0.20, -0.09, 0.22, 0.20, 0.16),
+            (-0.40, 0.18, -0.09, 0.21, 0.20, 0.15),
+            (0.10, 0.34, -0.07, 0.22, 0.19, 0.14),
+            (-0.18, -0.32, -0.08, 0.20, 0.18, 0.14),
+        ],
+        "negs": [
+            (0.30, 0.12, 0.04, 0.15, 0.15, 0.12),       # 右侧底切凹洞
+            (-0.28, -0.18, 0.12, 0.14, 0.14, 0.10),     # 左后缺口
+            (0.02, 0.05, 0.35, 0.13, 0.12, 0.08),       # 顶面浅潮池
+            (-0.10, 0.30, 0.16, 0.11, 0.11, 0.09),      # 前缘断口
+        ],
+    },
+    "reef_rock_f": {               # 碎礁堆：9 块大小不一的棱角碎礁在基部融合成堆（高≈0.60）
+        "seed": 29, "off": (2.2, 6.1, 3.4), "res": 0.018, "disp": 1.15, "green": 0.58, "pink": 0.66, "dark": 0.56,
+        "lobes": [
+            (0.00, 0.00, 0.00, 0.26, 0.24, 0.24),
+            (-0.32, 0.05, -0.10, 0.22, 0.19, 0.18),
+            (0.30, 0.12, -0.08, 0.22, 0.19, 0.19),
+            (0.06, -0.32, -0.09, 0.20, 0.20, 0.17),
+            (-0.16, 0.30, -0.12, 0.19, 0.17, 0.15),
+            (0.40, -0.22, -0.13, 0.18, 0.16, 0.15),
+            (-0.40, -0.24, -0.14, 0.17, 0.15, 0.14),
+            (0.10, 0.16, 0.15, 0.17, 0.15, 0.16),
+            (-0.10, -0.10, 0.17, 0.15, 0.14, 0.15),
+        ],
+        "negs": [
+            (0.24, -0.10, 0.12, 0.10, 0.13, 0.13),      # 碎块间深缝
+            (-0.26, -0.16, 0.10, 0.10, 0.12, 0.11),
+            (0.02, 0.36, 0.10, 0.10, 0.10, 0.11),
+            (-0.02, -0.02, 0.34, 0.09, 0.09, 0.08),
+        ],
+    },
+    "reef_rock_g": {               # 海蚀礁柱：宽基座 + 渐收柱身 + 侧翼礁肩（宽 0.82 × 高 1.55，替换 8 根掩体石柱）
+        "seed": 31, "off": (3.8, 0.6, 5.4), "res": 0.019, "disp": 1.0, "green": 0.64, "pink": 0.70, "dark": 0.48,
+        "lobes": [
+            (0.00, 0.00, -0.38, 0.44, 0.38, 0.32),
+            (0.03, 0.02, -0.06, 0.30, 0.27, 0.30),
+            (-0.03, 0.01, 0.26, 0.22, 0.20, 0.27),
+            (0.02, 0.00, 0.56, 0.16, 0.15, 0.24),
+            (0.00, 0.01, 0.82, 0.11, 0.10, 0.26),
+            (0.24, -0.12, -0.30, 0.20, 0.18, 0.15),
+            (-0.24, 0.12, -0.28, 0.18, 0.17, 0.14),
+            (0.15, 0.20, -0.32, 0.16, 0.15, 0.13),
+            (-0.10, -0.22, -0.33, 0.15, 0.14, 0.12),
+            (0.17, -0.05, 0.22, 0.10, 0.10, 0.13),
+            (-0.14, 0.08, 0.40, 0.09, 0.09, 0.12),
+        ],
+        "negs": [
+            (-0.18, -0.20, 0.02, 0.13, 0.13, 0.16),     # 柱身左侧凹槽
+            (0.22, 0.10, 0.32, 0.10, 0.10, 0.12),       # 右侧腰凹
+            (-0.02, 0.20, 0.64, 0.08, 0.08, 0.11),      # 柱颈缺口
+            (0.03, 0.00, 1.04, 0.07, 0.07, 0.09),       # 柱顶残蚀
+            (-0.10, 0.05, -0.10, 0.11, 0.11, 0.12),     # 基部侧洞
         ],
     },
 }
@@ -344,7 +409,7 @@ def build_asset(kind, args):
     report["metaballs"] = {"lobes": len(spec["lobes"]), "negs": len(spec["negs"])}
     report["hi_tris_raw"] = EC.tri_count(hi)
     displace_layers(hi, spec)
-    w, h, dpt = finalize_bounds(hi, width=1.0, target_h=Z_STRETCH[kind])
+    w, h, dpt = finalize_bounds(hi, width=WIDTH.get(kind, 1.0), target_h=Z_STRETCH[kind])
     for p in hi.data.polygons:
         p.use_smooth = True
     hi.name = kind + "_hi"
@@ -421,7 +486,7 @@ def build_asset(kind, args):
         t0 = time.time()
         cam = BC.setup_studio(scene)
         out = os.path.join(OUT_DIR, "%s_preview.png" % kind)
-        dist = 2.55 if kind != "reef_rock_d" else 3.1
+        dist = 3.6 if kind == "reef_rock_g" else (3.1 if kind == "reef_rock_d" else 2.55)
         dt = BC.render_preview(scene, cam, out, az_deg=32.0, el_deg=15.0, dist=dist, target=(0.0, 0.0, h * 0.46),
                                samples=args.preview_samples, res=args.pv_res)
         report["preview"] = os.path.basename(out)
@@ -489,7 +554,7 @@ def dry_asset(kind):
     hi = build_rock_hi(kind)
     raw = EC.tri_count(hi)
     displace_layers(hi, spec)
-    w, h, dpt = finalize_bounds(hi, width=1.0, target_h=Z_STRETCH[kind])
+    w, h, dpt = finalize_bounds(hi, width=WIDTH.get(kind, 1.0), target_h=Z_STRETCH[kind])
     tris = EC.tri_count(hi)
     lo = BC.decimate_copy(hi, TARGET_LO[kind], kind + "_lo_dry")
     print("[%s][DRY] raw=%d hi=%d lo=%d size w/h/d=%.3f/%.3f/%.3f (%.1fs)" % (kind, raw, tris, EC.tri_count(lo), w, h, dpt, time.time() - t0))

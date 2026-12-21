@@ -4,6 +4,21 @@
 // 带状海带（顶点摆动着色器，整体合并）、前景剪影海带、8 根礁石塔（covers 语义不变）、
 // 海床焦散（着色器注入沙地/岩石/珊瑚材质）、气泡与海洋雪（GPU 漂移）、爆发气泡池。
 window.DSF = window.DSF || {};
+  // r3：glb 高模活石模式（与 zones.js ENVGLB 同一开关；gltf_loader.js 在 env.js 之前加载）
+  // 旧低模岩石（核心礁石带 20 块 + 8 根掩体礁石塔 + 扩展层 72 块礁石丘）不再生成本地几何，
+  // 槽位经 env.rockSlots / glowWorld.rockSlots 暴露给 zones.js，由 Blender 活石 glb 实例顶替；
+  // ?envglb=0 时整套回退旧程序化低模岩石（与旧版逐位一致）。
+  function rockGlbOn() {
+    try {
+      if (window.DSF_GLB_ENV === false || window.DSF_GLB_ENV === 0 || window.DSF_GLB_ENV === '0') return false;
+      if (typeof location !== 'undefined' && location.search) {
+        const q = new URLSearchParams(location.search).get('envglb');
+        if (q === '0' || q === 'off' || q === 'false') return false;
+      }
+    } catch (e) { /* ignore */ }
+    return !!(window.THREE && THREE.GLTFLoader);
+  }
+
 (function () {
   'use strict';
 
@@ -488,7 +503,9 @@ window.DSF = window.DSF || {};
 
     const coralParts = [];   // 合并为单个 mesh（鹿角/脑/桌/管/海葵基座/海胆/海星/藻斑）
     const fanParts = [];     // 合并为单个 alpha 扇面 mesh
-    const rockParts = [];    // 合并为单个岩石 mesh（含 8 根礁石塔）
+    const ROCK_GLB = rockGlbOn();   // r3: true → 不生成本地低模岩石几何，只记录槽位（zones.js 用 glb 活石顶替）
+    const rockSlots = { cores: [], covers: [], total: 0 };
+    const rockParts = [];    // 合并为单个岩石 mesh（含 8 根礁石塔）；ROCK_GLB 时不填充
     const shadows = [];      // 接触暗影
     const anemoneList = [];  // 海葵触手实例
     const pebbleList = [];
@@ -858,16 +875,22 @@ window.DSF = window.DSF || {};
       const seed = i * 1.7 + 0.3;
       const sy = 0.60 + hash(seed, 5.5) * 0.26;
       const y = seabedY(x, z) + r * sy * 0.30;
-      rockParts.push({ geo: rockGeo(r, seed, { sy }), matrix: trs(x, y, z, (hash(i, 3) - 0.5) * 0.25, hash(i, 14) * TAU, (hash(i, 15) - 0.5) * 0.18) });
-      solids.push({ x, z, r: r * 1.05, top: y + r * sy * 1.05 });
-      addShadow(x, z, r * 1.75, 1);
-      // 伴生小石块
-      if (hash(i, 16) > 0.35) {
-        const r2 = r * (0.32 + hash(i, 17) * 0.28);
-        const x2 = x + (hash(i, 18) - 0.5) * r * 2.6, z2 = z + (hash(i, 19) - 0.3) * r * 1.6;
-        rockParts.push({ geo: rockGeo(r2, seed + 5.3, { sy: 0.7 }), matrix: trs(x2, seabedY(x2, z2) + r2 * 0.16, z2, 0, hash(i, 20) * TAU, 0) });
-        addShadow(x2, z2, r2 * 1.8, 0.8);
+      const top = y + r * sy * 1.05;
+      if (ROCK_GLB) {
+        rockSlots.cores.push({ i: i, x: x, z: z, y: y, r: r, sy: sy, top: top, solid: solids.length });
+        rockSlots.total++;
+      } else {
+        rockParts.push({ geo: rockGeo(r, seed, { sy }), matrix: trs(x, y, z, (hash(i, 3) - 0.5) * 0.25, hash(i, 14) * TAU, (hash(i, 15) - 0.5) * 0.18) });
+        addShadow(x, z, r * 1.75, 1);
+        // 伴生小石块
+        if (hash(i, 16) > 0.35) {
+          const r2 = r * (0.32 + hash(i, 17) * 0.28);
+          const x2 = x + (hash(i, 18) - 0.5) * r * 2.6, z2 = z + (hash(i, 19) - 0.3) * r * 1.6;
+          rockParts.push({ geo: rockGeo(r2, seed + 5.3, { sy: 0.7 }), matrix: trs(x2, seabedY(x2, z2) + r2 * 0.16, z2, 0, hash(i, 20) * TAU, 0) });
+          addShadow(x2, z2, r2 * 1.8, 0.8);
+        }
       }
+      solids.push({ x, z, r: r * 1.05, top: top });   // 碰撞槽位保持不变（zones.js 顶替时按新活石实测包围盒原地更新 r/top）
       // 岩石根部海草/藻团
       if (hash(i, 21) > 0.4) addGrassTuft(x + (hash(i, 22) - 0.5) * r * 2.0, z + r * 0.7, 4, 0.8, 1.7, i * 7 + 31);
     }
@@ -884,21 +907,26 @@ window.DSF = window.DSF || {};
       const baseY = seabedY(cx, cz) - 0.9;
       const h = top - baseY;
       const seed = i * 1.7 + 0.6;
-      // 主塔
-      rockParts.push({ geo: pillarGeo(r, h, seed), matrix: trs(cx, baseY, cz, 0, i * 0.9 + 0.4, 0, 1 + (hash(i, 6) - 0.5) * 0.18, 1, 0.86 + hash(i, 7) * 0.2) });
-      addShadow(cx, cz, r * 2.3, 1);
-      // 底部伴生巨石
-      for (let k = 0; k < 2; k++) {
-        const a = hash(i, 30 + k) * TAU;
-        const bx = cx + Math.cos(a) * r * (0.95 + hash(i, 32 + k) * 0.45);
-        const bz = cz + Math.sin(a) * r * 0.75;
-        const br = r * (0.44 + hash(i, 34 + k) * 0.26);
-        rockParts.push({ geo: rockGeo(br, seed + 7 + k * 2.3, { sy: 0.72 }), matrix: trs(bx, seabedY(bx, bz) + br * 0.2, bz, 0, hash(i, 36 + k) * TAU, 0) });
-        addShadow(bx, bz, br * 1.7, 0.85);
-      }
-      // 塔顶石帽
       const capR = r * (0.50 + hash(i, 8) * 0.14);
-      rockParts.push({ geo: rockGeo(capR, seed + 3.3, { sy: 0.68 }), matrix: trs(cx + (hash(i, 3) - 0.5) * r * 0.35, top - capR * 0.12, cz - 0.1, 0, hash(i, 9) * TAU, 0) });
+      if (ROCK_GLB) {
+        rockSlots.covers.push({ i: i, x: cx, z: cz, r: r, top: top, baseY: baseY, h: h, capR: capR, solid: solids.length });
+        rockSlots.total++;
+      } else {
+        // 主塔
+        rockParts.push({ geo: pillarGeo(r, h, seed), matrix: trs(cx, baseY, cz, 0, i * 0.9 + 0.4, 0, 1 + (hash(i, 6) - 0.5) * 0.18, 1, 0.86 + hash(i, 7) * 0.2) });
+        addShadow(cx, cz, r * 2.3, 1);
+        // 底部伴生巨石
+        for (let k = 0; k < 2; k++) {
+          const a = hash(i, 30 + k) * TAU;
+          const bx = cx + Math.cos(a) * r * (0.95 + hash(i, 32 + k) * 0.45);
+          const bz = cz + Math.sin(a) * r * 0.75;
+          const br = r * (0.44 + hash(i, 34 + k) * 0.26);
+          rockParts.push({ geo: rockGeo(br, seed + 7 + k * 2.3, { sy: 0.72 }), matrix: trs(bx, seabedY(bx, bz) + br * 0.2, bz, 0, hash(i, 36 + k) * TAU, 0) });
+          addShadow(bx, bz, br * 1.7, 0.85);
+        }
+        // 塔顶石帽
+        rockParts.push({ geo: rockGeo(capR, seed + 3.3, { sy: 0.68 }), matrix: trs(cx + (hash(i, 3) - 0.5) * r * 0.35, top - capR * 0.12, cz - 0.1, 0, hash(i, 9) * TAU, 0) });
+      }
       // 顶部附生：扇珊瑚 + 鹿角/脑/管状海绵 + 小海草
       addFan(cx - r * 0.34, top + capR * 0.35, cz + 0.05, 0.62 + hash(i, 10) * 0.22, seed + 1.1, i % FAN_PAL.length, (hash(i, 11) - 0.5) * 1.0);
       const palTop = PAL[(i + 1) % PAL.length];
@@ -1019,8 +1047,10 @@ window.DSF = window.DSF || {};
     // 岩石（含 8 塔）
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35 });
     addCaustics(rockMat, 0.78);
-    const rockMesh = new THREE.Mesh(mergeParts(rockParts), rockMat);
-    scene.add(rockMesh);
+    if (rockParts.length) {               // ROCK_GLB：本地低模岩石全部改由 glb 活石顶替 → 不建合并网格
+      const rockMesh = new THREE.Mesh(mergeParts(rockParts), rockMat);
+      scene.add(rockMesh);
+    }
 
     // 珊瑚/生物静态部分
     const coralMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.0, envMapIntensity: 0.42 });
@@ -1697,6 +1727,7 @@ window.DSF = window.DSF || {};
         }
       },
       bubbleBurst, seabedY, SEABED_Y, covers, solids, setBeauty, beautyInfo,
+      rockSlots, rockGlb: ROCK_GLB,       // r3：旧低模岩石槽位（zones.js 据此摆 glb 活石）；rockGlb=false 时 rockSlots 为空
       lights: { hemi, sun, rim, fill },   // 暴露灯光给 main.js 做深度驱动的明暗（浅处亮 / 深处暗）
     };
   };
@@ -1719,6 +1750,8 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
   const group = new THREE.Group(); group.name = 'glowWorld'; scene.add(group);
   const updaters = [];
   const solids = [];
+  const ROCK_GLB = rockGlbOn();     // r3：true → 扩展层 72 块低模礁石丘改由 zones.js 的 glb 活石顶替（只剩槽位）
+  const rockSlots = [];             // {i, x, z, y, r, scy, rz, top}（旧礁石丘椭球参数；与旧几何逐位同源）
 
   // ---------- 合并带顶点色的几何 ----------
   function mergeParts(parts) {
@@ -2151,8 +2184,22 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
   }
 
   // ---------- 1) 礁石丘（铺满 3D，更自然的平滑层状礁石）----------
+  // r3：ROCK_GLB 时不再生成本地低模礁石丘（72 块），只按原公式记录槽位（x/z/r/scy/rz/top）供 zones.js 摆活石；
+  // 旧槽位里没被活石顶替的（远离四区/开阔视野）直接不生成（含碰撞），rng/布局与旧版逐位一致（hash 公式未改）。
   const rockInfos = [];
   (function rocks() {
+    const N = MOBILE ? 40 : 72;
+    if (ROCK_GLB) {
+      for (let i = 0; i < N; i++) {
+        const q = scatterPoint(i, 11.3);
+        const r = 2.2 + hash(i, 4.4) * 5.2;
+        const scy = r * (0.55 + hash(i, 9) * 0.5);
+        const y = seabedY(q.x, q.z) + r * 0.06;
+        const rz = r * (0.8 + hash(i, 5) * 0.4);
+        rockSlots.push({ i: i, x: q.x, z: q.z, y: y, r: r, scy: scy, rz: rz, top: y + scy * 0.88 });
+      }
+      return;
+    }
     // 平滑细分球体礁石：低频不规则轮廓 + 中频起伏 + 水平层理 + 底宽顶窄
     const mkVariant = (seed) => {
       const g = new THREE.SphereGeometry(1, MOBILE ? 12 : 16, MOBILE ? 8 : 11);
@@ -2178,7 +2225,6 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     for (let v = 0; v < vN; v++) variants.push(mkVariant(v * 3.17 + 1.1));
 
     const parts = [];
-    const N = MOBILE ? 40 : 72;
     const cMoss = C(0x43663a), cPurp = C(0x6b5a72), cWarm = C(0x9a8c66);
     const cc = new THREE.Color();
     for (let i = 0; i < N; i++) {
@@ -2480,6 +2526,7 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
   return {
     group: group,
     solids: solids,
+    rockSlots: rockSlots, rockGlb: ROCK_GLB,   // r3：旧低模礁石丘槽位（zones.js 顶替用）；glb 模式 solids 为空（由 zones 按新活石重建）
     update: function (T, dt) { for (let i = 0; i < updaters.length; i++) updaters[i](T, dt); },
   };
 };

@@ -374,6 +374,12 @@ $BL -b -P tools/blender/build_rocks.py -- all --dry       # 只建几何 + 俯�
   新实例 `wrap.position.y = seabedY − box.min.y·sc − 0.05·sc`（压入沙面 5% 尺度）→ 实测包围盒底−沙面 −0.25..−0.56m（桌面 22 个）/ −0.23..−0.52m（手机 15 个），全 ≤ 0。
 - env_m：`make_env_lite.py` 新增 4 种（512² JPEG，各 ~0.49 MB）；env_m 目录合计 6.79 MB（< 8 MB 目标）。
 
+
+### r3 追加 3 种活石（reef_rock_e / f / g，共 7 种）
+- `reef_rock_e` 平顶礁台（7+4，2600 三角，1.00×0.50×0.86）、`reef_rock_f` 碎礁堆（9+4，2500 三角，1.00×0.60×0.86）、`reef_rock_g` 海蚀礁柱（11+5，3000 三角，**宽 0.82×高 1.55×深 0.70**，`WIDTH` 表首项用于细高柱体；替换 8 根掩体塔）。
+- 命令：`$BL -b -P tools/blender/build_rocks.py -- all`（7 种，约 55 s）或 `-- reef_rock_e reef_rock_f reef_rock_g`；env_m：`~/venvs/agent-stack/bin/python tools/make_env_lite.py --kind reef_rock_e reef_rock_f reef_rock_g`（512 JPEG，14 个共 8.22MB，`EXPECTED_TOTAL_BYTES=8.5MB`）。
+- 游戏接入：`zones.js` 用 7 种活石 InstancedMesh 顶替全部旧低模岩石（80 桌面 / 37 手机），env.js 只暴露旧石槽位；详见根 README「r3」节。
+
 ## 水母 jelly 返工（“深蓝多面体”）
 - 根因：① 低模伞盖 `seg=22` 环 16 段、伞缘 8 瓣浪边（每瓣不到 3 段）→ 轮廓折线化；② 伞盖/口腕 `alphaMode=BLEND` + 双面 + `depthWrite=false`
   → 前后内外层按绘制顺序乱叠发暗；③ 基色偏深蓝 (0.42,0.72,0.90) × 0.72 alpha → 整体“半透明深蓝多面体”。

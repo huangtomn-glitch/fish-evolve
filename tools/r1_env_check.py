@@ -2,11 +2,11 @@
 """r1_env_check.py —— 手机版环境 glb（assets/env_m）验收 + 沉船/珊瑚手机实拍。
 
 场景（全部在真实 index.html 里跑）：
-  mobile  390×844 默认          → 期望 base=env_m、11/11 ok、37 实例（22 珊瑚 + 15 活石）、0 报错；拍 wreck / coral 两张图
+  mobile  390×844 默认          → 期望 base=env_m、14/14 ok（r3 起；r2 时 11/11）、37 活石+珊瑚实例以实际 envGlb 为准、0 报错；拍 wreck / coral 两张图
   mobile  ?envglb=0             → 期望 enabled=false、全部 off、无 env 资源请求
   mobile  ?envglb=1             → 期望 base=env（全量强制）
   mobile  block env_m           → 期望 env_m 失败后自动回退 assets/env，fallback=7、7/7 ok
-  desktop 1440×900 默认         → 期望 base=env、11/11 ok、65 实例（43 珊瑚 + 22 活石）
+  desktop 1440×900 默认         → 期望 base=env、14/14 ok（r3 起）、实例以实际 envGlb 为准
 另附：全部 envglb 实例「包围盒底部 - 沙面」gap 统计（贴地校验）、资源加载耗时、每实例位置。
 
 用法（仓库根目录已起 http 服务 8932）:
