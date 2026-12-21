@@ -6,7 +6,7 @@
   python3 tools/f1_regression.py --base http://127.0.0.1:8797/index.html --tag f1 --screens shots2
 
 逐项（桌面 1280×800 = ?q=high；手机 390×844 = ?q=medium；另加手机 ?q=high&lite=1 顶点注入/水面着色器编译）:
-  A 开局：零报错、__glbReady=34、__envGlb 11/11 ok、__evoAudit() 全过、页面文本无「？」
+  A 开局：零报错、__glbReady=34、__envGlb 14/14 ok、__evoAudit() 全过、页面文本无「？」
   B 三档画质 q=low/medium/high 切换：无报错、qualityInfo 有值、水面网格/微法线/云层档位正确（手机封顶 48²/2/2）
   C 进化链：stage 0→26 逐个 evolve：HUD 下一形态名与 STAGES 一致、模型 kind 与 UI 名一致、无报错、无「？」
   D 捕食/被咬/张嘴：__evo.eat（+1 经验/分数、_biteT=0.66、uJaw 升到 ~0.9 再咬合）、__evo.bite（扣血、_jawSoft、掠食者 _biteT、uJaw 上升）
@@ -395,7 +395,7 @@ def judge(d):
     items = [
         chk(d.get("bootWaitS", -1) > 0, f"启动等待 {d.get('bootWaitS')}s"),
         chk(boot.get("glbReady") == 34 and boot.get("glbFailed") == 0, f"__glbReady={boot.get('glbReady')} failed={boot.get('glbFailed')} base={boot.get('glbBase')} lite={boot.get('lite')}"),
-        chk(env.get("ready") == 11 and env.get("failed") == 0 and env.get("total") == 11 and all(v == "ok" for v in (env.get("state") or {}).values()), f"__envGlb {env.get('ready')}/{env.get('total')} ok failed={env.get('failed')} base={env.get('base')} state={env.get('state')}"),
+        chk(env.get("ready") == 14 and env.get("failed") == 0 and env.get("total") == 14 and all(v == "ok" for v in (env.get("state") or {}).values()), f"__envGlb {env.get('ready')}/{env.get('total')} ok failed={env.get('failed')} base={env.get('base')} state={env.get('state')}"),
         chk(boot.get("zoneN") == 5, f"zones={boot.get('zoneN')}"),
         chk(aud.get("allOk") and aud.get("presetAllOk") and aud.get("mismatches") == [], f"audit ok={aud.get('ok')}/{aud.get('total')} presetOk={aud.get('presetOk')}/{aud.get('preset')} mismatches={aud.get('mismatches')} uiValid={aud.get('uiValid')}"),
         chk(boot.get("qm") == 0, f"页面文本问号 {boot.get('qm')}"),
@@ -409,7 +409,7 @@ def judge(d):
         w = q.get("water") or {}
         items = [
             chk(L.get("lite") is True and str(L.get("glbBase", "")).endswith("fish_m/"), f"lite={L.get('lite')} glbBase={L.get('glbBase')} glbReady={L.get('glbReady')} failed={L.get('glbFailed')}"),
-            chk((L.get("env") or {}).get("base") == "env_m" and (L.get("env") or {}).get("ready") == 11, f"env base={(L.get('env') or {}).get('base')} ready={(L.get('env') or {}).get('ready')}/11 state={(L.get('env') or {}).get('state')}"),
+            chk((L.get("env") or {}).get("base") == "env_m" and (L.get("env") or {}).get("ready") == 14, f"env base={(L.get('env') or {}).get('base')} ready={(L.get('env') or {}).get('ready')}/14 state={(L.get('env') or {}).get('state')}"),
             chk(q.get("tier") == "high" and w.get("tier") == "high" and w.get("grid") == 48 and w.get("micro") == 2 and w.get("cloud") == 2 and w.get("mobile") is True,
                 f"?q=high&lite=1 quality tier={q.get('tier')} water={w} db={q.get('db')}"),
             chk(L.get("playerJaw") and L.get("playerWave") and L.get("npcGlbWave", 0) > 0, f"顶点注入: playerJaw={L.get('playerJaw')} playerWave={L.get('playerWave')} npcGlbWave={L.get('npcGlbWave')}/{L.get('npcN')} programs={L.get('programs')}"),

@@ -350,7 +350,7 @@ window.DSF = window.DSF || {};
   window.__buildZones = function () {
     if (zones || typeof DSF.buildZones !== 'function') return false;
     try {
-      zones = DSF.buildZones(scene, env, { halfW: WORLD.halfW, halfD: WORLD.halfD, mobile: IS_MOBILE });
+      zones = DSF.buildZones(scene, env, { halfW: WORLD.halfW, halfD: WORLD.halfD, mobile: IS_MOBILE, glowSlots: (glowWorld && glowWorld.rockSlots) ? glowWorld.rockSlots : [] });   // r3: 扩展层礁石丘槽位 → glb 活石顶替
       if (zones && zones.solids) for (const s of zones.solids) solids.push(s);
       window.__zones = zones; window.__bootT.marks.zones = performance.now();
       return true;

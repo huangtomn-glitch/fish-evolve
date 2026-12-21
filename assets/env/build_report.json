@@ -1174,5 +1174,332 @@
     "preview": "reef_rock_d_preview.png",
     "preview_s": 5.6,
     "total_s": 7.86
+  },
+  "reef_rock_e": {
+    "kind": "reef_rock_e",
+    "zh": "活石 E（平顶礁台）",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.06,
+      "lo_build_s": 0.04,
+      "uv_s": 0.02,
+      "preview_s": 5.2
+    },
+    "metaballs": {
+      "lobes": 7,
+      "negs": 4
+    },
+    "hi_tris_raw": 24768,
+    "hi_tris": 24768,
+    "size_whd": [
+      1.0,
+      0.5,
+      0.855
+    ],
+    "build_notes": "metaball 7 正 + 4 负元素 → 网格 24768 三角 → 位移(大尺度+层理+Voronoi 双级裂缝+侵蚀孔+细湍流) → 底压平/归一宽 1.00、高 0.50 → 24768 三角",
+    "lo_tris": 2600,
+    "lo_verts": 1302,
+    "bbox": {
+      "min": [
+        -0.5,
+        -0.426,
+        0.001
+      ],
+      "max": [
+        0.501,
+        0.426,
+        0.501
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0103,
+        0.0103
+      ],
+      "max": [
+        0.9895,
+        0.9897
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.67,
+      "basecolor": 0.67,
+      "ao": 0.73
+    },
+    "bake_total_s": 2.08,
+    "ao_mul": {
+      "mean_all": 0.3684,
+      "mean_filled": 0.653,
+      "filled_frac": 0.5642
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 1077124,
+      "normal": 1223628,
+      "ao": 677277
+    },
+    "glb_bytes": 2494720,
+    "glb": {
+      "file": "reef_rock_e.glb",
+      "bytes": 2494720,
+      "tris": 2600,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "reef_rock_e_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "reef_rock_e_normal",
+          "mime": "image/png",
+          "bytes": 1223628
+        },
+        {
+          "name": "reef_rock_e_basecolor",
+          "mime": "image/png",
+          "bytes": 1077124
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "reef_rock_e_lo"
+      ]
+    },
+    "preview": "reef_rock_e_preview.png",
+    "preview_s": 5.2,
+    "total_s": 7.76
+  },
+  "reef_rock_f": {
+    "kind": "reef_rock_f",
+    "zh": "活石 F（碎礁堆）",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.06,
+      "lo_build_s": 0.03,
+      "uv_s": 0.02,
+      "preview_s": 5.7
+    },
+    "metaballs": {
+      "lobes": 9,
+      "negs": 4
+    },
+    "hi_tris_raw": 23008,
+    "hi_tris": 23008,
+    "size_whd": [
+      1.0,
+      0.6,
+      0.858
+    ],
+    "build_notes": "metaball 9 正 + 4 负元素 → 网格 23008 三角 → 位移(大尺度+层理+Voronoi 双级裂缝+侵蚀孔+细湍流) → 底压平/归一宽 1.00、高 0.60 → 23008 三角",
+    "lo_tris": 2500,
+    "lo_verts": 1252,
+    "bbox": {
+      "min": [
+        -0.501,
+        -0.428,
+        -0.0
+      ],
+      "max": [
+        0.497,
+        0.428,
+        0.599
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0103,
+        0.0103
+      ],
+      "max": [
+        0.9897,
+        0.9884
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.54,
+      "basecolor": 0.52,
+      "ao": 0.54
+    },
+    "bake_total_s": 1.61,
+    "ao_mul": {
+      "mean_all": 0.4232,
+      "mean_filled": 0.7078,
+      "filled_frac": 0.5979
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 1033535,
+      "normal": 1158152,
+      "ao": 691793
+    },
+    "glb_bytes": 2385824,
+    "glb": {
+      "file": "reef_rock_f.glb",
+      "bytes": 2385824,
+      "tris": 2500,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "reef_rock_f_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "reef_rock_f_normal",
+          "mime": "image/png",
+          "bytes": 1158152
+        },
+        {
+          "name": "reef_rock_f_basecolor",
+          "mime": "image/png",
+          "bytes": 1033535
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "reef_rock_f_lo"
+      ]
+    },
+    "preview": "reef_rock_f_preview.png",
+    "preview_s": 5.7,
+    "total_s": 7.58
+  },
+  "reef_rock_g": {
+    "kind": "reef_rock_g",
+    "zh": "活石 G（海蚀礁柱）",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.07,
+      "lo_build_s": 0.05,
+      "uv_s": 0.03,
+      "preview_s": 4.8
+    },
+    "metaballs": {
+      "lobes": 11,
+      "negs": 5
+    },
+    "hi_tris_raw": 26472,
+    "hi_tris": 26472,
+    "size_whd": [
+      0.82,
+      1.55,
+      0.695
+    ],
+    "build_notes": "metaball 11 正 + 5 负元素 → 网格 26472 三角 → 位移(大尺度+层理+Voronoi 双级裂缝+侵蚀孔+细湍流) → 底压平/归一宽 0.82、高 1.55 → 26472 三角",
+    "lo_tris": 3000,
+    "lo_verts": 1504,
+    "bbox": {
+      "min": [
+        -0.41,
+        -0.344,
+        0.001
+      ],
+      "max": [
+        0.413,
+        0.348,
+        1.539
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0101,
+        0.0101
+      ],
+      "max": [
+        0.9852,
+        0.9899
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.57,
+      "basecolor": 0.53,
+      "ao": 0.53
+    },
+    "bake_total_s": 1.63,
+    "ao_mul": {
+      "mean_all": 0.3955,
+      "mean_filled": 0.699,
+      "filled_frac": 0.5657
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 1052541,
+      "normal": 1203392,
+      "ao": 679977
+    },
+    "glb_bytes": 2486820,
+    "glb": {
+      "file": "reef_rock_g.glb",
+      "bytes": 2486820,
+      "tris": 3000,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "reef_rock_g_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "reef_rock_g_normal",
+          "mime": "image/png",
+          "bytes": 1203392
+        },
+        {
+          "name": "reef_rock_g_basecolor",
+          "mime": "image/png",
+          "bytes": 1052541
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "reef_rock_g_lo"
+      ]
+    },
+    "preview": "reef_rock_g_preview.png",
+    "preview_s": 4.8,
+    "total_s": 6.82
   }
 }

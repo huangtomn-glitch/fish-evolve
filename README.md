@@ -445,3 +445,46 @@
   - **回归**（`tools/f1_regression.py --no-shots` → `shots2/w4_regression.md|json`）：desktop / mobile / mobile_lite 共 20 项 18 PASS；`H_codex` 2 项 FAIL 为 **HEAD 既有**（对 HEAD worktree 跑出完全相同的 2 项 FAIL），其余 A_boot / A_start / B_quality / C_evolve_chain / D_eat_bite_jaw / E_stealth / F_zone_unlock / G_npc_eco / I_lite 全 PASS、零报错。
 - **文件**：`main.js`、`env.js`、`reefwater.js`、`min/main.js`、`min/env.js`、`min/reefwater.js`（`sh tools/minify.sh` 重压，`node --check` 通过）、`tools/w4_shots.py`、`tools/w4_stats.py`、`tools/w4_shaft_probe.py`、`tools/w4_fps.py`、`shots2/w4_*`、`README.md`。
 - **限制**：光柱仍是加色面片近似（非体积光追）；沉船区深水且画面被沉船/礁体占满，均值只 +5.9%（桌面）/ +1.4%（手机），改善主要在远水色相与饱和；headless 帧率绝对值噪声大（10–20fps），未在真机手机 GPU 上测；`H_codex` 既有 FAIL 不属本轮范围、未修。
+
+## r3：剩余低模大石/石柱全部换 Blender 活石（7 种 a..g，桌面 80 / 手机 37 实例）（分支 fish/r3）
+
+v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的深青色大石柱与周边大石仍是低多边形硬切面。逐视图 raycast 定位到真正的发源（不是只有 flora 岩石）：
+- **env.js 扩展层礁石丘 72 块**（`addGlowWorld` rocks()：r 2.2~7.4m、椭球 16×11 段 + 强噪声位移，基色 `0x4f5e60` 深青，**reef 机位占屏 25.5%、wreck 机位 7.5%**，另带 26% 面积的 rockDecor 珊瑚/海草锚点）；
+- **env.js 核心礁石带 20 块 + 8 根掩体礁石塔**（`buildEnvironment` 合并 rockMesh 12,716 三角，reff 机位 8.4%；8 根塔 r 2.1~3.1 / 高 ~11m，深青 `paintRock`，位于玩家与镜头之间 = 最常见视角的「大石柱」）；
+- **zones.js 里 flora 岩石实例 109 个**（`addRock`，5 区：z0 沉船 13 / z1 海藻 25 / z2 花园 18 / z3 岩廊 31 巨型石柱 5.5~10.5m / z4 核心 22；r2 后仍有 84 个大石 ≥1.2 可见 + 2 小石）。
+
+### 1) 新增 3 种活石（`tools/blender/build_rocks.py`，沿用 metaball→5 层位移→烘 1024² 基色+法线→低模流程）
+| kind | 形体 | metaball 正+负 | 高模三角 | 低模三角 | 宽×高×深 | env glb | env_m glb |
+|---|---|---|---|---|---|---|---|
+| `reef_rock_e` 平顶礁台 | 宽扁底座 + 两层错叠礁板 + 侧翼扶壁 + 顶面浅潮池/底切凹洞 | 7+4 | 24,768 | 2600 | 1.00×0.50×0.86 | 2.49 MB | 0.47 MB |
+| `reef_rock_f` 碎礁堆 | 9 块棱角碎礁基部融合、缝深凹 | 9+4 | 23,008 | 2500 | 1.00×0.60×0.86 | 2.39 MB | 0.45 MB |
+| `reef_rock_g` 海蚀礁柱 | 宽基座 + 4 级渐收柱身 + 侧翼礁肩（替换 8 根掩体塔） | 11+5 | 26,472 | 3000 | 0.82×1.55×0.70 | 2.49 MB | 0.51 MB |
+
+- 共 **7 种**（a..g，2500~3100 三角）；`assets/env/` 14 glb 39.3 MB；`assets/env_m/` 14 glb **8.22 MB（< 8.5MB）**；`check_env_glb.py` 14/14 OK（nan=false、TANGENT/UV 齐）；`make_env_lite.py` KINDS/SIZES/上限 8.5MB 同步。
+
+### 2) 全量顶替（`env.js` + `zones.js` + `main.js` 传 `glowSlots`；`?envglb=0` 仍整套回退旧程序化低模）
+- **env.js**：`rockGlbOn()`（与 zones 同开关）为真时不再生成旧低模几何 —— 核心礁石带只记 `env.rockSlots.cores`（20/10，solid 槽位索引）、8 根掩体塔只记 `covers`（covers/solids/塔顶珊瑚不动）、扩展层只记 `glowWorld.rockSlots`（72/40，`solids` 为空）；rockMesh 12,716 三角与扩展层 23,040 三角网格、rockDecor 对旧岩体的装饰、旧石接触阴影全部不再生成。
+- **zones.js**：`ENV_KINDS` 11→**14**、`ENV_ROCK_KINDS` 4→**7**；隐藏 **zones 5 区全部尺度 ≥1.2 的旧岩石实例 108/49 个**（`hiddenByZone` 桌面 z0 12 / z1 25 / z2 18 / z3 31 / z4 22，手机 7/12/8/12/10；各留 1 个 <1.2 小石）并同步移除其 `solids`（无隐形碰撞）；`glbRockPlan` 重写为 6 组 80（桌面）/ 37（手机）个活石，全部用 InstancedMesh（每 kind×分区 1 个 draw call，high 档投+受阴影，按分区距离裁剪）：
+
+| 组 | 桌面/手机 | 锚点 / 尺度 | 种类 |
+|---|---|---|---|
+| cover 掩体礁柱 | 8 / 8 | `env.covers` 原位；g 宽=2r·1.04，柱顶≈原石帽顶（top+0.58·capR），竖向 sy 0.85~1.3 | g |
+| core 核心礁石带 | 20 / 10 | `env.rockSlots.cores` 原位顶替；sc 2.6~7.2 | a c e f |
+| garden 珊瑚花园 | 18 / 8 | 原 zone2 大礁石锚点原地放大（sc 3.1~7.6），不足再区心补撒 | a b c d e f |
+| wreck 沉船 | 8 / 4 | 原 zone0 大礁石锚点（大优先 6/2）+ 船头船侧扩展层槽位 10~40m 补足；避船体（solids r+sc·0.42） | a b c e f |
+| open 开阔水域散布 | 10 / 4 | 扩展层槽位（距五区中心/出生点 8.5m/沉船 12.5m 外）按 r 大优先，sc 2.8~9 | e f a c |
+| canyon 深海岩廊（额外） | 10 / 2 | 原 5.5~10.5m 礁柱锚点大优先 → g/d/b 高柱体（高 7.9~14.1m） | g d b |
+| kelp 海藻森林（额外） | 6 / 1 | 原海带礁石基座锚点大优先（sc 2.9~6.4） | a c e f |
+
+- 贴地：`y = seabedY − box.min.y·sc·sy − 0.06·sc`；实测包围盒底 − 沙面 **桌面 −0.757..−0.185 m（80 个）/ 手机 −0.729..−0.192 m（37 个）全部 ≤0**。碰撞：cover/core 28（手机 18）个**原位复用 `env.solids` 条目**（只改 r=0.80×半宽、top=实测顶−0.08，数量不变），其余 52（19）个新活石各 1 个碰撞圆柱（规划期占位、glb 到货后按实测包围盒改写）；`flora.rock` 同步加入活石位置（隐蔽地形判定）。
+- **solids 204→97（桌面）/ 116→54（手机）**：28（18）+17（沉船）+52（19），每个圆柱都对应可见活石/沉船；旧 72+87=159 个旧石碰撞随旧石隐藏一并移除（不再有「撞空气」）；`covers` 8 根语义（半径/顶高/隐蔽）不变。
+- 说明：远处没有活石顶替的扩展层旧礁石丘（约 40 块，远离四区/开阔视野）直接不再生成，reef 机位沙地占比 34%→46%；**并保留原有 43/22 个 glb 珊瑚（`glbPlan` 与 r2 完全一致，rng 只在之后取数）**。
+
+### 3) 验证（`tools/r3_capture.py` + `tools/r3_report.py` + `tools/r3_fps.py`，真实 index.html，headless ANGLE Metal，零 console/page 报错）
+- 截图（`shots2/`，before = f98e292 同机位）：桌面 1280×800 `?q=high` 4 张 `r3_{before,after}_desktop_{reef,garden,wreck,open}.png`（reef 出生点礁盘 +x 看；garden (108,-54) 园心上方 +x 侧短臂朝 -x；wreck (33,40) 船头左前方看沉船+船头活石；open (62,22) 俯瞰，同 w4）；手机 390×844 `?q=medium` 4 张 `r3_{before,after}_mobile_*.png`；左右拼图 `r3_pair_{desktop,mobile}_{reef,garden,wreck,open}.png`；JSON `r3_{before,after}_{desktop,mobile}.json`、`r3_report.json|.md`、`r3_fps.json`+`r3_fps_run*.log`。
+- 数据（after）：桌面 env **14/14 ok**（base=env），glb 实例 123（43 珊瑚 + 80 活石），旧 instanced 岩石隐藏 108 / 残留可见大石(≥1.2) **0** / 小石 1；旧 env 合并岩石网格（12,716 与 23,040 三角）**0 个**；手机 env_m 14/14，实例 59（22+37），旧石隐藏 49 / 残留大石 0 / 小石 1。
+- 同机位 raycast 覆盖（40×25 栅格）：reef 机位 旧低模 34.4% + r2 活石 6.9% → **新活石 15.2%、旧低模 0**；garden 旧 z2 石 2.6% → 新活石 51.9%、旧 0；wreck 旧扩展层 7.5%+decor 2.6% → 新活石 24.7%、旧 0（船体 28.9%→28.0%）；open 旧岩廊石柱 2.6% → 0（远处新 g 柱 0.3%）。
+- 像素（同机位 before→after）：桌面 reef 亮度 118.2→130.4 / sat 0.614→0.603 / colorfulness 73.3→79.8（变 31.6% 像素、强差 11.1%）；garden 98.6→114.0 / 66.2→67.9（46.6% / 12.9%）；wreck 109.1→114.9 / 72.8→74.9（32.4% / 11.6%）；open 119.6→118.8（20.6% / 1.1%）；手机 reef 124.3→127.9（18.4%）、garden 138.7→137.9（6.8%）、wreck 121.3→117.4（35.2%）、open 118.9→119.3（40.0%）；近白 0.00%。相机坐标 before/after 逐张一致（`views.*.info.cam`）。
+- 帧率（`r3_fps.py` 交替 A/B，各 10 次 × 2.2s，3 轮）：第 3 轮 桌面 11.6→13.8（**+19.0%**）、手机 14.1→14.0（**−0.7%**）；前两轮 桌面 +4.7% / −5.0%、手机 +8.1%（首轮）；最差 **−5.0%**，未超过 10% 降幅（headless 绝对值噪声大，机器负载敏感；活石用 InstancedMesh 且去掉旧 72 块 320 面大石 + 装饰，三角面净增约 +12 万）。
+- 回归：`tools/f1_regression.py --no-shots`（`shots2/r3_f1_regression.md|json`）desktop / mobile / mobile_lite 共 20 项：A_boot（`__envGlb 14/14 ok`、audit 20/20、零报错）/ A_start / B_quality / C_evolve_chain / D_eat_bite_jaw / E_stealth（covers 8 根）/ F_zone_unlock / G_npc_eco / I_lite **全 PASS**；`H_codex` 2 项 FAIL 为 HEAD 既有（与 r2/w4 同项同错），与本次无关。`node --check` 全部 JS/min 通过。
+- 限制 / 取舍：solids 数量随旧石减少（204→97，全部一一对应可见物）；无活石顶替的扩展层旧礁石丘（约 40 块）直接移除，reef 视野更开阔；活石为统一 InstancedMesh 无逐块 LOD/CastShadow 分级（high 投+受 / medium 只受 / low 无）；8 根掩体柱用 g 柱竖向拉伸 0.85~1.3 贴合原塔高；手机端 env_m 8.22MB（原上限 8.0MB → 8.5MB）；`tools/env_preview.html` 仍只列旧 7 种资产。
