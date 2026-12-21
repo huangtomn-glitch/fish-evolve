@@ -681,7 +681,7 @@ window.DSF = window.DSF || {};
   const ZONE_STAGE = { wreck: 0, kelp: 3, coral: 6, canyon: 9, core: 0 };
   const ZONE_COLOR = { wreck: [222, 170, 102], kelp: [79, 208, 122], coral: [255, 127, 159], canyon: [127, 140, 255], core: [95, 224, 224] };
   const zoneSeen = {};   // 已提示解锁的海域（每局重置）
-  const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null };
+  const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, safeT: 0, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Number.isFinite(s.best)) game.best = s.best; } catch (e) { /* ignore */ }
 
   // ---------- 玩家鱼 ----------
@@ -717,6 +717,12 @@ window.DSF = window.DSF || {};
     let x = cam.lx - dir * (view.halfW + 1.8 + rand(0, 2.2));
     let z = o.z !== undefined ? o.z : clamp(cam.lz + rand(-view.halfW * 0.95, view.halfW * 0.95), -WORLD.halfD + 3, WORLD.halfD - 3);
     if (Math.abs(x) > WORLD.halfW - 1) { dir = -dir; x = clamp(cam.lx - dir * (view.halfW + 1.8 + rand(0, 2.2)), -WORLD.halfW + 1, WORLD.halfW - 1); }
+    if (o.near) {                                  // 玩家附近 9~18m 刷出（朝玩家方向游来）：让掠食者真的出现在附近，而不是只在屏幕边缘随机游走
+      const sd = Math.random() < 0.5 ? 1 : -1, ang = rand(-0.55, 0.55), dd = rand(9, 18);
+      x = clamp(player.x + sd * dd * Math.cos(ang), -WORLD.halfW + 2, WORLD.halfW - 2);
+      z = clamp(player.z + dd * Math.sin(ang), -WORLD.halfD + 3, WORLD.halfD - 3);
+      dir = sd > 0 ? -1 : 1;
+    }
     const floorY = env.seabedY(x, z) + 0.8;
     const yMin = Math.max(floorY, cam.ly - view.halfH * 0.85), yMax = Math.min(WORLD.yMax - 0.8, cam.ly + view.halfH * 0.85);
     const y = o.y !== undefined ? clamp(o.y, floorY, WORLD.yMax - 0.8) : rand(Math.min(yMin, Math.max(floorY, yMax - 1)), Math.max(yMin + 1, yMax));
@@ -748,16 +754,23 @@ window.DSF = window.DSF || {};
     const scale = clamp(target / base, 0.26, 1.05);
     return spawnFish(kind, scale, { y: atY });
   }
+  // 肉食性掠食者（狮/梭/鳗/鲨/锤头/石斑/笛鲷/扳机/虎鲸/鲸鲨/鮟鱇/金枪/鲯鳅/海豚/鱿/章鱼）优先；体型匹配不上才回退整池（蟹/龟/鹦嘴/蝠鲼/鳐/翻车鱼）
+  const PRED_HUNTERS = ['angler', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'hammerhead', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark', 'snapper', 'triggerfish'];
   function spawnPredator() {
     const target = player.len * rand(1.16, 1.72);
-    let best = 'orca', bestD = 99;
+    let best = null, bestD = 99, bestH = null, bestHD = 99;
     for (const k of PRED_POOL) {
       const sc = target / fishSys.SPECIES[k].len;
-      if (sc >= 0.5 && sc <= 1.55) { const dd = Math.abs(Math.log(sc)); if (dd < bestD) { bestD = dd; best = k; } }
+      if (sc >= 0.5 && sc <= 1.55) {
+        const dd = Math.abs(Math.log(sc));
+        if (dd < bestD) { bestD = dd; best = k; }
+        if (PRED_HUNTERS.indexOf(k) >= 0 && dd < bestHD) { bestHD = dd; bestH = k; }
+      }
     }
-    if (bestD > 90) best = target > fishSys.SPECIES.manta.len ? 'orca' : 'tuna';
+    if (bestH && Math.random() < 0.72) best = bestH;          // 肉食性占比 ~72%：有可匹配的肉食种时优先，其余仍保留龟/蝠鲼/翻车鱼等
+    if (!best || bestD > 90) best = target > fishSys.SPECIES.manta.len ? 'orca' : 'tuna';
     const scale = clamp(target / fishSys.SPECIES[best].len, 0.5, 1.7);
-    return spawnFish(best, scale, { y: clamp(player.y + rand(-2.6, 2.6), fishSys.bounds.yMin + 0.8, fishSys.bounds.yMax - 0.6), pred: true });
+    return spawnFish(best, scale, { y: clamp(player.y + rand(-2.4, 2.4), fishSys.bounds.yMin + 0.8, fishSys.bounds.yMax - 0.6), pred: true, near: true });
   }
   // （原 preyList/predList 的 filter 每次调用都新建数组；刷鱼判断改为下方 updateSpawner 里的计数循环）
 
@@ -1220,7 +1233,19 @@ window.DSF = window.DSF || {};
   const _aiList = [], _sepList = [];   // 复用缓冲：避免每帧 slice/filter 分配新数组
   // v3.3 行为状态机：只在现有 AI 条件上分层打标签，不改任何数值/碰撞/捕获逻辑
   const AI_DWELL = 0.3;                // 最小驻留时间(s)：防抖动
-  const AI_PRI = { IDLE: 0, SCHOOLING: 1, ALERT: 2, HUNT: 2, ESCAPE: 4, FLEE: 4, ATTACK: 4, EAT: 5 };
+  const AI_PRI = { IDLE: 0, SCHOOLING: 1, ALERT: 2, HUNT: 2, SEARCH: 2, ESCAPE: 4, FLEE: 4, ATTACK: 4, EAT: 5 };
+  // ---------- d1 掠食者主动猎杀玩家 ----------
+  // 原实现的三处硬伤：① 追击速度 = 玩家阶段速度 × 0.76~0.88（永远追不上正常游动的玩家）；② 4s 或 10.5m 就放弃并 ESCAPE 游走（只会在 7.2m 内重新发现）；
+  // ③ 发现距离固定 7.2m。→ 玩家只要在游动就几乎不会被咬。现在：体型 ≥ 玩家 1.02× 的掠食者发现即 ALERT→CHASE→ATTACK，追丢后在最后目击点 SEARCH 2.5s 再回巡逻。
+  const PRED_EDIBLE_K = 1.02;            // 掠食者把玩家当猎物：掠食者体长 > 玩家 ×1.02（原 1.08；0.92~1.08 之间的鱼以前只领地驱赶）
+  const PRED_ALERT_T = 0.4;              // ALERT 警戒（发现→转身）时长
+  const PRED_CHASE_T = 8.0;              // 单次追击最长时间（原 4.0s）
+  const PRED_LOSE_DIST = 14.0;           // 追丢距离（原 10.5m）
+  const PRED_SEARCH_T = 2.5;             // 追丢后在最后目击点 SEARCH 的时长（2~3s）
+  const PRED_REST_T = 1.0;               // 咬中后的冷却（原 1.6s）
+  const PRED_REST_AFTER_SEARCH = 0.9;    // SEARCH 无果回巡逻前的短暂冷却
+  function predVision(fl) { return clamp(8.2 + fl * 1.0, 8.2, 13.5); }   // 掠食者对玩家的发现距离：体型越大看得越远（原固定 7.2m）
+  function predSenseRange(fl) { return Math.max(STEALTH_BASE_SENSE, predVision(fl)) * (player.stealth ? (player.stealthDetect || 1) : 1); }   // 隐蔽时仍 × 地形/速度倍率（≤1）
   function setAI(f, want) {
     if (f.ai === undefined) { f.ai = 'IDLE'; f.aiT = 0; }
     if (f.ai === want) return;
@@ -1305,7 +1330,7 @@ window.DSF = window.DSF || {};
         const ax = a.x, ay = _npcPosY(a), az = _npcPosZ(a);
         const pdx = ax - player.x, pdy = ay - player.y, pdz = az - player.z, pd = Math.hypot(pdx, pdy, pdz);
         const isPrey = player.alive && afl <= preyThr();
-        const isPred = player.alive && afl >= player.len * 1.08 && !isFinal();
+        const isPred = player.alive && afl > player.len * PRED_EDIBLE_K && !isFinal();
         if ((isPrey && pd < 3.6) || (isPred && pd < Math.max(6.5, sense + 1.3))) a._hunt = null;   // 玩家优先
         else {
           const vis = npcVision(afl), vis2 = vis * vis;
@@ -1407,9 +1432,11 @@ window.DSF = window.DSF || {};
       // ---- NPC 互食：暂停进食 → 追猎更小 NPC（玩家优先；不抢玩家 1.0m 内 / 已锁定的猎物） ----
       if (f._huntCd > 0) f._huntCd -= dt;
       if (f._eatPause > 0) f._eatPause -= dt;
+      if (f._restT > 0) f._restT -= dt;              // 咬后冷却 / 搜索后冷却：所有行为分支都计时（原先只在掠食分支里减，鱼转去捕食 NPC 时会冻结）
+      if (f._counterCd > 0) f._counterCd -= dt;
       if (f._hunt && (f._hunt.state !== 'swim' || !f._hunt.root || !f._hunt.root.parent)) { f._hunt = null; f._huntT = 0; }
-      const senseR = STEALTH_BASE_SENSE * (player.stealth ? (player.stealthDetect || 1) : 1);   // 隐蔽时掠食者发现距离被地形/速度缩放
-      const playerThreatens = player.alive && ((fl <= preyThr() && d < 3.4) || (!player.hidden && !isFinal() && fl >= player.len * 1.08 && d < Math.max(6.5, senseR + 0.6)));
+      const senseR = predSenseRange(fl);   // 掠食者发现距离：按体型 8.2~13.5m × 隐蔽倍率（≤1）
+      const playerThreatens = player.alive && ((fl <= preyThr() && d < 3.4) || (!player.hidden && !isFinal() && fl > player.len * PRED_EDIBLE_K && d < Math.max(6.5, senseR + 0.6)));
       const hunting = !!(f._hunt && !playerThreatens && !f._chasing && !(f._counterT > 0));
       if (f._eatPause > 0) {                         // 刚吞下 NPC 猎物：短暂停留（缓速 0.25×）
         f.baseSpeed = f._spd * 0.25; setAI(f, 'IDLE');
@@ -1457,10 +1484,9 @@ window.DSF = window.DSF || {};
         if (player.alive && player.f && d < 0.55) player.f._biteT = Math.max(player.f._biteT || 0, 0.66);   // j1 贴近可吃目标 <0.55m：玩家鱼张嘴待咬
         if (player.alive && player.f && d < player.len * 0.44 + fl * 0.12 + 0.06 + 0.35) player.f._biteT = Math.max(player.f._biteT || 0, 0.66);   // j1 距咬中半径 0.35m 内：提前张口（0.66 与 fish.js GLB_JAW_BITE_T 一致；续期 → uJaw→~0.9）
         if (player.alive && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);
-      } else if (!isFinal() && fl >= player.len * 1.08) {   // 掠食者：靠近才追，且追一会儿会放弃
-        if (f._restT > 0) f._restT -= dt;
-        if (f._counterCd > 0) f._counterCd -= dt;
+      } else if (!isFinal() && fl > player.len * PRED_EDIBLE_K) {   // 掠食者：看到可吃玩家就 ALERT→CHASE→ATTACK；追丢 SEARCH 2.5s 再回巡逻
         const pDash = player.dashT > 0;
+        const canSee = player.alive && !player.hidden && !(f._restT > 0) && game.safeT <= 0 && d < senseR;   // 开局安全期 / 冷却中 / 躲进石头后 / 隐蔽超出探测距离 → 看不见
         // 反击触发：正在追玩家时被玩家冲刺撞到（贴身），或被体型 ≥ 它 0.9 倍的玩家冲刺吓到 → 1.6s 掉头猛扑
         if ((f._counterT || 0) <= 0 && (f._counterCd || 0) <= 0 && f._chasing && !f._cruise && pDash &&
             (d < (player.len + fl) * 0.45 || player.len >= fl * 0.9)) {
@@ -1481,25 +1507,61 @@ window.DSF = window.DSF || {};
           f.baseSpeed = f._spd;
           if (player.alive && d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
           setAI(f, 'IDLE');
-        } else if (player.alive && !player.hidden && !(f._restT > 0) && d < senseR) {   // 隐蔽时发现距离 = 7.2m × 地形/速度倍率
-          if (!f._chasing) {
-            f._chasing = true; f._chaseT = 0;
+        } else if (f._chasing) {
+          // ---- 追迹 / 追丢搜索（SEARCH）----
+          if ((f._searchT || 0) > 0 || !canSee) {
+            if ((f._searchT || 0) > 0) f._searchT -= dt;
+            else { f._searchT = PRED_SEARCH_T - dt; f._chaseT = 0; f.dash = 0; }   // 刚丢失目标（隐蔽/躲石头后/冲出视野）→ 进入 SEARCH，不立即放弃
+            if (f._searchT > PRED_SEARCH_T - 0.8 && canSee && d < 2.2) {   // 玩家就在最后目击点贴脸处 → 重新咬住（其余情况老实搜完 2.5s 再回巡逻）
+              f._searchT = 0; f._chaseT = 0; f._burstCd = 0;
+            } else if (f._searchT <= 0) {             // 搜完没找到 → 短暂冷却后回巡逻
+              f._chasing = false; f._searchT = 0; f._restT = PRED_REST_AFTER_SEARCH;
+              f.baseSpeed = f._spd; setAI(f, 'IDLE');
+            } else {                                   // SEARCH：朝最后目击点游、左右张望
+              const lx = f._lastX === undefined ? player.x : f._lastX;
+              const ly = f._lastY === undefined ? player.y : f._lastY;
+              const lz = f._lastZ === undefined ? player.z : f._lastZ;
+              const hx = lx - f.x;
+              if (Math.abs(hx) > 0.8) f.dir = hx >= 0 ? 1 : -1;
+              else f.dir = Math.sin(game.time * 3.2 + (f.phase || 0)) >= 0 ? 1 : -1;
+              f.laneY += clamp(ly - f.laneY, -1, 1) * Math.min(1, dt * 2.0);
+              f.laneZ += (lz - f.laneZ) * Math.min(1, dt * 1.6);
+              f.baseSpeed = f._spd * 1.6;
+              setAI(f, 'SEARCH');
+            }
+          } else {
+            // 看得见：咬住不放（比玩家全速略慢 → 一直往前游能慢慢拉开；贴近略快 + 周期爆发 → 要用冲刺/隐蔽/绕石甩掉）
+            f._chaseT += dt;
+            f._lastX = player.x; f._lastY = player.y; f._lastZ = player.z;
+            if (f._burstCd > 0) f._burstCd -= dt;
+            if (d < 5.5 && (f._burstCd || 0) <= 0) { f.dash = Math.max(f.dash || 0, 0.34); f._burstCd = 2.2; }   // 掠食者短距爆发
+            f.dir = dx >= 0 ? -1 : 1;
+            f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 2.4);
+            f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.8);
+            f.baseSpeed = STAGES[player.stage].speed * (d < 4.5 ? 1.06 : 0.96);
+            if (d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
+            if (f._chasing) {                          // 没咬中（bitePlayer 会置 _chasing=false / _restT=1.0）
+              if (d > PRED_LOSE_DIST || f._chaseT > PRED_CHASE_T) { f._searchT = PRED_SEARCH_T; f._chaseT = 0; f.dash = 0; setAI(f, 'SEARCH'); }
+              else setAI(f, d < 3.6 ? 'ATTACK' : 'HUNT');   // 贴近 <3.6m 爆发=ATTACK，追迹中=HUNT
+            }
+          }
+        } else if (canSee) {                           // 发现可吃玩家：ALERT 短暂警觉/转身 → CHASE
+          if (!((f._alertT || 0) > 0)) {
+            f._alertT = PRED_ALERT_T; f._chaseT = 0; f._searchT = 0;
+            f.dash = Math.max(f.dash || 0, 0.16);
             if (game.time - warnT > 5) { warnT = game.time; toast('⚠ 被' + (f.sp.zh || f.sp.name) + '盯上了！往远处游或冲刺甩掉它'); audio.warn(); }
           }
-          f._chaseT += dt;
-          if (f._burstCd > 0) f._burstCd -= dt;
-          if (d < 3.6 && (f._burstCd || 0) <= 0) { f.dash = 0.32; f._burstCd = 2.4; }   // 掠食者短距爆发
+          f._alertT -= dt;
           f.dir = dx >= 0 ? -1 : 1;
-          f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 2.1);
-          f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.5);
-          // 比玩家慢一点：一直往前游就能拉开距离，冲刺更快甩开
-          f.baseSpeed = STAGES[player.stage].speed * (d < 4.2 ? 0.88 : 0.76);
-          if (d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
-          if (f._chaseT > 4.0 || d > 10.5) { f._chasing = false; f._restT = 2.6; }
-          if (f._chasing) setAI(f, d < 3.6 ? 'ATTACK' : 'HUNT');          // 贴近 <3.6m 爆发=ATTACK，追迹中=HUNT
-          else setAI(f, f._restT > 0 ? 'ESCAPE' : 'IDLE');
+          f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 1.6);
+          f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.2);
+          f.baseSpeed = f._spd * 0.8;
+          f._lastX = player.x; f._lastY = player.y; f._lastZ = player.z;
+          setAI(f, 'ALERT');
+          if (f._alertT <= 0) { f._alertT = 0; f._chasing = true; f._chaseT = 0; f._searchT = 0; }
         } else {
-          if (f._chasing) { f._chasing = false; f._restT = player.hidden ? 3.2 : (player.stealth ? 1.4 : 2.2); }   // 你躲起来了/隐蔽甩开 → 它找不到你
+          if (f._chasing) { f._chasing = false; f._searchT = 0; }   // 追丢/冷却中/玩家躲好 → 结束追击
+          f._alertT = 0;
           f.baseSpeed = f._spd;
           if (f._restT > 0) { f.dir = dx >= 0 ? 1 : -1; setAI(f, 'ESCAPE'); }   // 咬完/被甩掉：游开恢复，结束回 IDLE
           else setAI(f, 'IDLE');
@@ -1518,6 +1580,11 @@ window.DSF = window.DSF || {};
         // 状态标签：领地驱赶=ATTACK；玩家更大且贴近=潜在危险 ALERT；有同种邻鱼=SCHOOLING；否则 IDLE
         if (f._terrCd > 3.2) setAI(f, 'ATTACK');
         else if (player.alive && player.len > fl && d < 4.5) setAI(f, 'ALERT');
+        else if (player.alive && !player.hidden && d < 4.5) {
+          // 不可吃的更大鱼（0.92~1.02× 玩家）：看到玩家 → 转身、缓慢逼近示威（ALERT，只顶不咬；在出生点逗留 >1.2s 才升级为 ATTACK 驱赶）
+          f.dir = dx >= 0 ? -1 : 1; f.baseSpeed = f._spd * (d > 3.2 ? 1.15 : 0.85);
+          setAI(f, 'ALERT');
+        }
         else setAI(f, f._nb ? 'SCHOOLING' : 'IDLE');
       }
       // 鱼也不能游进石头：撞到就沿石面滑开并掉头
@@ -1564,7 +1631,12 @@ window.DSF = window.DSF || {};
         const fl = a.len * sa;
         if (fl > preyThr()) {
           const dx = a.x - player.x, dz = (a.laneZ !== undefined ? a.laneZ : a.z) - player.z, dy = a.laneY - player.y;
-          const need = ra + player.len * 0.44, d = Math.hypot(dx, dy, dz);
+          // 正在扑咬的掠食者：防重叠环只保持到「咬中半径」内侧一点。原 0.46×掠食者体长 + 0.44×玩家长 的环在体型大时比咬中半径还大
+          // （stage8：环 4.5m > 咬中 3.3m）→ 大鱼被顶在嘴够不着的地方，永远咬不到玩家。
+          const biteR = player.len * 0.28 + fl * 0.32 + 0.3;
+          const lunging = (a._chasing || (a._counterT || 0) > 0) && !a._cruise && fl > player.len * PRED_EDIBLE_K;
+          const need = lunging ? Math.min(ra + player.len * 0.44, biteR - 0.1) : ra + player.len * 0.44;
+          const d = Math.hypot(dx, dy, dz);
           if (d < need && d > 0.001) {
             const push = need - d;
             a.laneY += dy / d * push * 0.8; a.laneZ += dz / d * push; a.x += dx / d * push * 0.6;
@@ -1663,7 +1735,7 @@ window.DSF = window.DSF || {};
     // 咬完把掠食者推到玩家身体之外并暂时放弃（避免它穿过玩家身体、也避免连续咬导致一直抖）
     const rr = (player.len + fl) * 0.58;
     f.x = player.x - dx / d * rr; f.laneY = f.y = player.y - dy / d * rr; f.laneZ = f.z = player.z - dz / d * rr;
-    f.dir = dx >= 0 ? -1 : 1; f._restT = 1.6; f._chasing = false; f.dash = 0; f._burstCd = 1.2;
+    f.dir = dx >= 0 ? -1 : 1; f._restT = PRED_REST_T; f._chasing = false; f.dash = 0; f._burstCd = 1.2; f._searchT = 0; f._alertT = 0; f._chaseT = 0;
     f._biteT = Math.max(f._biteT || 0, 0.66);                 // j1 掠食者咬中 → 咀嚼
     if (player.f) player.f._jawSoft = Math.max(player.f._jawSoft || 0, 0.40);   // j1 玩家被咬 → 微张嘴
     game.shake = 0.16;
@@ -1977,7 +2049,7 @@ window.DSF = window.DSF || {};
       const fl = lock.len * (lock.scale || 1);
       const dist = Math.hypot(lock.x - player.x, lock.y - player.y, lock.z - player.z);
       const edible = fl <= preyThr();
-      const danger = !edible && !isFinal() && fl >= player.len * 1.08;
+      const danger = !edible && !isFinal() && fl > player.len * PRED_EDIBLE_K;
       text = '🎯 ' + (lock.sp.zh || lock.sp.name) + ' · ' + dist.toFixed(1) + 'm · ' + (edible ? '可吃' : (danger ? '危险' : '不可吃'));
       cls = edible ? 'eat' : (danger ? 'danger' : '');
     }
@@ -1999,7 +2071,8 @@ window.DSF = window.DSF || {};
     for (const f of fishSys.list.slice()) fishSys.remove(f);
     resetPlayer();
     for (const p of pickups.splice(0)) { scene.remove(p.sp); scene.remove(p.ring); }
-    game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 3.4; game.shake = 0;
+    game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 5.0; game.shake = 0;
+    game.safeT = 5.0;                                          // 开局安全期 5s：期间掠食者不主动猎杀（刷鱼照常），第一条掠食者在安全期结束时刷出
     game.punch = 0; game.evoZoomT = 0; game.evoZoomBase = null; cam.evoK = 1; game.eventT = rand(11, 15); game.pickupT = 5;
     $('start').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
     $('evolve').classList.add('hidden');
@@ -2036,6 +2109,7 @@ window.DSF = window.DSF || {};
       if (f.state === 'swim' && (Math.hypot(f.x - player.x, f.z - player.z) > view.halfW + 26 || f.y > WORLD.yMax + 3 || f.y < env.seabedY(f.x, f.z) - 4)) fishSys.remove(f);
     }
     const R = view.halfW + 9;
+    if (game.safeT > 0) game.safeT = Math.max(0, game.safeT - dt);
     game.spawnT -= dt;
     if (game.spawnT <= 0) {
       game.spawnT = rand(0.4, 0.85);
@@ -2050,15 +2124,14 @@ window.DSF = window.DSF || {};
       if (preyNear < 9) spawnPrey();
     }
     game.predT -= dt;
-    if (game.predT <= 0) {
-      game.predT = rand(5.5, 8.5);
-      let preds = 0;   // 计数代替 predList().filter() 的临时数组
-      const pthr = predThr();
+    if (game.predT <= 0 && game.safeT <= 0) {
+      game.predT = rand(4.2, 6.5);               // 原 5.5~8.5s：玩家附近掠食者刷新频次 +~30%
+      let preds = 0;   // 只数「能猎杀玩家」的掠食者（体长 > 玩家 ×1.02），上限 3 条，避免满屏掠食者
       for (let i = 0; i < fishSys.list.length; i++) {
         const f = fishSys.list[i];
-        if (f.state === 'swim' && f.len * f.scale >= pthr) preds++;
+        if (f.state === 'swim' && f.len * f.scale > player.len * PRED_EDIBLE_K) preds++;
       }
-      if (preds < 2) {
+      if (preds < 3) {
         const p = spawnPredator();
         if (p && (p.kind === 'shark' || p.kind === 'manta')) toast('⚠ ' + (p.sp.zh || p.sp.name) + ' 正在附近游弋');
       }
@@ -2126,7 +2199,7 @@ window.DSF = window.DSF || {};
       const fl = f.len * f.scale, px = MX(f.x), py = MY(f.z);
       if (fl <= preyThr()) {
         mctx.fillStyle = 'rgba(150,238,255,0.85)'; mctx.beginPath(); mctx.arc(px, py, 2.4, 0, TAU); mctx.fill();
-      } else if (!isFinal() && fl >= player.len * 1.08) {
+      } else if (!isFinal() && fl > player.len * PRED_EDIBLE_K) {
         const pulse = f._chasing ? (0.65 + 0.35 * Math.sin(game.time * 9)) : 0.8;
         mctx.fillStyle = 'rgba(255,92,108,' + pulse.toFixed(2) + ')';
         mctx.beginPath(); mctx.arc(px, py, 5, 0, TAU); mctx.fill();
@@ -2531,6 +2604,11 @@ window.DSF = window.DSF || {};
     zoneState: () => zoneState(), takeNewZoneUnlocks: () => takeNewZoneUnlocks(), ZONE_STAGE: ZONE_STAGE,
     // NPC 互食调试
     npcEat: (prey, pred) => npcEat(prey, pred), npcCanEat: (pred, prey) => npcCanEat(pred, prey), npcVision: (fl) => npcVision(fl), refreshNpcEco: () => refreshNpcEco(), npcEatInfo: () => window.__eco,
+    // d1 掠食者主动猎杀：探测距离 / 安全期 / 单条掠食者状态（自动化验收读取）
+    predSenseRange: (fl) => +predSenseRange(fl === undefined ? player.len * 1.3 : fl).toFixed(2),
+    safeT: () => +game.safeT.toFixed(2),
+    spawnPredator: () => spawnPredator(),
+    predInfo: (f) => (f ? { ai: f.ai, chasing: !!f._chasing, alertT: +(f._alertT || 0).toFixed(2), searchT: +(f._searchT || 0).toFixed(2), restT: +(f._restT || 0).toFixed(2), speed: +f.speed.toFixed(2), base: +f.baseSpeed.toFixed(2), spd: +(f._spd || 0).toFixed(2) } : null),
     // 画质三档 / 低画质兼容开关 / 帧率 / 深度环境色状态（自动化与手机端可用）
     setQuality: (tier, source) => applyQuality(tier, source || 'manual'),
     qualityInfo,
