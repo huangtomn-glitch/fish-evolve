@@ -153,7 +153,7 @@ async def run_device(tag, device, w, h, q, root, outdir):
         await b.start()
         await b.goto(url)
         for _ in range(240):
-            ok = await b.ev("!!(window.__evo && window.__zones && (window.__glbReady + window.__glbFailed) >= 34 && window.__envGlb && (window.__envGlb.ready + window.__envGlb.failed) >= 7)")
+            ok = await b.ev("!!(window.__evo && window.__zones && (window.__glbReady + window.__glbFailed) >= 34 && window.__envGlb && (window.__envGlb.ready + window.__envGlb.failed) >= (window.__envGlb.total || 7))")
             if ok is True:
                 break
             await asyncio.sleep(0.25)

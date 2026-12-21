@@ -2,11 +2,11 @@
 """r1_env_check.py —— 手机版环境 glb（assets/env_m）验收 + 沉船/珊瑚手机实拍。
 
 场景（全部在真实 index.html 里跑）：
-  mobile  390×844 默认          → 期望 base=env_m、7/7 ok、22 实例、0 报错；拍 wreck / coral 两张图
+  mobile  390×844 默认          → 期望 base=env_m、11/11 ok、37 实例（22 珊瑚 + 15 活石）、0 报错；拍 wreck / coral 两张图
   mobile  ?envglb=0             → 期望 enabled=false、全部 off、无 env 资源请求
   mobile  ?envglb=1             → 期望 base=env（全量强制）
   mobile  block env_m           → 期望 env_m 失败后自动回退 assets/env，fallback=7、7/7 ok
-  desktop 1440×900 默认         → 期望 base=env、7/7 ok、43 实例
+  desktop 1440×900 默认         → 期望 base=env、11/11 ok、65 实例（43 珊瑚 + 22 活石）
 另附：全部 envglb 实例「包围盒底部 - 沙面」gap 统计（贴地校验）、资源加载耗时、每实例位置。
 
 用法（仓库根目录已起 http 服务 8932）:
@@ -181,7 +181,7 @@ async def run_scenario(url, w, h, tag, wait_env=45, block=None, harness=False, s
         t0 = time.time()
         ok = False
         while time.time() - t0 < wait_env:
-            v = await b.ev("!!(window.__evo && window.__zones && window.__envGlb && (__envGlb.ready + __envGlb.failed >= 7))")
+            v = await b.ev("!!(window.__evo && window.__zones && window.__envGlb && (__envGlb.ready + __envGlb.failed >= (__envGlb.total || 7)))")
             if v is True: break
             await asyncio.sleep(0.3)
         info = json.loads(await b.ev(INFO_JS))

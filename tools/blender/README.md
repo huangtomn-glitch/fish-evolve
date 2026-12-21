@@ -242,7 +242,7 @@ python3 tools/blender/check_glb.py assets/fish/{turtle,manta,...}.glb   # 三角
 - 低模**不加 Subsurf**（直接按三角预算设计密度），高模密网格 + Subsurf 1；管端 ngon 封口在 UV 前切三角，保证切线可算、glTF 带 `TANGENT`。
 - 烘焙：`env_common.bake_channel`（Selected→Active，cage 0.03 / ray 0.10 / margin 16，8 samples）。
 - 材质槽固定 5 个 `body/fin/tail/eye/ring`（每种类语义见源码 `mats_*`）；可透光槽位在低模上换成独立烘焙材质（Alpha + BLEND + 双面）：
-  jelly body .72 / fin .80，squid fin .84，seahorse fin .80，shrimp body .98 / fin .94（2026-12 返工：0.87/0.82 太透，游戏内几乎看不见）。
+  jelly body .45 / fin .60（r2：原 .72/.80 + 普通 alpha 混合叠出深蓝多面体；游戏内 fish.js 另把 jelly 半透明材质改 AdditiveBlending），squid fin .84，seahorse fin .80，shrimp body .98 / fin .94（2026-12 返工：0.87/0.82 太透，游戏内几乎看不见）。
 - 骨架：每种类自定义骨名（见下表），顶点组在建模时直接写入（≤2 骨/点，无未加权顶点）；`root` 为整体骨。
 - 汇总写 `assets/fish/build_report_exotic.json`（三角数、包围盒、各骨影响顶点数、烘焙耗时、贴图尺寸/字节、GLB 字节）。
 
@@ -253,7 +253,7 @@ python3 tools/blender/check_glb.py assets/fish/{turtle,manta,...}.glb   # 三角
 | turtle | 绿海龟（心形背甲+头颈+4 鳍+短尾） | 2460 | 21864 | 6 | root, neck, flipper_L/R, hind_L/R | 1.04×0.87×0.24 | 2.56 MB | 3.40 | 7.3 |
 | manta | 蝠鲼（宽 2.2×长翼盘+头鳍+鞭尾） | 1352 | 12296 | 9 | root, wing_L1-3, wing_R1-3, tail1, tail2 | 1.12×2.40×0.13 | 1.35 MB | 2.58 | 6.6 |
 | stingray | 刺鳐（菱形薄盘+长鞭尾+蓝点） | 1540 | 11104 | 7 | root, wing_L1-2, wing_R1-2, tail1, tail2 | 1.02×1.00×0.09 | 1.26 MB | 2.41 | 5.6 |
-| jelly | 水母（半球伞盖+内伞+口腕+16 触手） | 2428 | 16960 | 5 | root, tentA-D（4 象限触手） | 0.80×0.79×0.90 | 1.75 MB | 1.42 | 5.3 |
+| jelly | 水母（半球伞盖+内伞+口腕+16 触手；r2：伞盖 48 段×33 环、浅蓝白、alpha .45/.60） | 4096 | 26648 | 5 | root, tentA-D（4 象限触手） | 0.80×0.79×0.90 | 1.92 MB | 1.73 | 7.2 |
 | octopus | 章鱼（外套膜+头+8 腕带吸盘） | 2448 | 27680 | 18 | root, head, arm1_1/2 … arm8_1/2 | 0.89×0.95×0.28 | 2.55 MB | 1.68 | 5.1 |
 | squid | 鱿鱼（锥形外套膜+菱形尾鳍+8 腕+2 触腕） | 1828 | 12632 | 7 | root, mantle, fin_L/R, arms, tent_L/R | 1.02×0.41×0.20 | 1.27 MB | 2.29 | 5.5 |
 | seahorse | 海马（直立弯曲+管状吻+冠+膨腹+卷尾+背鳍，×1.25 归一） | 1314 | 9148 | 6 | root, head, fin, tail_1-3 | 0.48×0.16×0.96 | 2.24 MB | 3.86 | 7.0 |
@@ -298,7 +298,7 @@ python3 -m http.server 8817 --bind 127.0.0.1       # 仓库根目录
   水母伞盖无瓣膜骨，靠 `root` 骨等比缩放模拟脉动（会同时轻微拉伸触手）。
 - 低模不加 Subsurf，轮廓由笼子段数决定（蝠鲼 18×11 网格、海马 14 边管）；贴脸特写能看出分段。三角数 1314–2460，离 6000 上限还有余量可加密。
 - 程序化材质按部位槽位（body/fin/tail/eye/ring），不做部位间过渡遮罩：海龟头/鳍与颈同色，螃蟹螯/足与甲壳同色（仅靠 x/|y| 阈值染红指尖）。
-- 半透明用材质级常量 Alpha（BLEND + 双面），three.js 下多层透明排序可能出现穿插（水母伞内核心/口腕/触手、虾体+尾扇）；未做 alpha 贴图或折射。
+- 半透明用材质级常量 Alpha（BLEND + 双面），three.js 下多层透明排序可能出现穿插（虾体+尾扇）；未做 alpha 贴图或折射。水母（r2）例外：fish.js 里对 jelly 半透明材质改用 `THREE.AdditiveBlending`（与绘制顺序无关）+ 提高伞盖段数到 48×33 环。
 - 眼材质用几何法线朝向来分瞳孔/虹膜（视觉近似，不是独立眼球 UV）；吸盘是单排扁椭球（章鱼每腕 6 个），没有腕间蹼。
 - 未导出 glTF 动画（`export_animations=False`）：骨骼动画全部由预览页/游戏侧按骨名驱动；游戏接入（fish.js/index.html）不在本阶段。
 
@@ -340,3 +340,45 @@ python3 -m http.server 8817 --bind 127.0.0.1       # 仓库根目录
 - 底色 `grad_stops` 0.50/0.74/1.0 → (138,138,128)/(112,110,98)/(92,88,78)；新 feat `box`（`apply_feats_ext`：x/z/|y| 三向矩形羽化染色）：横梁整体 (188,182,162)×0.66、翼尖 |y|∈[0.15,0.30] (228,224,210)×0.60。
 - 实测：lo_tris 5500（≤6000）、lo_verts 2786、hi_tris 75136、6 骨、glb 2.47MB、fish_m 1.07MB；bbox x[-0.4371,0.5158] z[-0.1995,0.1994] → **头宽 0.3989 = 0.4186 × 体长 0.9529**（h1 为 0.3352）；|z|>0.16 顶点只在 x 0.422..0.472（横梁 / 眼），鳍尾 prim z ≤0.1542。
 - 验收：`shots2/u1_hammerhead_top.png`、`shots2/u1_hammerhead_45.png`（游戏内 960×640）、`shots2/u1_gltf_hammerhead_top.png` / `u1_gltf_hammerhead_45.png`；`check_glb.py` OK（fish + fish_m）；隔离顶视对照旧版亮像素 8.2%→12.9%、横梁 RGB (141,174,158) vs 躯干 (124,146,124)。详见 `shots2/u1_report.txt`。
+
+
+# r2：高模活石礁石 4 种（build_rocks.py）+ 水母伞盖/透明返工
+
+## build_rocks.py — 珊瑚礁活石 reef_rock_a..d（替换游戏内低模大石）
+```bash
+$BL -b -P tools/blender/build_rocks.py -- all             # 4 种全量（各 ~8 s）
+$BL -b -P tools/blender/build_rocks.py -- reef_rock_b     # 指定种类
+$BL -b -P tools/blender/build_rocks.py -- all --dry       # 只建几何 + 俯视高度图/拱洞探针，不烘焙
+~/venvs/agent-stack/bin/python tools/make_env_lite.py --kind reef_rock_a reef_rock_b reef_rock_c reef_rock_d   # env_m（512 JPEG）
+```
+| kind | 形体 | metaball（正+负） | 高模三角 | 低模三角 | 尺寸 宽×高×深 (m) | GLB | env_m | 整资产耗时 |
+|---|---|---|---|---|---|---|---|---|
+| `reef_rock_a` | 多瓣团块（bommie）：9 瓣 + 4 负元素（前凹/顶碗/侧凹），高 0.60 | 9 + 4 | 30,876 | 2900 | 1.00×0.60×0.81 | 2.43 MB | 0.48 MB | 8.2 s |
+| `reef_rock_b` | 海蚀拱：两柱+顶梁+后壁，中部沿 y 贯通拱洞（探针 z 0.22h–0.46h open），高 0.86 | 8 + 4 | 31,900 | 3100 | 1.00×0.86×0.70 | 2.47 MB | 0.51 MB | 7.4 s |
+| `reef_rock_c` | 层状台阶：4 层压扁岩板错叠 + 侧翼，高 0.62 | 8 + 4 | 25,740 | 2700 | 1.00×0.62×0.82 | 2.47 MB | 0.48 MB | 7.8 s |
+| `reef_rock_d` | 尖峰礁柱：宽基座 + 4 级渐收柱身 + 侧翼，高 1.02 | 9 + 4 | 25,240 | 3000 | 1.00×1.02×0.82 | 2.48 MB | 0.49 MB | 7.9 s |
+
+- 几何：metaball（ELLIPSOID 正元素融合多瓣 + 负元素挖洞/凹槽，res 0.019，可见半轴=0.568×radius×size）→ 转网格 → 沿法线叠 5 层位移：
+  ① 大尺度不规则（fractal 0.9/2.1）② 沉积层理台阶（z 向 21/41 频率、噪声扭曲）③ Voronoi 裂缝两级（2.5 / 5.2，F2−F1 沟槽）
+  ④ 成片生物侵蚀孔（Voronoi F1 9.5 / 17，低频噪声门控）⑤ 细颗粒湍流（13.0）→ 底部 8.5% 压平进沙面 → xy 居中、max(x,y)=1.0、z 按目标高拉伸 → 底 z=0；
+  `decimate`（Collapse, triangulate）到 2700–3100 三角；Smart UV（66°，margin 0.012）。
+- 材质（高模 Object 坐标，烘进基色/法线）：高度渐变 沙黄底 (0.55,0.44,0.30) → 暖灰石灰岩 (0.58,0.54,0.43) → 浅色珊瑚钙质顶 (0.84,0.81,0.69)；
+  暗水渍斑驳（noise 1.7 × dark）；浅钙/藤壶斑（4.2）；赭石斑（2.6）；**绿藻/苔藓**（法线朝上 × noise 4.2，暗墨绿↔黄绿，green 0.60–0.72）；
+  **珊瑚藻紫粉斑**（|n.z|<0.8 侧壁 × noise 3.1，pink 0.62–0.70）；生物侵蚀孔黑点（Voronoi F1 15）+ 暗裂缝（DISTANCE_TO_EDGE 4.4）+ 细颗粒；Noise 高度 → Bump（bstr 0.62 / bdist 0.012）。
+- 烘焙：1024² Normal + BaseColor + AO（cage 0.05 / ray 0.25 / 8 samples），AO 以 floor=0.30 乘进基色；低模材质 doubleSided、normal_strength 1.35、rough 0.88；
+  GLB 内嵌 2 张 1024² PNG（basecolor+normal），无 roughness 贴图；`assets/env/build_report.json` 记 `reef_rock_a..d` 四条。
+- 基色均值 (71–75, 63–68, 46–52)，绿藻像素 1–4.5%、珊瑚藻粉 1–2%（对照旧 rock_a 基色 (69,68,62)、无绿/粉像素）；预览 `<kind>_preview.png`（800×600，Cycles 28 samples）。
+- 游戏接入（zones.js）：`ENV_KINDS` 7→11（+reef_rock_a..d）；核心珊瑚礁(4)/珊瑚花园(2)/沉船区(0) 取旧程序化大石（sc≥1.85）排序（大优先、离区心近优先、间距 ≥0.62(r1+r2)），
+  同位置放 1 个更大的 glb 活石（宽=旧石直径×1.02，夹 3–8m，桌面 22 个 / 手机 15 个）；旧 InstancedMesh 实例矩阵缩 0 埋到地下 500m（等价 visible=false），
+  新礁石范围内的其它旧石一并隐藏；三区剩余未顶替的旧大石缩小到 0.72× 并下沉 0.10·sc；**solids 碰撞、flora.rock、珊瑚锚点完全不变**（rng 只在 glbPlan 之后追加，旧程序化布局逐位不变）。
+  新实例 `wrap.position.y = seabedY − box.min.y·sc − 0.05·sc`（压入沙面 5% 尺度）→ 实测包围盒底−沙面 −0.25..−0.56m（桌面 22 个）/ −0.23..−0.52m（手机 15 个），全 ≤ 0。
+- env_m：`make_env_lite.py` 新增 4 种（512² JPEG，各 ~0.49 MB）；env_m 目录合计 6.79 MB（< 8 MB 目标）。
+
+## 水母 jelly 返工（“深蓝多面体”）
+- 根因：① 低模伞盖 `seg=22` 环 16 段、伞缘 8 瓣浪边（每瓣不到 3 段）→ 轮廓折线化；② 伞盖/口腕 `alphaMode=BLEND` + 双面 + `depthWrite=false`
+  → 前后内外层按绘制顺序乱叠发暗；③ 基色偏深蓝 (0.42,0.72,0.90) × 0.72 alpha → 整体“半透明深蓝多面体”。
+- 改法：`geo_jelly` 伞盖轮廓 17 控制点 Catmull-Rom 细分到 33 环，低模 seg 22→**48**（8 瓣每瓣 6 段）、高模 32→72；口腕/触手段数与边数略增（8 边 / 6 边，`cr_pts` 9/6 点）；
+  内伞核心 16×9；低模 2428→**4096 三角**（≤6000），高模 16960→26648；`alpha` body 0.72→**0.45**、fin 0.80→**0.60**；
+  基色改浅蓝白透亮（bell 0.62/0.85/0.97 ↔ 0.84/0.95/1.0，口腕 0.97/0.90/0.99 ↔ 0.88/0.82/0.98，核心腺体 0.97/0.58/0.62 ↔ 1.0/0.80/0.78）；
+  `fish.js buildGlbFish`：`if (kind === 'jelly' && c.transparent) { c.blending = THREE.AdditiveBlending; c.depthWrite = false; }`（与绘制顺序无关，透亮；`min/fish.js` 重压）。
+- 产物：`assets/fish/jelly.glb` 1.92 MB / `assets/fish_m/jelly.glb` 0.99 MB（512²）、`jelly_preview.png`、`build_report_exotic.json` 的 jelly 条。

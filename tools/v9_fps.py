@@ -27,7 +27,7 @@ async def one(root, w, h, q, tag):
         await b.start()
         await b.goto(f"http://127.0.0.1:{port}/index.html?q={q}")
         for _ in range(240):
-            if await b.ev("!!(window.__evo && window.__zones && (window.__glbReady + window.__glbFailed) >= 34 && window.__envGlb && (window.__envGlb.ready + window.__envGlb.failed) >= 7)") is True:
+            if await b.ev("!!(window.__evo && window.__zones && (window.__glbReady + window.__glbFailed) >= 34 && window.__envGlb && (window.__envGlb.ready + window.__envGlb.failed) >= (window.__envGlb.total || 7))") is True:
                 break
             await asyncio.sleep(0.25)
         await asyncio.sleep(1.0)

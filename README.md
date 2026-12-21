@@ -383,3 +383,40 @@
 - **实测（shot.py 真实 index.html，1440×900 ANGLE Metal，全部零 console/page 报错）**：3 条掠食者刷在 6m、stage0 玩家不动 30s → **13 咬 HP 100→0**（22.5 game s；改前 6 咬 HP→54 或 2 咬），ALERT 5.49s→首咬 6.04s，单条咬间隔 ≈2.8 game s，`maxRest` 1.0；自然刷鱼 30s 挂机 → 3 条掠食者（10.7–17.2m）**10 咬 HP→35**（改前 1 咬 HP→93）；冲刺甩掉 → **0 咬**、2.81s 进 SEARCH、5.63s 回 IDLE（间距 5.5→74m）；只按 W 直游 → 8.5s 追丢、0 咬；隐蔽 → 探测半径 10.36→**8.63m**（开阔/静止 ×0.833），9.32m 处隐蔽不被发现、6.73m 被发现；stage8 玩家 4.31m：狮子鱼 0.55×/海鳗 0.80×/梭鱼 0.86× **0 咬**（逃跑），0.985× 仅 ALERT+驱赶 0 咬，笛鲷 1.05× 3 咬 −42、锤头鲨 1.30× 3 咬 −51（改前同场景 0 咬）；刷鱼器 48s：4 条全部 10.7–14.7m、肉食性 3/4、前 4.5 game s 0 条、同期最多 3 条；手机 390×844：0 报错、SEARCH 态正常、HUD 无遮挡。
 - **验收文件**：`shots2/d1_report.md`（改前/改后对照表）、`shots2/d1_bite.png`（被咬瞬间）、`shots2/d1_mobile.png`；`node --check main.js min/main.js` 通过，`__evo.audit()` 20/20 `allOk`；新增调试导出 `__evo.predSenseRange / safeT / predInfo / spawnPredator`。
 - **已知取舍**：图鉴页文案里的「≥1.08m 危险」（`predThr()`）未动（UI 文案）；非肉食性大鱼仍在掠食池里、只是占比降到 ~28%。
+
+## r2：低模礁石换 Blender 高模活石 + 「蓝色多面体水母」外观修复（分支 fish/r2）
+
+针对 v9 评审里最拉低场景美感的两个问题（核心礁区/花园/沉船区周围的大块纯色低模岩石；半透明深蓝多面体水母）：
+
+### 1) 高模活石 reef_rock_a..d（`tools/blender/build_rocks.py`，新增）
+- 形体：metaball（ELLIPSOID 正元素融合多瓣 + 负元素挖洞/凹槽，res 0.019）→ 转网格 → 沿法线叠 5 层位移（大尺度不规则 / 沉积层理台阶 / 两级 Voronoi 裂缝 / 成片生物侵蚀孔 / 细颗粒湍流）→ 底部 8.5% 压平、xy 居中、max(x,y)=1.0、底面 z=0（原点=底面中心）→ `decimate` 到 2700~3100 三角 → Smart UV → Cycles 烘 **1024² Normal + BaseColor + AO**（AO 以 floor 0.30 乘进基色）→ GLB 内嵌 basecolor+normal 两张 1024² PNG。
+- 材质（Object 坐标程序化，烘进基色/法线）：沙黄底 → 暖灰石灰岩 → 浅色珊瑚钙质顶；暗水渍斑驳 / 浅钙斑 / 赭石斑 / **顶面绿藻苔藓**（暗墨绿↔黄绿，朝上法线×噪声成片）/ **侧壁珊瑚藻紫粉斑** / 侵蚀孔黑点（Voronoi F1）+ 暗裂缝（DISTANCE_TO_EDGE）/ 细颗粒 + Noise Bump。基色均值 (71–75, 63–68, 46–52)，绿藻像素 1.1–4.5%、珊瑚藻粉 1–2.2%（旧 rock_a 基色 (69,68,62) 无绿/粉像素）。
+- 资产（`assets/env/`，glb 含 2×1024² 贴图；`assets/env_m/` 512² JPEG 由 `tools/make_env_lite.py` 重生）：
+
+| kind | 形体 | metaball 正+负 | 高模三角 | 低模三角 | 宽×高×深 (m) | env glb | env_m glb |
+|---|---|---|---|---|---|---|---|
+| `reef_rock_a` | 多瓣团块（9 瓣 + 4 负元素：前凹/顶碗/侧凹） | 9+4 | 30,876 | 2900 | 1.00×0.60×0.81 | 2.43 MB | 0.48 MB |
+| `reef_rock_b` | 海蚀拱（两柱+顶梁+后壁，中部 y 向贯通拱洞） | 8+4 | 31,900 | 3100 | 1.00×0.86×0.70 | 2.47 MB | 0.51 MB |
+| `reef_rock_c` | 层状台阶（4 层压扁岩板错叠 + 侧翼） | 8+4 | 25,740 | 2700 | 1.00×0.62×0.82 | 2.47 MB | 0.48 MB |
+| `reef_rock_d` | 尖峰礁柱（宽基座 + 4 级渐收柱身 + 侧翼） | 9+4 | 25,240 | 3000 | 1.00×1.02×0.82 | 2.48 MB | 0.49 MB |
+
+  `env_m` 目录合计 6.79 MB（11 个 glb，< 8 MB）；`assets/env/build_report.json` 新增 4 条；`check_env_glb.py` 6/6 OK（nan=false，TANGENT/NORMAL/UV 齐）。
+- 游戏接入（`zones.js`，`min/zones.js` 已重压）：`ENV_KINDS` 7→**11**（+reef_rock_a..d，`?envglb=0` 时仍整套回退程序化）；在**核心珊瑚礁(4)/珊瑚花园(2)/沉船区(0)** 取旧程序化大石（sc≥1.85，大优先、离区心近优先、新石间距 ≥0.62·(r1+r2)，沉船区排除船体 11.5m 内），**同位置**放 1 个更大的 glb 活石（宽=旧石直径×1.02，夹 3–8m）；新石覆盖范围内（d < 0.80·r_new + 0.15·r_old）的旧 InstancedMesh 实例矩阵缩 0 并埋到地下 500m（等价 visible=false）；三区剩余未顶替的旧大石缩到 0.72×、下沉 0.10·sc（「降低」）。
+  - **桌面**：22 个新活石（核心 9 / 花园 8 / 沉船 5），sc 4.73–8.00（宽 4.45–10.39 m）；三区 41 块旧大石 → 23 隐藏 + 18 缩 0.72×；`glb 实例 43→65`（43 珊瑚 + 22 活石）。
+  - **手机（env_m）**：15 个新活石（6 / 6 / 3），sc 4.03–8.00（宽 3.94–10.16 m）；17 块旧大石 → 15 隐藏 + 2 缩 0.72×；实例 22→37。
+  - **贴地**：`y = seabedY − box.min.y·sc − 0.05·sc`（压入沙面 5% 尺度）→ 实测包围盒底−沙面：桌面 22 个 **−0.558..−0.254 m**、手机 15 个 **−0.516..−0.226 m**，全部 ≤ 0。
+  - **碰撞不变**：`solids` 数量/数值与改前一致（桌面 204 → 204），`flora.rock`、珊瑚锚点 `zoneRocks` 不变；rng 只在既有 glbPlan 之后追加 → 旧程序化布局逐位不变。
+  - 新 glb 实例挂在 `glbWreckRocks`(zone 0) / `glbCoralGarden`(2) / `glbCoreReef`(4) 子组（随原分区距离裁剪，藏后可见）；桌面 high 档投+受阴影，手机 medium 只受。
+
+### 2) 水母「蓝色多面体」修复（`build_exotic.py` + `fish.js`）
+- 根因：① 低模伞盖 `seg=22`、17 环，伞缘 8 瓣浪边（每瓣不到 3 段）→ 伞缘/伞顶折线化；② 伞盖/口腕 `alphaMode=BLEND`（0.72/0.80）+ 双面 + `depthWrite=false` → 前后内外层按绘制顺序乱叠发暗；③ 基色偏深蓝 (0.42,0.72,0.90) → 整体呈「半透明深蓝多面体」。
+- 修法：伞盖轮廓 17 控制点 Catmull-Rom 细分到 33 环，低模环绕 22→**48 段**（8 瓣每瓣 6 段；高模 32→72 段）；口腕/触手扫掠点数与边数略增（8 边 / 6 边）；内伞核心 16×9；低模 **2428→4096 三角**（≤6000：bell 660→1536、core 120→256、oral+tentacles 1648→2304），高模 16960→26648；`alpha` body **0.72→0.45**、fin **0.80→0.60**；基色改浅蓝白透亮（bell 0.62/0.85/0.97 ↔ 0.84/0.95/1.0，口腕 0.97/0.90/0.99 ↔ 0.88/0.82/0.98，核心腺体 0.97/0.58/0.62 ↔ 1.0/0.80/0.78）；`fish.js buildGlbFish` 克隆材质时对 jelly 的半透明材质 `blending = THREE.AdditiveBlending; depthWrite = false`（与绘制顺序无关，不再叠出深色棱面；保留雾/深度测试）。
+- 产物：`assets/fish/jelly.glb` 1.92 MB、`assets/fish_m/jelly.glb` 0.99 MB（512² JPEG）、`build_report_exotic.json` 的 jelly 条；`check_glb.py` OK（4096 tris / 5 joints / skinned）；改前→改后运行期材质：opacity 0.72/0.80→0.45/0.60，blending 1(普通)→2(加色)。
+
+### 3) 验证（`tools/r2_capture.py` + `tools/r2_report.py`，真实 index.html，ANGLE Metal，headless；零 console/page 报错）
+- 截图（`shots2/`，before = origin/main 同机位）：`r2_rock_before.png` / `r2_rock_after.png`（桌面 1280×800 核心礁区，隐藏 HUD）、`r2_rock_{before,after}_garden.png`（珊瑚花园）、`r2_rock_{before,after}_wreck.png`（沉船区）、`r2_rock_{before,after}_mobile_{reef,garden,wreck}.png`（390×844）、`r2_jelly_before.png` / `r2_jelly_after.png`（桌面水母特写）、`r2_jelly_{before,after}_mobile.png`；左右拼图 `r2_pair_*.png`；资产预览 `r2_asset_reef_rock_{a..d}_preview.png`、`r2_asset_jelly_preview.png`；数据 `r2_{before,after}_{desktop,mobile}.json`、`r2_report.json|.md`、`r2_fps.json` + `r2_fps_run1.log`/`r2_fps_run2.log`。
+- 改动量（同机位像素差，最终截图）：桌面礁区 40.4% 像素变化（强差 12.6%）、花园 37.9%（强差 20.6%）、沉船 20.9%（强差 7.9%）；手机礁区 29.9% / 花园 22.2% / 沉船 29.3%；桌面花园均值亮度 115.6→131.2、colorfulness 64.8→69.2；桌面礁区亮度/饱和/colorfulness 基本不变（106.0→106.5 / 0.565→0.564 / 57.8→57.9）。
+- 水母外观（桌面，同机位有/无水母截图差分）：覆盖 **8.7%（89,530 px）→ 11.8%（121,104 px）**，差分区均值 RGB **(79,153,181) 偏深蓝 → (142,188,182) 浅蓝白**，亮像素(>110) 占比 0.746→0.878；手机 390×844 同资产（fish_m 0.99 MB）同亮度趋势（jelly_mobile 均值 99.3→103.8），手机端 WebGL 画布回读恒空白且截图差分含背景动画噪声，故手机只报运行期材质/面数与截图对。
+- 帧率（`tools/v9_fps.py` 交替 A/B，before/after 各 10 次 × 2.2 s，两轮）：run1 桌面 11.2→12.6（+12.5%）、手机 13.7→13.5（−1.5%）；run2 桌面 15.6→15.3（**−1.9%**）、手机 16.1→19.6（+21.7%）；最差 −1.9%（未超过 10% 降幅；headless 绝对帧率噪声大，以交替相对值为准）。`r2_capture` 单次 5 采样中位数：桌面 12.1→11.0、手机 13.9→12.7（非交替，仅存档）。
+- 回归脚本口径：`tools/f1_regression.py` 的 `__envGlb 7/7` 判定改为 **11/11**；`tools/v9_beauty.py` / `tools/v9_fps.py` / `tools/r1_env_check.py` 的 env 等待阈值 `>=7` 改为 `>= total`。`f1_regression.py --only desktop --no-shots`（44.4s，`shots2/r2_f1_desktop.json|.md`）：A_boot / A_start / B_quality / C_evolve_chain / D_eat_bite_jaw / E_stealth / F_zone_unlock / G_npc_eco **全 PASS**（A_boot 含 `__envGlb 11/11`、审计全过、零报错）；`H_codex` FAIL 为改前既有问题（水母/鲨鱼/石斑鱼样本名取不到，before 树同项同错），与本次改动无关。
+- 限制 / 取舍：按需求 **collision solids 未改** → 新活石比原碰撞圆柱更高更宽（旧石 top 不变），玩家/鱼在旧圆柱顶以上会穿过新石上部；仅 4 种活石 × 随机朝向/尺度（无 LOD）；手机端水母特写用真实主循环（玩家移到水母位置并隐藏玩家鱼模型）；桌面特写用冻结主循环 + 手动后处理（同 r1_env_check）；`tools/env_preview.html` 仍只列旧 7 种资产。
