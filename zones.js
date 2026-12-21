@@ -132,7 +132,7 @@
       const gs = F.geo.coral[k]; if (!gs || !gs.length) return;
       const v = Math.floor(rng() * gs.length) % gs.length;
       const mat = F.mat.coral[k];
-      const tint = [0xffffff, 0xf6e8e0, 0xe8f2e0, 0xf2e2ea, 0xe0eef4, 0xfff0d8][Math.floor(rng() * 6)];
+      const tint = [0xffffff, 0xffd4e2, 0xffe0c2, 0xe6d2ff, 0xc8f4e0, 0xfff0a8, 0xffc6b4, 0xd0e4ff, 0xf0d0ff, 0xc2ffe6][Math.floor(rng() * 10)];   // v9：珊瑚多色调（粉/橙/紫/青绿/黄/红/蓝/品红/薄荷），原白模仍保留
       push('coral' + k + v, gs[v], mat, x, sb(x, z) - 0.05, z, sc, sc * rr(0.85, 1.25), sc, rng() * 6.28, rr(-0.22, 0.22), rr(-0.22, 0.22), tint);
       flora.coral.push({ x: x, z: z, r: sc });
     }

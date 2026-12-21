@@ -149,8 +149,8 @@ window.DSF = window.DSF || {};
     const solids = [];      // 碰撞体：{x,z,r,top} 圆柱（鱼不能游进石头）
 
     // ---- 配色（整体低饱和自然海色）
-    scene.fog = new THREE.FogExp2(0x1c7d9c, 0.0022);
-    scene.background = new THREE.Color(0x061c29);
+    scene.fog = new THREE.FogExp2(0x1886b4, 0.0022);   // v9：中浅水更清透的蔚蓝（main 每帧按深度覆盖）
+    scene.background = new THREE.Color(0x061a33);
 
     // ============================================================ 背景穹顶（水色随深度/方向渐变 + 水体浑浊感）
     const backdropMat = new THREE.ShaderMaterial({
@@ -168,11 +168,11 @@ window.DSF = window.DSF || {};
         'void main(){',
         '  vec3 d = normalize(vDir);',
         '  float h = d.y;',
-        '  vec3 abyss = vec3(0.0020, 0.0090, 0.0200);',
-        '  vec3 deep  = vec3(0.0050, 0.0310, 0.0580);',
-        '  vec3 mid   = vec3(0.0140, 0.0920, 0.1400);',
-        '  vec3 hi    = vec3(0.0340, 0.2150, 0.2600);',
-        '  vec3 top   = vec3(0.0750, 0.3700, 0.4000);',
+        '  vec3 abyss = vec3(0.0040, 0.0120, 0.0420);',
+        '  vec3 deep  = vec3(0.0080, 0.0420, 0.1100);',
+        '  vec3 mid   = vec3(0.0140, 0.1100, 0.2100);',
+        '  vec3 hi    = vec3(0.0340, 0.2300, 0.2700);',
+        '  vec3 top   = vec3(0.0850, 0.3900, 0.3600);',
         '  vec3 col = mix(abyss, deep, smoothstep(-0.78, -0.32, h));',
         '  col = mix(col, mid, smoothstep(-0.32, 0.00, h));',
         '  col = mix(col, hi,  smoothstep(-0.02, 0.40, h));',
@@ -184,6 +184,7 @@ window.DSF = window.DSF || {};
         '  float s = max(dot(d, sunDir), 0.0);',
         '  col += vec3(0.090, 0.240, 0.240) * pow(s, 3.0) * 0.9;',
         '  col += vec3(0.170, 0.420, 0.400) * pow(s, 20.0) * 0.6;',
+        '  col += vec3(0.240, 0.230, 0.110) * pow(s, 14.0) * 0.50;   // v9：太阳方向暖金透光核（收紧角度，避免整片泛白）',
         '  vec2 sp2 = d.xz / max(0.20, d.y + 0.16);',
         '  float w1 = sin(sp2.x * 4.0 + uTime * 0.19 + sin(sp2.y * 2.0 + uTime * 0.10) * 1.7);',
         '  float w2 = sin(sp2.y * 3.2 - uTime * 0.15 + sin(sp2.x * 1.6 - uTime * 0.07) * 1.5);',
@@ -197,15 +198,15 @@ window.DSF = window.DSF || {};
     scene.add(new THREE.Mesh(new THREE.SphereGeometry(170, 36, 22), backdropMat));
 
     // ============================================================ 灯光
-    const hemi = new THREE.HemisphereLight(0xd8f2f6, 0x2a4646, 1.32);
+    const hemi = new THREE.HemisphereLight(0xd9f4ff, 0x234a58, 1.32);   // v9：天光更清透、地面反光偏蓝青（不再发绿）
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff5e4, 2.85);
+    const sun = new THREE.DirectionalLight(0xfff3dc, 2.85);
     sun.position.set(8, 30, 12);
     scene.add(sun);
-    const rim = new THREE.DirectionalLight(0x3a9cc0, 0.62);
+    const rim = new THREE.DirectionalLight(0x3fa8e0, 0.62);
     rim.position.set(-18, 9, -20);
     scene.add(rim);
-    const fill = new THREE.DirectionalLight(0x6aa6a2, 0.30);
+    const fill = new THREE.DirectionalLight(0x62b0c8, 0.30);
     fill.position.set(0, -6, 14);
     scene.add(fill);
 
@@ -252,10 +253,10 @@ window.DSF = window.DSF || {};
           '#include <tonemapping_fragment>',
           [
             '{',
-            '  float ca = causticNet(vWPos.xz * 0.165, uTime * 0.40 + 3.0);',
+            '  float ca = causticNet(vWPos.xz * 0.150, uTime * 0.40 + 3.0);',
             '  float upM = clamp(vWNrm.y, 0.0, 1.0);',
-            '  float df = 1.0 - smoothstep(12.0, 72.0, vWDist);',
-            '  gl_FragColor.rgb += vec3(0.30, 0.54, 0.46) * min(ca, 2.2) * (0.10 + 0.90 * upM * upM) * ' + strength.toFixed(3) + ' * df;',
+            '  float df = 1.0 - smoothstep(14.0, 80.0, vWDist);',
+            '  gl_FragColor.rgb += vec3(0.62, 0.56, 0.36) * min(ca, 2.4) * (0.10 + 0.90 * upM * upM) * ' + strength.toFixed(3) + ' * df;   // v9：暖金焦散（珊瑚/礁石上也看得见）',
             '}',
             '#include <tonemapping_fragment>'
           ].join('\n')
@@ -331,7 +332,7 @@ window.DSF = window.DSF || {};
       vertexColors: true, map: sandTex.map, normalMap: sandTex.nmap, normalScale: new THREE.Vector2(1.55, 1.55),
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.22, color: 0xfff4e4,
     });
-    addCaustics(sandMat, 1.15);
+    addCaustics(sandMat, 1.38);
     const sandMesh = new THREE.Mesh(sandStations, sandMat);
     scene.add(sandMesh);
 
@@ -462,20 +463,24 @@ window.DSF = window.DSF || {};
       return g;
     }
 
-    // ============================================================ 珊瑚/生物调色板（低饱和）
+    // ============================================================ 珊瑚/生物调色板（v9：紫/粉/橙/黄/绿/红/蓝紫 多色系，根部暗保留）
     const PAL = [
-      { dark: C(0x6a3248), mid: C(0xb05c72), tip: C(0xdc9ca6), pale: C(0xf0d2c8) }, // 灰粉
-      { dark: C(0x7a4326), mid: C(0xba6c38), tip: C(0xe4ac70), pale: C(0xf2dcb4) }, // 赭橙
-      { dark: C(0x46366a), mid: C(0x70599c), tip: C(0xb09ccc), pale: C(0xded2ea) }, // 暗紫
-      { dark: C(0x2c564c), mid: C(0x4c8474), tip: C(0x98c0ae), pale: C(0xd2e4d6) }, // 灰青绿
-      { dark: C(0x6a582c), mid: C(0xa8904a), tip: C(0xdcc47e), pale: C(0xf0e2b6) }, // 赭黄
-      { dark: C(0x6c2c2c), mid: C(0xa84844), tip: C(0xd88a74), pale: C(0xefc4ac) }, // 暗红
+      { dark: C(0x5e2340), mid: C(0xc24e7e), tip: C(0xffb2ce), pale: C(0xffe2ec) }, // 珊瑚粉
+      { dark: C(0x6e2c10), mid: C(0xd8661e), tip: C(0xffb66c), pale: C(0xffe2bc) }, // 橙
+      { dark: C(0x35205e), mid: C(0x7244b8), tip: C(0xc2a0f0), pale: C(0xeae0ff) }, // 紫
+      { dark: C(0x14463e), mid: C(0x2a9a80), tip: C(0x86e6c8), pale: C(0xd8fff0) }, // 青绿
+      { dark: C(0x5c4a10), mid: C(0xd2a224), tip: C(0xffe070), pale: C(0xfff6c8) }, // 黄
+      { dark: C(0x661c1c), mid: C(0xc03a2e), tip: C(0xff8a68), pale: C(0xffcdb4) }, // 红
+      { dark: C(0x1c2f6e), mid: C(0x4660c0), tip: C(0x9ab4ff), pale: C(0xd8e4ff) }, // 蓝紫
+      { dark: C(0x3a5a14), mid: C(0x7fae2e), tip: C(0xd0ee7a), pale: C(0xf2ffc8) }, // 嫩绿
     ];
     const FAN_PAL = [
-      { dark: C(0x5a2428), mid: C(0x8c3f3e), tip: C(0xc27a66) },
-      { dark: C(0x3c2444), mid: C(0x6a3f72), tip: C(0xa87ca6) },
-      { dark: C(0x5a4220), mid: C(0x97763a), tip: C(0xcfa96a) },
-      { dark: C(0x4a2a2a), mid: C(0x8a4a3a), tip: C(0xc88a60) },
+      { dark: C(0x5a2428), mid: C(0xb04438), tip: C(0xf08a68) },
+      { dark: C(0x3c2444), mid: C(0x7a44a8), tip: C(0xc79ae0) },
+      { dark: C(0x5a4220), mid: C(0xbb8a2a), tip: C(0xf2ce76) },
+      { dark: C(0x4a2a2a), mid: C(0x9a4a3a), tip: C(0xe08a60) },
+      { dark: C(0x1e3e52), mid: C(0x3a80b0), tip: C(0x8cc8f0) },
+      { dark: C(0x5a2a4e), mid: C(0xb8508e), tip: C(0xf0a6cc) },
     ];
 
     const coralParts = [];   // 合并为单个 mesh（鹿角/脑/桌/管/海葵基座/海胆/海星/藻斑）
@@ -1010,13 +1015,13 @@ window.DSF = window.DSF || {};
     // ============================================================ 合并成网格
     // 岩石（含 8 塔）
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35 });
-    addCaustics(rockMat, 0.55);
+    addCaustics(rockMat, 0.68);
     const rockMesh = new THREE.Mesh(mergeParts(rockParts), rockMat);
     scene.add(rockMesh);
 
     // 珊瑚/生物静态部分
     const coralMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.0, envMapIntensity: 0.42 });
-    addCaustics(coralMat, 0.32);
+    addCaustics(coralMat, 0.42);
     const coralMesh = new THREE.Mesh(mergeParts(coralParts), coralMat);
     scene.add(coralMesh);
 
@@ -1523,6 +1528,142 @@ window.DSF = window.DSF || {};
       burstGeo.attributes.aSize.needsUpdate = true;
     }
 
+    // ============================================================ v9 美丽度：沙丁鱼群（GPU 实例化绕礁盘巡游，1 draw）+ 礁盘气泡串
+    // 顶点着色器里按 aOrb(theta0, rx, rz, speed) 沿椭圆轨道游动，aSeed(yOff, bobAmp, scale, phase) 控制高低/大小；
+    // 不占 CPU、不参与玩法/碰撞/AI（纯装饰），画质档通过 instanceCount / drawRange 降级。
+    const schoolList = [];
+    const beauty = { fish: 0, fishMax: 0, bubbles: 0, bubblesMax: 0, schools: 0 };
+    function buildFishSchool(cx, cy, cz, N, r0, r1, h0, h1, seed) {
+      const FR = [
+        [0.52, 0, 0], [0.10, 0.135, 0], [0.10, -0.135, 0], [0.10, 0, 0.075], [0.10, 0, -0.075],
+        [-0.36, 0.040, 0], [-0.36, -0.040, 0], [-0.36, 0, 0.022], [-0.36, 0, -0.022],
+        [-0.70, 0.16, 0], [-0.70, -0.16, 0], [-0.60, 0, 0],
+      ];
+      const FI = [0, 1, 3, 0, 3, 2, 0, 2, 4, 0, 4, 1, 1, 5, 7, 1, 7, 3, 3, 7, 6, 3, 6, 2, 2, 6, 8, 2, 8, 4, 4, 8, 5, 4, 5, 1, 5, 9, 11, 5, 11, 6, 6, 11, 10];
+      const g = new THREE.InstancedBufferGeometry();
+      const pos = new Float32Array(FR.length * 3);
+      for (let i = 0; i < FR.length; i++) { pos[i * 3] = FR[i][0]; pos[i * 3 + 1] = FR[i][1]; pos[i * 3 + 2] = FR[i][2]; }
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setIndex(FI);
+      const orb = new Float32Array(N * 4), sd = new Float32Array(N * 4);
+      const hsh = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453123; return v - Math.floor(v); };
+      for (let i = 0; i < N; i++) {
+        const inner = i < Math.floor(N * 0.38);           // 内圈一半逆流，外圈顺流 → 两股鱼群交错
+        const rr = r0 + Math.pow(hsh(i, 1.3), 0.8) * (r1 - r0) * (inner ? 0.55 : 1.0);
+        const sp = (0.15 + hsh(i, 2.7) * 0.16) * (inner ? -1.25 : 1);
+        orb[i * 4] = hsh(i, 3.1) * 6.2832; orb[i * 4 + 1] = rr * (0.92 + 0.16 * hsh(i, 3.9)); orb[i * 4 + 2] = rr * (0.78 + 0.2 * hsh(i, 4.6)); orb[i * 4 + 3] = sp;
+        sd[i * 4] = h0 + (hsh(i, 5.2) * 2 - 1) * h1; sd[i * 4 + 1] = 0.18 + hsh(i, 6.1) * 0.5; sd[i * 4 + 2] = 0.46 + hsh(i, 7.3) * 0.34; sd[i * 4 + 3] = hsh(i, 8.2) * 6.2832;
+      }
+      g.setAttribute('aOrb', new THREE.InstancedBufferAttribute(orb, 4));
+      g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(sd, 4));
+      g.instanceCount = N;
+      const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: true, side: THREE.DoubleSide, fog: false,
+        uniforms: { uTime: uTime, uCenter: { value: new THREE.Vector3(cx, cy, cz) }, uTint: { value: new THREE.Color(1.0, 0.99, 0.97) } },
+        vertexShader: [
+          'attribute vec4 aOrb; attribute vec4 aSeed;',
+          'uniform float uTime; uniform vec3 uCenter;',
+          'varying vec3 vLocal; varying float vDist;',
+          'void main(){',
+          '  float th = aOrb.x + uTime * aOrb.w;',
+          '  vec3 c = uCenter + vec3(cos(th) * aOrb.y, aSeed.x + sin(uTime * 0.55 + aSeed.w) * aSeed.y, sin(th) * aOrb.z);',
+          '  vec3 fwd = normalize(vec3(-sin(th) * aOrb.y, 0.14 * cos(uTime * 0.55 + aSeed.w) * aSeed.y, cos(th) * aOrb.z));',
+          '  vec3 side = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));',
+          '  vec3 up = cross(side, fwd);',
+          '  vec3 lp = position * aSeed.z;',
+          '  float wgt = smoothstep(0.2, -0.7, position.x);',
+          '  lp.z += sin(uTime * 7.5 + aSeed.w * 4.0 - position.x * 6.5) * 0.09 * wgt * aSeed.z;',
+          '  vec3 wp = c + fwd * lp.x + up * lp.y + side * lp.z;',
+          '  vLocal = position;',
+          '  vec4 mv = viewMatrix * vec4(wp, 1.0);',
+          '  vDist = -mv.z;',
+          '  gl_Position = projectionMatrix * mv;',
+          '}'
+        ].join('\n'),
+        fragmentShader: [
+          'uniform vec3 uTint; varying vec3 vLocal; varying float vDist;',
+          'void main(){',
+          '  float up = smoothstep(-0.12, 0.13, vLocal.y);',
+          '  vec3 col = mix(vec3(0.86, 0.95, 1.0), vec3(0.09, 0.21, 0.40), up);            // 银白腹 → 钢蓝背',
+          '  float stripe = exp(-pow((vLocal.y + 0.012) * 20.0, 2.0)) * smoothstep(-0.42, 0.36, vLocal.x);',
+          '  col = mix(col, vec3(0.62, 0.86, 1.0) * 1.3, stripe * 0.55);                   // 蓝银侧线',
+          '  col *= uTint;',
+          '  float a = smoothstep(0.5, 2.4, vDist) * (1.0 - smoothstep(40.0, 60.0, vDist));',
+          '  if (a < 0.02) discard;',
+          '  gl_FragColor = vec4(col, a);',
+          '}'
+        ].join('\n')
+      });
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.name = 'sardineSchool';
+      scene.add(mesh);
+      schoolList.push({ geo: g, mesh: mesh, n: N });
+      return mesh;
+    }
+    {
+      // 礁盘主鱼群（核心珊瑚礁环流）+ 沉船小鱼群
+      buildFishSchool(0, seabedY(0, -6) + 4.7, -6, MOBILE ? 26 : 46, 5.5, 13.0, 0.2, 1.35, 1.7);
+      buildFishSchool(36.5, seabedY(36.5, 48.5) + 4.3, 48.5, MOBILE ? 14 : 30, 4.0, 7.6, 0.15, 1.0, 4.3);
+    }
+
+    // 礁盘气泡串（3 个泉眼，GPU 点精灵向上循环，1 draw；低画质 drawRange=0）
+    const bubPts = (() => {
+      const VENTS = [[-3.4, -9.0], [4.6, -9.8], [1.4, -2.2], [33.2, 47.2]];
+      const PER = MOBILE ? 3 : 6;
+      const N = VENTS.length * PER;
+      const pos = new Float32Array(N * 3), sd = new Float32Array(N * 4), sz = new Float32Array(N);
+      let k = 0;
+      for (let v = 0; v < VENTS.length; v++) {
+        const vx = VENTS[v][0], vz = VENTS[v][1], vy = seabedY(vx, vz) + 0.25;
+        for (let i = 0; i < PER; i++, k++) {
+          pos[k * 3] = vx + (hash(v * 7.1 + i, 3.3) - 0.5) * 0.5; pos[k * 3 + 1] = vy; pos[k * 3 + 2] = vz + (hash(v * 3.7 + i, 8.1) - 0.5) * 0.5;
+          sd[k * 4] = (i / PER) + hash(i, v + 2.2) * 0.08; sd[k * 4 + 1] = 0.11 + hash(i, v + 4.4) * 0.06; sd[k * 4 + 2] = 0.10 + hash(i, v + 6.6) * 0.16;
+          sd[k * 4 + 3] = 0.75 + hash(i, v + 9.9) * 0.6;
+          sz[k] = 0.9 + hash(i, v + 12.5) * 0.9;
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('aSeed', new THREE.BufferAttribute(sd, 4));
+      geo.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
+      const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+        uniforms: { uMap: { value: bubTex }, uTime: uTime, uPixelRatio: pixelRatio, uRise: { value: 9.5 } },
+        vertexShader: [
+          'attribute vec4 aSeed; attribute float aSize; uniform float uTime, uPixelRatio, uRise; varying float vA;',
+          'void main(){',
+          '  float k = fract(aSeed.x + uTime * aSeed.y);',
+          '  vec3 p = position + vec3(sin(uTime * 1.4 + aSeed.x * 31.0) * aSeed.z * (0.3 + k) + sin(k * 8.0 + aSeed.x * 13.0) * aSeed.z, k * uRise, cos(uTime * 1.1 + aSeed.x * 17.0) * aSeed.z * (0.25 + k));',
+          '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
+          '  float dist = -mv.z;',
+          '  vA = smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.72, 1.0, k)) * smoothstep(1.2, 3.0, dist);',
+          '  gl_PointSize = min((aSize + 2.6 * k) * uPixelRatio * (120.0 / max(1.5, dist)), 22.0 * uPixelRatio);',
+          '  gl_Position = projectionMatrix * mv;',
+          '}'
+        ].join('\n'),
+        fragmentShader: 'uniform sampler2D uMap; varying float vA; void main(){ vec4 c = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(c.rgb * 1.15, c.a * vA * 0.85); }'
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false; pts.renderOrder = 4; pts.name = 'bubbleVents';
+      scene.add(pts);
+      return { pts: pts, geo: geo, n: N };
+    })();
+    function setBeauty(fishK, bubK) {
+      fishK = Math.max(0, Math.min(1, fishK === undefined ? 1 : fishK));
+      bubK = Math.max(0, Math.min(1, bubK === undefined ? 1 : bubK));
+      let fc = 0, fm = 0;
+      for (let i = 0; i < schoolList.length; i++) {
+        const s = schoolList[i]; const c = Math.round(s.n * fishK);
+        s.geo.instanceCount = c; s.mesh.visible = c > 0; fc += c; fm += s.n;
+      }
+      const bc = Math.round(bubPts.n * bubK);
+      bubPts.geo.setDrawRange(0, bc); bubPts.pts.visible = bc > 0;
+      beauty.fish = fc; beauty.fishMax = fm; beauty.bubbles = bc; beauty.bubblesMax = bubPts.n; beauty.schools = schoolList.length;
+      return beauty;
+    }
+    function beautyInfo() { return beauty; }
+    setBeauty(1, 1);
+
     // ============================================================ 每帧更新
     return {
       update(t, dt) {
@@ -1550,7 +1691,7 @@ window.DSF = window.DSF || {};
           burstGeo.attributes.aSize.needsUpdate = true;
         }
       },
-      bubbleBurst, seabedY, SEABED_Y, covers, solids,
+      bubbleBurst, seabedY, SEABED_Y, covers, solids, setBeauty, beautyInfo,
       lights: { hemi, sun, rim, fill },   // 暴露灯光给 main.js 做深度驱动的明暗（浅处亮 / 深处暗）
     };
   };
