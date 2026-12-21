@@ -1,0 +1,901 @@
+{
+  "turtle": {
+    "species": "turtle",
+    "zh": "绿海龟",
+    "en": "Green sea turtle",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.05,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 21864,
+    "lo_tris": 2460,
+    "lo_verts": 1254,
+    "bbox": {
+      "min": [
+        -0.525,
+        -0.434,
+        -0.072
+      ],
+      "max": [
+        0.51,
+        0.431,
+        0.172
+      ],
+      "size": [
+        1.036,
+        0.865,
+        0.244
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 614,
+      "fin": 474,
+      "tail": 162,
+      "eye": 80,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 1.13,
+      "roughness": 1.13,
+      "normal": 1.14
+    },
+    "bake_total_s": 3.4,
+    "normal_strength": 2.0,
+    "alpha": {},
+    "materials": [
+      "turtle_baked"
+    ],
+    "rig": {
+      "bones": 6,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 670,
+        "neck": 294,
+        "flipper_L": 81,
+        "flipper_R": 81,
+        "hind_L": 64,
+        "hind_R": 64
+      }
+    },
+    "bones": [
+      "root",
+      "neck",
+      "flipper_L",
+      "flipper_R",
+      "hind_L",
+      "hind_R"
+    ],
+    "glb": "turtle.glb",
+    "glb_bytes": 2564576,
+    "textures": {
+      "basecolor": 958413,
+      "normal": 1369120,
+      "roughness": 94793
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "turtle_preview.png",
+    "preview_bytes": 681605,
+    "preview_s": 3.58,
+    "total_s": 7.29
+  },
+  "manta": {
+    "species": "manta",
+    "zh": "蝠鲼",
+    "en": "Manta ray",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.02,
+      "lo_build_uv_s": 0.0,
+      "rig_s": 0.0
+    },
+    "hi_tris": 12296,
+    "lo_tris": 1352,
+    "lo_verts": 690,
+    "bbox": {
+      "min": [
+        -0.615,
+        -1.2,
+        -0.041
+      ],
+      "max": [
+        0.507,
+        1.2,
+        0.093
+      ],
+      "size": [
+        1.122,
+        2.4,
+        0.134
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 592,
+      "fin": 26,
+      "tail": 0,
+      "eye": 100,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 0.87,
+      "roughness": 0.85,
+      "normal": 0.86
+    },
+    "bake_total_s": 2.58,
+    "normal_strength": 2.0,
+    "alpha": {},
+    "materials": [
+      "manta_baked"
+    ],
+    "rig": {
+      "bones": 9,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 330,
+        "wing_L1": 110,
+        "wing_L2": 110,
+        "wing_L3": 56,
+        "wing_R1": 110,
+        "wing_R2": 110,
+        "wing_R3": 56,
+        "tail1": 64,
+        "tail2": 64
+      }
+    },
+    "bones": [
+      "root",
+      "wing_L1",
+      "wing_L2",
+      "wing_L3",
+      "wing_R1",
+      "wing_R2",
+      "wing_R3",
+      "tail1",
+      "tail2"
+    ],
+    "glb": "manta.glb",
+    "glb_bytes": 1350736,
+    "textures": {
+      "basecolor": 448145,
+      "normal": 672357,
+      "roughness": 154201
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "manta_preview.png",
+    "preview_bytes": 624907,
+    "preview_s": 3.73,
+    "total_s": 6.61
+  },
+  "stingray": {
+    "species": "stingray",
+    "zh": "刺鳐",
+    "en": "Stingray",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.02,
+      "lo_build_uv_s": 0.0,
+      "rig_s": 0.0
+    },
+    "hi_tris": 11104,
+    "lo_tris": 1540,
+    "lo_verts": 780,
+    "bbox": {
+      "min": [
+        -0.66,
+        -0.5,
+        -0.031
+      ],
+      "max": [
+        0.36,
+        0.5,
+        0.06
+      ],
+      "size": [
+        1.02,
+        1.0,
+        0.092
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 701,
+      "fin": 0,
+      "tail": 0,
+      "eye": 100,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 0.8,
+      "roughness": 0.8,
+      "normal": 0.81
+    },
+    "bake_total_s": 2.41,
+    "normal_strength": 2.0,
+    "alpha": {},
+    "materials": [
+      "stingray_baked"
+    ],
+    "rig": {
+      "bones": 7,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 540,
+        "wing_L1": 229,
+        "wing_L2": 66,
+        "wing_R1": 229,
+        "wing_R2": 66,
+        "tail1": 100,
+        "tail2": 80
+      }
+    },
+    "bones": [
+      "root",
+      "wing_L1",
+      "wing_L2",
+      "wing_R1",
+      "wing_R2",
+      "tail1",
+      "tail2"
+    ],
+    "glb": "stingray.glb",
+    "glb_bytes": 1262340,
+    "textures": {
+      "basecolor": 476887,
+      "normal": 671184,
+      "roughness": 30211
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "stingray_preview.png",
+    "preview_bytes": 608414,
+    "preview_s": 3.03,
+    "total_s": 5.56
+  },
+  "jelly": {
+    "species": "jelly",
+    "zh": "水母",
+    "en": "Jellyfish",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.04,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 16960,
+    "lo_tris": 2428,
+    "lo_verts": 1266,
+    "bbox": {
+      "min": [
+        -0.393,
+        -0.405,
+        -0.436
+      ],
+      "max": [
+        0.411,
+        0.382,
+        0.465
+      ],
+      "size": [
+        0.804,
+        0.787,
+        0.901
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 352,
+      "fin": 912,
+      "tail": 0,
+      "eye": 0,
+      "ring": 72
+    },
+    "bake_s": {
+      "basecolor": 0.48,
+      "roughness": 0.48,
+      "normal": 0.47
+    },
+    "bake_total_s": 1.42,
+    "normal_strength": 2.0,
+    "alpha": {
+      "body": 0.72,
+      "fin": 0.8
+    },
+    "materials": [
+      "jelly_baked",
+      "jelly_baked_body",
+      "jelly_baked_fin"
+    ],
+    "rig": {
+      "bones": 5,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 786,
+        "tentA": 120,
+        "tentB": 120,
+        "tentC": 120,
+        "tentD": 120
+      }
+    },
+    "bones": [
+      "root",
+      "tentA",
+      "tentB",
+      "tentC",
+      "tentD"
+    ],
+    "glb": "jelly.glb",
+    "glb_bytes": 1745236,
+    "textures": {
+      "basecolor": 503656,
+      "normal": 925340,
+      "roughness": 108101
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "jelly_preview.png",
+    "preview_bytes": 652347,
+    "preview_s": 3.69,
+    "total_s": 5.3
+  },
+  "octopus": {
+    "species": "octopus",
+    "zh": "章鱼",
+    "en": "Octopus",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.08,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 27680,
+    "lo_tris": 2448,
+    "lo_verts": 1348,
+    "bbox": {
+      "min": [
+        -0.4,
+        -0.454,
+        -0.118
+      ],
+      "max": [
+        0.488,
+        0.491,
+        0.163
+      ],
+      "size": [
+        0.888,
+        0.945,
+        0.281
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 760,
+      "fin": 0,
+      "tail": 720,
+      "eye": 90,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 0.57,
+      "roughness": 0.56,
+      "normal": 0.55
+    },
+    "bake_total_s": 1.68,
+    "normal_strength": 2.0,
+    "alpha": {},
+    "materials": [
+      "octopus_baked"
+    ],
+    "rig": {
+      "bones": 18,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 152,
+        "head": 228,
+        "arm1_1": 88,
+        "arm1_2": 76,
+        "arm2_1": 88,
+        "arm2_2": 76,
+        "arm3_1": 88,
+        "arm3_2": 76,
+        "arm4_1": 88,
+        "arm4_2": 76,
+        "arm5_1": 88,
+        "arm5_2": 76,
+        "arm6_1": 88,
+        "arm6_2": 76,
+        "arm7_1": 88,
+        "arm7_2": 76,
+        "arm8_1": 88,
+        "arm8_2": 76
+      }
+    },
+    "bones": [
+      "root",
+      "head",
+      "arm1_1",
+      "arm1_2",
+      "arm2_1",
+      "arm2_2",
+      "arm3_1",
+      "arm3_2",
+      "arm4_1",
+      "arm4_2",
+      "arm5_1",
+      "arm5_2",
+      "arm6_1",
+      "arm6_2",
+      "arm7_1",
+      "arm7_2",
+      "arm8_1",
+      "arm8_2"
+    ],
+    "glb": "octopus.glb",
+    "glb_bytes": 2546000,
+    "textures": {
+      "basecolor": 894117,
+      "normal": 1246685,
+      "roughness": 186497
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "octopus_preview.png",
+    "preview_bytes": 689813,
+    "preview_s": 3.18,
+    "total_s": 5.08
+  },
+  "squid": {
+    "species": "squid",
+    "zh": "鱿鱼",
+    "en": "Squid",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.04,
+      "lo_build_uv_s": 0.0,
+      "rig_s": 0.0
+    },
+    "hi_tris": 12632,
+    "lo_tris": 1828,
+    "lo_verts": 946,
+    "bbox": {
+      "min": [
+        -0.47,
+        -0.205,
+        -0.106
+      ],
+      "max": [
+        0.548,
+        0.205,
+        0.094
+      ],
+      "size": [
+        1.018,
+        0.41,
+        0.199
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 752,
+      "fin": 130,
+      "tail": 0,
+      "eye": 144,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 0.76,
+      "roughness": 0.76,
+      "normal": 0.76
+    },
+    "bake_total_s": 2.29,
+    "normal_strength": 2.0,
+    "alpha": {
+      "fin": 0.84
+    },
+    "materials": [
+      "squid_baked",
+      "squid_baked_fin"
+    ],
+    "rig": {
+      "bones": 7,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 238,
+        "mantle": 112,
+        "fin_L": 66,
+        "fin_R": 66,
+        "arms": 320,
+        "tent_L": 72,
+        "tent_R": 72
+      }
+    },
+    "bones": [
+      "root",
+      "mantle",
+      "fin_L",
+      "fin_R",
+      "arms",
+      "tent_L",
+      "tent_R"
+    ],
+    "glb": "squid.glb",
+    "glb_bytes": 1273376,
+    "textures": {
+      "basecolor": 381334,
+      "normal": 700701,
+      "roughness": 67334
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "squid_preview.png",
+    "preview_bytes": 605264,
+    "preview_s": 3.04,
+    "total_s": 5.49
+  },
+  "seahorse": {
+    "species": "seahorse",
+    "zh": "海马",
+    "en": "Seahorse",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.02,
+      "lo_build_uv_s": 0.0,
+      "rig_s": 0.0
+    },
+    "hi_tris": 9148,
+    "lo_tris": 1314,
+    "lo_verts": 671,
+    "bbox": {
+      "min": [
+        -0.193,
+        -0.081,
+        -0.526
+      ],
+      "max": [
+        0.291,
+        0.081,
+        0.436
+      ],
+      "size": [
+        0.483,
+        0.161,
+        0.962
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 509,
+      "fin": 104,
+      "tail": 0,
+      "eye": 90,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 1.26,
+      "roughness": 1.26,
+      "normal": 1.33
+    },
+    "bake_total_s": 3.86,
+    "normal_strength": 2.0,
+    "alpha": {
+      "fin": 0.8
+    },
+    "materials": [
+      "seahorse_baked",
+      "seahorse_baked_fin"
+    ],
+    "rig": {
+      "bones": 6,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 154,
+        "head": 272,
+        "fin": 105,
+        "tail_1": 70,
+        "tail_2": 70,
+        "tail_3": 70
+      }
+    },
+    "bones": [
+      "root",
+      "head",
+      "fin",
+      "tail_1",
+      "tail_2",
+      "tail_3"
+    ],
+    "glb": "seahorse.glb",
+    "glb_bytes": 2239312,
+    "textures": {
+      "basecolor": 861184,
+      "normal": 1225104,
+      "roughness": 62863
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "seahorse_preview.png",
+    "preview_bytes": 682464,
+    "preview_s": 3.01,
+    "total_s": 7.03
+  },
+  "crab": {
+    "species": "crab",
+    "zh": "螃蟹",
+    "en": "Crab",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.06,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 22216,
+    "lo_tris": 2120,
+    "lo_verts": 1118,
+    "bbox": {
+      "min": [
+        -0.36,
+        -0.501,
+        -0.096
+      ],
+      "max": [
+        0.517,
+        0.501,
+        0.158
+      ],
+      "size": [
+        0.877,
+        1.003,
+        0.253
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 1110,
+      "fin": 0,
+      "tail": 0,
+      "eye": 90,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 0.94,
+      "roughness": 0.94,
+      "normal": 0.95
+    },
+    "bake_total_s": 2.83,
+    "normal_strength": 2.0,
+    "alpha": {},
+    "materials": [
+      "crab_baked"
+    ],
+    "rig": {
+      "bones": 5,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 562,
+        "claw_L": 158,
+        "claw_R": 158,
+        "leg_L": 120,
+        "leg_R": 120
+      }
+    },
+    "bones": [
+      "root",
+      "claw_L",
+      "claw_R",
+      "leg_L",
+      "leg_R"
+    ],
+    "glb": "crab.glb",
+    "glb_bytes": 2147264,
+    "textures": {
+      "basecolor": 653976,
+      "normal": 1250168,
+      "roughness": 76395
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "crab_preview.png",
+    "preview_bytes": 745468,
+    "preview_s": 3.27,
+    "total_s": 6.29
+  },
+  "shrimp": {
+    "species": "shrimp",
+    "zh": "虾",
+    "en": "Shrimp",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.03,
+      "lo_build_uv_s": 0.0,
+      "rig_s": 0.0
+    },
+    "hi_tris": 11708,
+    "lo_tris": 1790,
+    "lo_verts": 933,
+    "bbox": {
+      "min": [
+        -0.541,
+        -0.348,
+        -0.138
+      ],
+      "max": [
+        0.512,
+        0.348,
+        0.187
+      ],
+      "size": [
+        1.053,
+        0.696,
+        0.325
+      ]
+    },
+    "uv_method": "smart_project",
+    "slot_faces": {
+      "body": 517,
+      "fin": 364,
+      "tail": 0,
+      "eye": 100,
+      "ring": 0
+    },
+    "bake_s": {
+      "basecolor": 0.61,
+      "roughness": 0.61,
+      "normal": 0.61
+    },
+    "bake_total_s": 1.83,
+    "normal_strength": 2.0,
+    "alpha": {
+      "body": 0.98,
+      "fin": 0.94
+    },
+    "materials": [
+      "shrimp_baked",
+      "shrimp_baked_body",
+      "shrimp_baked_fin"
+    ],
+    "rig": {
+      "bones": 5,
+      "unweighted_verts": 0,
+      "vert_counts": {
+        "root": 156,
+        "head": 486,
+        "abd_1": 48,
+        "abd_2": 60,
+        "tailfan": 231
+      }
+    },
+    "bones": [
+      "root",
+      "head",
+      "abd_1",
+      "abd_2",
+      "tailfan"
+    ],
+    "glb": "shrimp.glb",
+    "glb_bytes": 1368012,
+    "textures": {
+      "basecolor": 508266,
+      "normal": 652557,
+      "roughness": 73713
+    },
+    "texture_dims": {
+      "basecolor": [
+        1024,
+        1024
+      ],
+      "normal": [
+        1024,
+        1024
+      ],
+      "roughness": [
+        1024,
+        1024
+      ]
+    },
+    "preview": "shrimp_preview.png",
+    "preview_bytes": 634226,
+    "preview_s": 3.63,
+    "total_s": 5.76
+  }
+}

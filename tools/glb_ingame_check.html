@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<base href="../" />
+<title>glb 鱼游戏内朝向/比例核查（13 种）</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07141c; overflow: hidden; font-family: ui-monospace, Menlo, monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #top { position: fixed; left: 0; right: 0; top: 0; padding: 9px 14px; display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap;
+         color: #cfeaf7; font-size: clamp(10px, 0.72vw, 19px); text-shadow: 0 1px 3px #000; pointer-events: none; background: linear-gradient(#04101a, transparent); }
+  #top b { color: #7ff0ff; letter-spacing: 1px; }
+  #top .ok { color: #7dffb0; } #top .bad { color: #ff7a7a; }
+  #top .hint { color: #8fb6c8; }
+  #grid { position: fixed; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); pointer-events: none; }
+  .cell { position: relative; }
+  .lbl { position: absolute; left: 10px; bottom: 7px; font-size: clamp(8px, 0.6vw, 15px); line-height: 1.45; color: #bfe4f2;
+         text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: nowrap; }
+  .lbl b { color: #fff; } .lbl.bad { color: #ff8080; } .lbl.bad b { color: #ffb0b0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top">
+  <b>GLB 鱼 · 游戏内朝向/比例核查</b>
+  <span id="sum">加载中…</span>
+  <span class="hint">体长沿 +X · 高度沿 Y · 头朝 +X · 总长 = SPECIES.len</span>
+</div>
+<div id="grid"></div>
+<script src="lib/three.min.js"></script>
+<script src="gltf_loader.js"></script>
+<script src="fish.js"></script>
+<script>
+/* 13 种 Blender 骨骼 glb 鱼在游戏里的朝向/比例核查页。
+   复用 fish.js 的 preloadGlb / buildGlbFish / wagGlb / update（与游戏内完全同一条代码路径），
+   每条鱼按游戏内实际尺寸（scale=1 → 总长 = SPECIES.len）摆进 4×4 网格，逐条量：
+     - 蒙皮后包围盒（root 局部坐标系，getVertexPosition 逐顶点蒙皮）
+     - 头骨骼 bone_head / 尾骨骼 tailfin 的 x 位置（判断头朝 +X）
+     - root.rotation / root.scale
+   判定：用 glb / 水平（x 最长）/ 头朝 +X / 总长 = len / 居中 / root 无旋转无缩放；异常格子标红。
+   用法：glb_ingame_check.html#t=0.5          静止姿势（默认 t=0.5；截图用）
+         glb_ingame_check.html#live=1         实时摆尾动画（肉眼检查摇尾方向）
+   数据：window.__check = { ready, pass, total, glbReady, results:{kind:{...}} } */
+(function () {
+  const KINDS = ['clown', 'tang', 'tuna', 'sardine', 'butterfly', 'angel', 'yellowtail', 'snapper', 'grouper', 'lionfish', 'puffer', 'dolphin', 'shark'];
+  const NAMES = { clown: '小丑鱼', tang: '蓝吊鱼', tuna: '金枪鱼', sardine: '沙丁鱼', butterfly: '蝴蝶鱼', angel: '神仙鱼', yellowtail: '真鲷',
+                  snapper: '笛鲷', grouper: '石斑鱼', lionfish: '狮子鱼', puffer: '河豚', dolphin: '海豚', shark: '鲨鱼' };
+  const COLS = 4, ROWS = 4, CELL_W = 8.6, CELL_H = 5.3;
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const T0 = hash.get('t') !== null ? parseFloat(hash.get('t')) : 0.5;
+  const LIVE = hash.get('live') === '1';
+
+  const cv = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a1c26);
+  scene.fog = new THREE.FogExp2(0x0a1c26, 0.0035);
+
+  // 程序化环境贴图（同 tools/fish_preview.html）：PBR 材质需要 envMap
+  (function env() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#d6eef8'); g.addColorStop(0.45, '#5a97b0'); g.addColorStop(0.62, '#1c4a5c'); g.addColorStop(1, '#07161d');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    pm.dispose(); tex.dispose();
+  })();
+
+  scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x0b2530, 0.85));
+  const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(4, 7, 9); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x6fb6d6, 0.7); fill.position.set(-7, -2, -5); scene.add(fill);
+
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 400);
+  const fishSys = DSF.createFishSystem(scene);
+  window.__check = { ready: false, t: T0, total: KINDS.length, glbReady: 0, pass: 0, results: {} };
+  window.__checkSys = fishSys;   // 调试/自动化句柄
+
+  function fitCamera() {
+    const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    const needH = Math.max(ROWS * CELL_H, COLS * CELL_W / aspect) * 1.02;
+    const dist = (needH / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    camera.aspect = aspect;
+    camera.position.set(0, 0, dist);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    scene.fog.density = 0.0035 / Math.max(1, dist / 45);
+    return dist;
+  }
+  window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); fitCamera(); });
+
+  const grid = document.getElementById('grid');
+  const cells = [];
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const d = document.createElement('div'); d.className = 'cell';
+    const l = document.createElement('div'); l.className = 'lbl'; l.style.display = 'none';
+    d.appendChild(l); grid.appendChild(d); cells.push(l);
+  }
+
+  const V = new THREE.Vector3();
+  function cellPos(i) {
+    const c = i % COLS, r = (i / COLS) | 0;
+    return { x: (c - (COLS - 1) / 2) * CELL_W, y: ((ROWS - 1) / 2 - r) * CELL_H };
+  }
+
+  function layout() {
+    for (const f of fishSys.list.slice()) fishSys.remove(f);
+    KINDS.forEach((kind, i) => {
+      const p = cellPos(i);
+      const f = fishSys.spawn(kind, { x: p.x, y: p.y, z: 0, dir: 1, scale: 1 });
+      if (!f) return;
+      f.speed = 0; f.baseSpeed = 0; f.wobA = 0; f.wobZ = 0; f.wobF = 0; f.phase = 0; f.dir = 1;
+      f._disp = p;
+    });
+  }
+
+  function measure() {
+    fishSys.update(T0, 0);         // dt=0：只摆骨骼（wagGlb）+ 定 root 位置，不移动、不转向
+    let pass = 0;
+    const res = {};
+    KINDS.forEach((kind, i) => {
+      const f = fishSys.list.find(o => o.kind === kind);
+      const lbl = cells[i];
+      if (!f) { res[kind] = { pass: false, err: 'spawn failed' }; lbl.className = 'lbl bad'; lbl.style.display = ''; lbl.textContent = kind + ' spawn 失败'; return; }
+      const p = f._disp;
+      f.x = p.x; f.y = p.y; f.z = 0; f.laneY = p.y; f.laneZ = 0;
+      f.root.position.set(p.x, p.y, 0);
+      f.root.rotation.set(0, 0, 0);
+      f.root.scale.setScalar(1);
+      f.root.updateMatrixWorld(true);
+      const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+      let skinned = 0;
+      f.root.traverse(o => {
+        if (!o.isSkinnedMesh) return;
+        skinned++;
+        const pa = o.geometry.attributes.position;
+        for (let k = 0; k < pa.count; k++) {
+          o.getVertexPosition(k, V); V.applyMatrix4(o.matrixWorld); f.root.worldToLocal(V);
+          mn[0] = Math.min(mn[0], V.x); mx[0] = Math.max(mx[0], V.x);
+          mn[1] = Math.min(mn[1], V.y); mx[1] = Math.max(mx[1], V.y);
+          mn[2] = Math.min(mn[2], V.z); mx[2] = Math.max(mx[2], V.z);
+        }
+      });
+      const size = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
+      const ctr = [(mx[0] + mn[0]) / 2, (mx[1] + mn[1]) / 2, (mx[2] + mn[2]) / 2];
+      const bone = {};
+      f.root.traverse(o => {
+        if (o.isBone && (o.name === 'bone_head' || o.name === 'tailfin')) { o.getWorldPosition(V); f.root.worldToLocal(V); bone[o.name] = [V.x, V.y]; }
+      });
+      const L = f.len;
+      const hx = bone.bone_head ? bone.bone_head[0] : NaN, hz = bone.bone_head ? bone.bone_head[1] : NaN;
+      const tx = bone.tailfin ? bone.tailfin[0] : NaN, tz = bone.tailfin ? bone.tailfin[1] : NaN;
+      const dx = hx - tx, dy = hz - tz;
+      const chk = {
+        glb: !!f.glb && skinned > 0,
+        // 水平：体长（x）不小于体高（y，神仙鱼等侧扁鱼种高度≈体长属正常）、明显大于厚度（z）
+        horizontal: size[0] >= size[1] * 0.95 && size[0] > size[2] * 1.05,
+        // 体轴（头→尾骨骼）沿 X 水平、不竖立
+        axisX: dx > 0 && Math.abs(dx) > 3 * Math.abs(dy),
+        headForward: bone.bone_head !== undefined && bone.tailfin !== undefined && hx > 0.1 * L && tx < 0,
+        length: Math.abs(size[0] - L) / L < 0.03,                                // 总长归一到 sp.len
+        centered: Math.abs(ctr[0]) < 0.03 * L && Math.abs(ctr[1]) < 0.05 * L && Math.abs(ctr[2]) < 0.05 * L,
+        noRootRot: Math.abs(f.root.rotation.x) + Math.abs(f.root.rotation.y) + Math.abs(f.root.rotation.z) < 1e-3,
+        noRootScale: Math.abs(f.root.scale.x - 1) < 1e-6,
+      };
+      const ok = Object.values(chk).every(Boolean);
+      if (ok) pass++;
+      res[kind] = {
+        pass: ok, len: L, glb: !!f.glb, bones: f.glb ? f.glb.bones.length : 0,
+        bbox: size.map(v => +v.toFixed(2)), center: ctr.map(v => +v.toFixed(2)),
+        headX: bone.bone_head ? +hx.toFixed(2) : null,
+        tailX: bone.tailfin ? +tx.toFixed(2) : null,
+        axis: [+dx.toFixed(2), +dy.toFixed(2)],
+        rootRot: [+f.root.rotation.x.toFixed(3), +f.root.rotation.y.toFixed(3), +f.root.rotation.z.toFixed(3)],
+        rootScale: +f.root.scale.x.toFixed(3),
+        checks: chk,
+      };
+      lbl.className = 'lbl' + (ok ? '' : ' bad');
+      lbl.style.display = '';
+      lbl.innerHTML = '<b>' + kind + ' · ' + NAMES[kind] + '</b>　' + (ok ? 'PASS' : 'FAIL') + '<br>' +
+        'len ' + L.toFixed(2) + ' · bbox ' + size.map(v => v.toFixed(2)).join(' × ') + ' · 头 ' + (res[kind].headX >= 0 ? '+' : '') + res[kind].headX + ' / 尾 ' + res[kind].tailX;
+    });
+    window.__check.ready = true;
+    window.__check.glbReady = window.__glbReady || 0;
+    window.__check.pass = pass;
+    window.__check.results = res;
+    const sum = document.getElementById('sum');
+    sum.className = pass === KINDS.length ? 'ok' : 'bad';
+    sum.textContent = pass + ' / ' + KINDS.length + ' PASS　·　glb 已加载 ' + (window.__glbReady || 0) + '/' + KINDS.length + (window.__glbFailed ? '（失败 ' + window.__glbFailed + '）' : '');
+  }
+
+  let T = T0, running = false;
+  function frame() {
+    if (LIVE && window.__check.ready) {
+      T += 1 / 60;
+      fishSys.update(T, 1 / 60);
+      for (const f of fishSys.list) if (f._disp) { f.x = f._disp.x; f.z = 0; f.speed = 0; f.laneZ = 0; f.laneY = f._disp.y; f.y = f._disp.y; }
+    }
+    renderer.render(scene, camera);
+    if (running) requestAnimationFrame(frame);
+  }
+
+  fitCamera();
+  let waited = 0;
+  (function boot() {
+    const ready = window.__glbReady || 0, failed = window.__glbFailed || 0;
+    if (ready + failed < KINDS.length && waited < 160) { waited++; return setTimeout(boot, 50); }
+    layout();
+    measure();
+    running = true;
+    requestAnimationFrame(frame);
+  })();
+})();
+</script>
+</body>
+</html>

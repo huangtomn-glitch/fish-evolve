@@ -1,0 +1,327 @@
+# 深海进化 · 大鱼吃小鱼（3D）
+
+纯浏览器 3D 吞食进化游戏，零构建：双击 `index.html` 就能玩。Three.js 本地副本在 `lib/`，离线可用。
+
+## 玩法
+
+- 你是一条刚出生的小丑鱼，鼠标 / 手指拖动决定游动方向（也可以用 WASD / 方向键），鱼会朝目标加速游过去；鱼会摆尾摆鳍、身体左右扭动地游。
+- **一片海域地图**：世界约 92 × 16（5 个多屏幕宽），镜头抬高俯视 + 平滑跟随（海床有透视纵深，前景海带/光束掠过镜头，鱼在海底有影子）；光标指向哪里鱼就游到哪个世界坐标并停住。左下角「海域地图」小地图显示整片海：金色圆点是你，青点是能吃的，红点是比你大、正在追你的大鱼，白框是当前视野，深色块是礁石柱，绿点是道具。
+- **吃掉比你小的鱼**：靠近后自动吞下，体型变大、进化进度 +1。小鱼看到你会掉头逃跑。
+- **小心比你大的鱼**：靠近 7 格才会盯上你，追你时速度比你慢一点（约 0.76~0.88 倍），一直往前游就能拉开、冲刺更快甩掉；追 4 秒还追不到就会放弃、转身游开，之后 2~3 秒不再理你。被咬到掉血（6~30，看鱼大小）并有 1.1 秒无敌 + 击退。血空了游戏结束。
+- **无限进化（真实名明示）**：20 个预设形态（沙丁鱼→小丑鱼→蝴蝶鱼→蓝吊鱼→隆头鱼→真鲷→笛鲷→小丑炮弹→鹦嘴鱼→狮子鱼→石斑鱼→鲯鳅→梭鱼→金枪鱼→翻车鱼→蝠鲼→锤头鲨→鲸鲨→鲨鱼→虎鲸），分为 4 大进化阶段（小型鱼 7 / 中型鱼 5 / 大型掠食者 4 / 顶级掠食者 4），之后继续循环出「远古·XX」越吃越大，**永不封顶**；HUD 实时显示当前形态、下一形态（真实名）、当前进度 x/y、还差几次捕食（= 经验）可进化、下一形态解锁的体型/生命/速度/可吞食上限，顶部是「当前 → 下一 → … → 虎鲸」真实名路线。攒满进度就进化，回一部分血、+200 分、短暂无敌。
+
+  | 阶段 | 鱼 | 速度 | 生命 | 需要吞下 |
+  |---|---|---|---|---|
+  | 幼鱼 | 小丑鱼 | 7.2 | 100 | 5 条 |
+  | 少年鱼 | 蓝吊鱼 | 7.5 | 120 | 7 条 |
+  | 成年鱼 | 真鲷 | 7.4 | 140 | 9 条 |
+  | 掠食者 | 金枪鱼 | 8.6 | 170 | 12 条 |
+  | 海之霸主 | 金龙鱼 | 8.4 | 220 | 终极形态 |
+
+- **冲刺**：空格 / 点屏幕 / 右下角 ⚡，短时间加速并带 0.4 秒无敌，冷却 1.8 秒 —— 用来甩开大鱼或抢食。
+- **咬合动作**：每吞一条鱼都会「张嘴咬」——嘴部张合特效 + 鱼身前冲挤压 + 镜头轻微推近 + 水环扩散 + 漂浮加分。
+- **连吃**：2.6 秒内连续吃鱼叠「连吃 ×N」，每层得分 +15%（最高 ×3.25），屏幕中央弹出提示并升调音效。
+- **道具**（地图上定时刷新，发光图标 + 光环，碰到即得）：
+  - 🛡 护盾 6 秒：大鱼咬你不掉血（每次挡掉还返还击退）
+  - ⚡ 狂暴 6 秒：能吃掉比自己大 1.6 倍的鱼，速度 +18%
+  - ❤ 珍珠：生命 +40
+- **礁石掩体（能躲）**：海里有 8 根长在玩家和镜头之间的前景礁石柱（3D 遮挡，鱼游过去会被挡住）。钻到石柱后面 → 隐蔽：大鱼立刻跟丢（放弃追击 3.2 秒）、咬不到你；屏幕提示「🫥 隐蔽中」，小地图上也画出了石柱。
+- **随机事件**：🐟 鱼群迁徙（一大群小鱼从一侧涌进来，狂吃机会）；🦈 鲨鱼巡游（第 2 阶段开始，直线横穿，别撞上）。
+- **终极形态（金龙鱼）**：进化到金龙鱼后成为海之霸主 —— 不会再刷掠食者，原有的大家伙也会被清走，任何鱼都吃不了你，全都变成你的猎物。
+- 小鱼：小丑鱼 / 蓝吊鱼 / 真鲷 / 蝴蝶鱼 / 神仙鱼（第 4 阶段起还可能刷金枪鱼当猎物）；大鱼随你的体型换：鮟鱇鱼 / 绿海龟 / 鹦嘴鱼 → 石斑鱼 / 金枪鱼 / 梭鱼 → 蝠鲼 / 鲨鱼。
+- 最高分存在浏览器 localStorage（`dsf.evolve.v1`）。
+
+## 操作
+
+| 操作 | 功能 |
+|---|---|
+| 鼠标移动 / 手指拖动 | 游向指针（触摸时跟着手指走） |
+| WASD / 方向键 | 键盘控制方向（备用） |
+| 空格 / 点击画面 / ⚡ 按钮 | 冲刺 |
+| 右上角 🔊 / M | 静音 |
+
+## 文件
+
+- `index.html` — 页面、HUD（血条 / 进化链 / 进度条 / 冲刺按钮）、开始 & 结算面板、样式
+- `main.js` — 玩法：玩家游动手感、吃 / 被咬判定、大鱼追逐（会放弃 / 被隐蔽打断）& 小鱼逃跑 AI、进化、连吃、道具、随机事件、按镜头刷鱼、跟随相机、小地图、咬合/水环/挤压特效、HUD
+- `fish.js` — **28 种**写实鱼的程序化建模（车削鱼身 + 背腹不对称 + 鳞片颜色/法线贴图 + 鳍条贴图 + 鳃盖线/嘴缝 + 清漆眼 + 游动 AI）：小丑鱼、蓝吊鱼、真鲷、蝴蝶鱼、神仙鱼、笛鲷、隆头鱼、鹦嘴鱼、小丑炮弹、狮子鱼、金枪鱼、梭鱼、石斑鱼、鲯鳅、沙丁鱼、翻车鱼、海鳗、刺鳐、蝠鲼、锤头鲨、鲸鲨、虎鲸、鲨鱼、河豚、鮟鱇鱼、绿海龟、金龙鱼、水母；**身体 S 形起伏写在顶点着色器里（沿身长传播的行波，尾部上下+侧向摆动，幅度随体长），尾鳍/胸鳍/腹鳍带相位差摆动，鱼沿弧线游（俯仰跟随上下起伏）**
+- `env.js` — 3D 海底 v2：沙地波纹法线贴图 + 动画焦散、平滑起伏岩石（顶点色青苔/缝隙明暗）、**鹿角珊瑚 / 脑珊瑚 / 桌面珊瑚 / 扇珊瑚（alpha 枝脉）/ 管状海绵 / 海葵（实例化摆动触手）/ 海胆 / 海星**、带状海带（多边形带 + 顶点摆动着色器 + 渐变色）、海草丛、前后两层光束、远景山脊剪影、8 根可躲藏前景礁石柱、气泡、海洋雪
+- `main.js` 还有一道**后期处理**（水下折射扭动、边缘色散、柔光、青蓝调色、暗角、4x MSAA）
+- `audio.js` — WebAudio 现场合成的音效
+- `lib/three.min.js` — Three.js（本地副本）
+
+## 调试 / 自动化
+
+页面暴露 `window.__evo`：`player`、`game`、`fishSys`、`STAGES`、`WORLD`、`cam`、`view`、`startGame()`、`dash()`、`spawnAt(kind, scale, x, y, dir)`、`setTarget(x, y)`、`eat(f)`、`bite(f, len)`、`evolve()`、`camera`、`renderer`。
+验收脚本：`~/agent-lab/lego-worktrees/_specs/test_evo.js`（追吃 → 进化 → 被咬 → 死亡 → 重开）、`test_evo2.js`（游动摆尾采样 → 被追能甩掉且大鱼会放弃 → 站桩会被咬）、`test_evo3.js`（礁石隐蔽 → 护盾挡咬 → 狂暴吃大鱼 → 连吃提示 → 终极形态无掠食者）。
+
+## 线上地址
+
+- 本机站点：`https://mac-mini.tail6d387b.ts.net/fish-evolve/`（由 `~/agent-lab/word-duel/server/duel_server.py` 的 `/fish-evolve/` 路由只读托管本目录，改文件即生效）
+- 局域网：`http://192.168.0.105:8794/fish-evolve/`
+- 上一版街机捕鱼（打炮撒网）仍在 `/fishing/`
+
+
+## v0.8（鱼与海底重做）
+- 全部 28 种鱼按真实形态重写（多 agent 并行改造）：按真实鱼种的比例/轮廓/花纹/鳍形/头部结构重新建模，逐鱼单图渲染验收；新增 `tools/fish_preview.html` 预览页（`#kinds=clown,tang&size=2.4&cols=3`）。
+- 全局材质去塑料感：鳍膜改为连续膜+暗鳍条（不再是透空梳子形），鱼身清漆/金属反光大幅降低，鳞片法线减半；嘴改为可见嘴缝线+上唇高光；眼睛缩小；背臀鳍默认尺寸收小；腹鳍贴回腹部。
+- 海底场景 v3（`env.js` 重写）：水体深浅渐变+指数雾+浑浊层次，光柱合并为软边体积光，焦散网注入沙地/岩石/珊瑚着色器，海洋雪 GPU 漂移，更细沙地+沙丘起伏，珊瑚/海带/附生生物重做，前景 8 根礁石掩体保留。
+
+
+## v1.0（游动、海洋生物、名字、食物链阶梯）
+- **游动重写**：鱼靠身体左右 S 形行波推进（波从头传到尾、幅度向尾端放大、头部几乎不动，不再整条左右甩/上下扭），`swimify` 的波频与尾鳍拍频在 spawn 时对齐（之前身体波 ~0.45Hz、尾鳍 ~1Hz 各摆各的）；身体侧摆改为横向 z 轴，上下起伏减到极小；鱼群上下漂移幅度调小，游得更平。
+- **新增 6 种海洋动物**（共 34 种）：螃蟹（步足划动、螯开合）、章鱼（8 腕摆动）、鱿鱼（外套膜脉动喷水 + 腕/触须）、海马（直立、背鳍 16Hz 扑动、卷尾）、虾（触须摆动 + 尾扇）、海豚（额隆+喙、水平尾叶上下拍）。刷怪池里加入了螃蟹/章鱼/鱿鱼/海马/虾/海豚，不再只有鱼。
+- **每个动物头顶显示名字**：DOM 标签跟随投影，按体型分色（红=比你大危险、绿=可吃、白=同级），同屏拥挤时自动竖向避让。
+- **食物链阶梯**：`STAGE_SEQ` 改为从底端到顶端：沙丁鱼 → 小丑鱼 → 蝴蝶鱼 → 蓝吊 → 隆头鱼 → 真鲷 → 笛鲷 → 小丑炮弹 → 鹦嘴鱼 → 狮子鱼 → 石斑鱼 → 鲯鳅 → 梭鱼 → 金枪鱼 → 翻车鱼 → 蝠鲼 → 锤头鲨 → 鲸鲨 → 鲨鱼 → 虎鲸（海洋食物链顶端），之后循环出「远古·XX」并继续变大；形态称谓改为食物链梯队：食物链底端 / 初级消费者 / 小型掠食者 / 中级掠食者 / 高级掠食者 / 顶级掠食者 / 海洋霸主 / 远古霸主。
+
+
+## v1.1（立体 3D 海域 + 生物荧光）
+- **真正的 3D 海域**：世界从 92×16×30 扩到 **120 宽 × 80 深 × 32 高**（x±60, z±40, y −8.2~24），前/后/左/右/上/下都能游；海床由 `seabedY(x,z)` 封底，海面封顶，礁石柱有实体碰撞。
+- **360° 环绕相机**：yaw/pitch 绕玩家旋转（右键或 Shift 拖拽 / 双指拖动 / Q、E 偏航、R、F 俯仰），单指拖动则是把鱼游到屏幕所指位置（射线与过玩家、垂直视线的平面求交，真 3D 目标点）；鱼快速游动且 3 秒没有手动转视角时，镜头自动缓慢绕到鱼尾后方。
+- **键盘**：WASD/方向键 = 相对镜头平移（左/右/上/下），Z/X = 沿视线前进/后退，Q/E 转镜头，R/F 俯仰，空格冲刺。
+- **小地图改为俯视**（x 横向、z 纵深），画海域边界、礁石柱、道具、鱼点（青=可吃/红=危险/灰=同级）、玩家朝向箭头 + 镜头朝向线。
+- **生物荧光 / 发光生态**（`DSF.addGlowWorld`，追加在 env.js 里）：礁石丘 52 个、海带林 44 丛（顶点摆动）、会发光的枝状珊瑚 28 丛、发光晶簇 18 处（带光晕）、三层加色混合光点云（大光球 / 中光点 / 上浮的细微生物荧光）、海床呼吸式发光藻斑 18 块、氛围发光水母 16 只；铺满前后左右整个 3D 海域。
+- **后期加 bloom-ish 亮部溢光**：8 向亮部采样叠加，让发光元素有光晕感。
+- 雾密度调低（0.0092）以看清更大的世界，沙地平面随 halfD 自适应扩大。
+
+
+## v1.2（游动可见、3D 操作优化、距离感知、更圆润的礁石）
+- **摆尾修复**：g1 重写的鱼（小丑鱼/蓝吊/蝴蝶鱼/神仙鱼/真鲷）尾鳍是烘焙进鱼身的、没有 `p.tail` 枢轴，上一版只靠横向 z 波 → 侧视几乎看不出在摆；现在 `swimify` 改成三维行波（横向 z + 竖向 y 同相起伏 + 尾端二次拍打 + 尾端摆到最侧时 x 收缩），任何视角都能看到 S 形弯身与尾鳍拍打；尾鳍枢轴摆幅加大（0.52→0.7），根节点摆幅 0.045→0.16；通用鱼眼睛再缩小到 0.86×。
+- **3D 操作改成"虚拟摇杆"**：按住屏/鼠标拖动 → 方向 = 屏幕相对中心的偏移：中心 = 朝镜头水平前方游（真正直线前进，已实测 z 0→−10.6 不漂移）；往上推 = 上浮；左右 = 边前进边转向；松开即减速停（触屏按住不动也持续当前方向；鼠标悬停 0.7 秒未移动即停）。键盘 WASD/方向键、Z/X 前后、Q/E 偏航、R/F 俯仰保留。
+- **镜头距离可控（感知远近）**：双指捏合、鼠标滚轮、屏幕右侧 +/− 按钮、键盘 +/− 都能拉近拉远（0.55×~1.9×）；镜头自动跟随更快（1.7/s）；默认俯角 0.26 便于看清前后关系。
+- **距离标签**：每个动物名字后显示距离（如「鱿鱼 13m」），超过 22m 自动缩小变淡 → 一眼知道远近。
+- **场景**：岩石球细分提高（detail 2/3）并改成低幅多频圆润形，不再尖棱；海带叶片加宽并改抛物线收尖。
+
+
+## v1.3（场景美术一遍过）
+- 光照/调色：曝光 1.12→1.34，雾色改亮青蓝（0x0f3a4c→0x1a6a86）且密度 0.0092→0.0072，半球光 0.92→1.32，主光 2.10→2.85，去掉后期青色滤镜改中性偏亮，暗角减弱，bloom 0.55→0.38 避免过曝洗白。
+- 礁石（3D 扩展层）：细分 detail 1→2/3、低幅多频圆润形状、颜色提亮为暖灰→青灰并加强青苔绿；海带叶片加宽（0.32→0.62）并改抛物线收尖，颜色由根深绿渐变到尖部黄绿。
+- 发光粒子减量降噪（大光球 46→30、中光点 170→110、微生物荧光 380→210，去掉粉紫杂色只留青/白/绿/蓝），氛围水母 16→10。
+- 标签：只在 20m 内显示、最多 6 个（近的优先），16m 内带距离（如「鱿鱼 13m」），更远自动不带米数并缩小变淡；提示条文案缩短。
+
+
+## v1.4（自动测试 + 锁定追踪 + 操控定稿）
+- **点一下鱼 = 锁定追踪**：射线命中屏幕上的动物即锁定（名字标签变金色带 🎯），之后按住/不按住都会直线追过去（自动修正方向），目标被吃掉自动解锁；锁定比自己大的会提示“先躲开/长大后吃”；轻点任意处取消锁定；点空白 = 冲刺；按住拖动 = 按屏幕方位游动（屏幕中心 = 正向深入）。取消相机自动跟尾旋转（之前它跟方向控制抢方向盘，导致追不上鱼），镜头只在双指/右键拖动时手动转。
+- 修复：按下即冲刺（现在只在轻点空白时冲刺）；双指转视角时第一根手指不再干扰游动方向；开局重置缩放；`__evo.spawnAt` 支持 z 坐标。
+- 性能：MSAA 4→2；后期 bloom 8 抽→4 抽；发光藻斑 18 个网格合并成 1 个 InstancedMesh；氛围水母 16→8/10；实测单次场景渲染耗时 12.35ms → 0.51ms（首帧编译后）。
+- 标签避让：避开顶部 HUD 带与底部小地图/按钮区域，横向夹在屏幕内；最多 6 个。
+- QA 脚本（自测，可重跑）：`~/.hermes/profiles/second/cache/scratch/qa_v14.js`，覆盖键盘/拖动/中心前进/松开停/下潜到底/冲刺/锁定进食/缩放/22 段进化（到远古循环）/被咬/标签遮挡/隐蔽/死亡重开/帧率，全部通过。
+
+
+## v1.8（更大海域 + 前进后退/转向按钮 + 鱼身焦散）
+- 世界再扩：x±90、z±64、y −8.2~28（180×128×36）；雾密度 0.0072→0.0054 看得更远；扩展层礁石 72、海带 56 丛、发光珊瑚 32、晶簇 20、浮游微粒 160 铺满。
+- 左下方新增方向键：**▲前进 ▼后退 ↺左转 ↻右转**（按住生效；↺↻ 直接转鱼头朝向并沿朝向前进），触屏与鼠标通用；键盘 Z/X 前后、WASD 平移仍可用。
+- 所有鱼身/鳍的片元着色器叠加**水下焦散光网**（随时间流动的亮斑）→ 不再像干塑料模型。
+- 第三人称跟随镜头把鱼在画面中抬高一点（look-ahead 1.6→1.1）。
+- 性能回收：扩展层礁石细分 3→2、海带/珊瑚/晶簇/微粒数量回调，帧率恢复到优化前水平。
+
+
+## 最新 v1.12（逐条返工：真动物 + 真珊瑚 + 不穿模 + 好操控）
+- **34 种海洋动物全部重做**：新增螃蟹（宽甲壳+前侧齿+螯+4对步足+眼柄）、海豚（额隆+短喙+水平尾叶+反荫蔽）、章鱼（囊状外套膜+8腕+吸盘）、鱿鱼、海马、虾；小丑鱼/蓝吊/蝴蝶鱼/神仙鱼/真鲷（体色贴图逐像素绘制：竖带、眼带、眼斑、网纹、蓝点）；隆头鱼/笛鲷/鹦嘴鱼/小丑炮弹/石斑鱼；沙丁鱼/狮子鱼/河豚/鮟鱇/海鳗；金枪鱼/梭鱼/鲯鳅/金龙鱼/鲨鱼；鲸鲨/虎鲸/锤头鲨/蝠鲼/刺鳐/绿海龟/翻车鱼/水母。全部低金属度、鱼身不透明、眼睛小而有虹膜黑瞳。
+- **海底场景 v4**：礁石装饰重写——鹿角珊瑚（分叉枝）、脑珊瑚（沟回纹）、桌状珊瑚（波浪层盘）、海扇（放射细枝网）、管状海绵（中空管+浅唇）、海葵（短胖触手）、苔藓/珊瑚藻斑块、宽叶海草；每块石头随机 1~3 种、贴石面法线生长；石头改细分 + 平滑法线 + 层理/青苔顶点色；海带改宽条带+中脉明暗+波浪缘。
+- **不穿模**：玩家与礁石/礁石塔碰撞（原有）、**NPC 鱼撞石沿石面滑开掉头**、**鱼与鱼互相推开**（按体型半径、错开高度与水深）、中立鱼不穿过玩家、所有鱼都在海床之上。
+- **操控**：左下 6 个 52px 大按钮 ↺ ▲ ↻ / 升 ▼ 降（▲▼ 沿鱼头前后、↺↻ 转向时自动前进、升降可斜着走）；键盘方向键/WASD 同样改为转向+前进后退，Q/E 上浮下潜，Z/X 前后保留。
+
+
+## v2.0（4 倍海域 · 四分区 · 沉船 · 写实礁石/海带/珊瑚库 · 首屏压缩）
+- **世界 4 倍**：360×256×38（原 180×128）；核心礁石带（180×128）保持原密度，沙地铺满整图；相机 far 520；雾/发光/鱼群生成范围随 WORLD 自动扩展。
+- **四个新分区**（zones.js，围绕核心成簇，不是铺满）：
+  - 沉船沙地 (40, 54)：30m 写实木质沉船（wreck.js：弯曲肋材 17 根 / 11 条船壳板 / 三层甲板 / 断桅+倒桅 / 4 片破帆 / 20+ 缆绳 / 锚+锚链 / 5 门炮 / 木桶箱子 / 185 簇藤壶 / 36 牡蛎 / 44 船壳海藻，10 个 Mesh，桌面 33k 面、手机 21.8k 面；17 个碰撞圆柱已按横倾换算进 solids）。
+  - 海藻森林 (-108, 36)：40 丛 9~19m 高的宽叶海带（flora.js：256×512 叶片贴图沿中脉明暗+缺刻 alpha，顶点摆动且实例相位不同步）+ 礁石基座 + 软珊瑚/海扇/海葵。
+  - 珊瑚花园 (108, -54)：18 个礁石基座周围 76 株珊瑚（flora.js 7 类 14 变体：鹿角/脑/桌/海扇/管状海绵/海葵/软珊瑚，256px 细节贴图 + bump）。
+  - 深海岩廊 (-4, -92)：24 块巨石/石柱（最高 10.5×1.9 倍）+ 软珊瑚/海扇/管状海绵/海带。
+- **按区裁剪**：每个分区按区块拆 InstancedMesh，`update(t, dt, camera)` 里按相机到分区中心距离（r+40）开关可见性；四个区相距很远，通常只画 1~2 个区。
+- **延迟加载**：flora.js → wreck.js → zones.js 不在首屏（约 0.7s 后动态按序加载，再 `__buildZones()`）；首屏只内联 five 个核心脚本。
+- **加载提速**：terser 压缩（fish.js 355KB→185KB、env 121→64KB、main 67→37KB… 生成 min/ 目录，服务端内联与动态加载优先用 min/）+ 服务端 brotli（首页 gzip 335KB → br 251KB）；弱网 1Mbps/300ms/CPU×4 就绪 3.53s → 2.87s（约 1.2×，非 100×；后续可再拆 fish.js 到延迟加载里）。
+- **操作**：左下六键 ↺ ▲ ↻ / 升 ▼ 降（52px）+ 键盘方向键/WASD 改为转向+前进后退、Q/E 升降；鱼与鱼之间/中立鱼与玩家之间互推不叠模，NPC 鱼撞石沿石面滑开掉头，鱼限制在海床之上。
+- 实测：zones 构建约 1.0s（延迟，不阻塞开局）；全图 34 种鱼 + 分区零报错；无头 Chrome 1280×800 约 11~15 FPS（拖后腿的是 v1.9 起就有的后期处理 + MSAA，与分区数量关系不大），`?v=200` 公网/min/flora|wreck|zones 均 200。
+
+
+## v2.1（把「珊瑚礁场景」搬进游戏）
+- **水下后处理升级**（main.js 的 post 换成珊瑚礁场景同款管线）：HDR 半浮点 RT + 深度贴图 → 逐通道深度吸收（红光先衰减）+ 散射雾、由深度重建世界坐标的**动态焦散光网**（朝上法线遮罩，只投在顶面）、**屏幕空间径向体积光**（朝太阳投影方向采样远处亮水，手机自动关闭）、折射畸变、暗角、冷调、ACES + 颗粒。
+- **水面与光柱**（新增 reefwater.js）：海面从下方仰视的 Snell 亮窗 + 全反射 + 波光 + 太阳高光 Shader（y=WORLD.yMax-0.8）；11 片加色体积光柱围着核心礁盘随时间摆动（手机 5 片）。内联进单页（GAMES scripts + minify）。
+- **核心珊瑚礁分区**（zones.js 第 5 区，中心 (0,-6) 半径 30m）：出生点眼前就有 22 块礁石 + 116 株珊瑚（鹿角/脑/桌/海扇/管状海绵/海葵/软珊瑚）+ 12 丛海带，不再是光秃秃沙地；加上原有沉船沙地 / 海藻森林 / 珊瑚花园 / 深海岩廊，整张 4 倍地图都是新植被与礁石。
+- 实测：v2.1 开局零报错，核心礁盘截图可见珊瑚丛、海带、礁石、沙面焦散、深度雾与光柱；公网 `?v=210` 生效。
+
+
+## v2.3（每种动物不同的游泳方式）
+- fish.js 新增 `SWIM` 表（34 种动物）控制：身体侧向行波幅度 `ampK`、摆尾频率 `freqK`、尾鳍摆幅 `tailK`、整体摆头 `wagK`、尾叶方向 `vertical`；spawn 时把 `uAmp/uFreq` 按鱼种缩放并把材质相位对齐 `f.phase`；尾柄跟随位移用缩放后的实际幅度。
+- 区别举例：鳗形（鳗：全身蛇形大波浪、无独立尾摆）/ 海豚·虎鲸（水平尾叶上下拍、身体僵）/ 海龟（前肢桨）/ 蝠鲼·刺鳐（胸鳍/体盘拍动、尾只是鞭）/ 水母（伞盖脉动）/ 乌贼（外套膜喷水）/ 章鱼（腕摆）/ 海马（直立、背鳍高频）/ 螃蟹（横着爬）/ 翻车鱼（背臀鳍划水）/ 金枪鱼·梭鱼（高频小摆幅、身体僵）/ 沙丁鱼·小丑鱼·蓝吊（小快鱼全身大摆）/ 狮子鱼·河豚·鮟鱇（慢、僵、靠鳍）/ 鲸鲨·金龙鱼（慢速全身大波浪）。
+
+
+## v2.5（不穿模 + 更清澈鲜艳）
+- **吃鱼不穿模**：进食判定收紧为「嘴碰到才吞」(0.44·Lp+0.12·Lf+0.06)；被吞的鱼在 0.34s 内贴到嘴边并收缩消失（不再从玩家身体里穿过）；鱼与鱼分离半径 0.36L→0.46L 且单次推开力封顶 0.6，实测 6 条重叠小丑鱼 1.8s 后最小间距/平均体长 = 0.90（无叠模）。
+- **水更清澈、颜色更鲜艳**：后处理吸收 0.060/0.021/0.0125→0.034/0.0115/0.0068、散射 0.020→0.0042、场景雾 0.0054→0.0022、曝光 1.0→1.02、加饱和度 ×1.5 + 对比 ×1.14。
+- 自测（qa_v25.js，无头 Chrome）：追击吞鱼 eaten 1、被吞鱼 0.5s 内清除、6 条叠放最小间距 0.90、连续吃 8 条体型 1.6→2.05 进化正常、零报错。
+
+
+## v3.7（glb 鱼游戏内朝向/比例核查 + 兜底归一）
+- **逐条核查 13 种 glb 鱼**（clown/tang/tuna/sardine/butterfly/angel/yellowtail/snapper/grouper/lionfish/puffer/dolphin/shark）：新增 `tools/glb_ingame_check.html` —— 复用 fish.js 的 preloadGlb/buildGlbFish/wagGlb/update（与游戏内同一代码路径），按游戏实际尺寸摆进 4×4 网格，逐条量蒙皮包围盒（`getVertexPosition` 逐顶点蒙皮，root 局部）、头/尾骨骼 x 位置、root 旋转/缩放，判定「用 glb / 水平 / 体轴沿 +X / 头朝 +X / 总长 = SPECIES.len / 居中 / root 无旋转无缩放」，异常格子标红，结果挂 `window.__check`（`#t=0.5` 静止、`#live=1` 实时摆尾）。
+- **结论：13 种全部水平、尺寸正确，未发现竖立/过大**。实测（游戏内）：总长 x = SPECIES.len（2.30/2.40/4.20/1.30/1.90/2.00/2.50/2.70/3.60/2.40/2.20/4.80/7.40），高 y = 0.47~4.19（angel 2.00×1.97 侧扁属正常），厚 z = 0.29~4.28，包围盒中心 (0,0,≈0)，bone_head 在 +0.54~+3.11、tailfin 在 -0.47~-2.65；`dir=1` 时 root.rotation=(0,0,0)。摇尾方向：非海豚尾鳍沿 ±Z 左右摆（y 位移 0），海豚沿 ±Y 上下拍（z 位移 0）。真实游戏里 13 条同屏（`shots2/v1_ingame_all.png`）逐格轮廓宽/高与 3D 包围盒一致；此前截图里竖着的亮色物是程序化水母/海马/光柱，不是 glb 鱼。
+- **fish.js 兜底归一**：`registerGlb` 按头→尾骨骼向量判定体长轴，竖立（体长沿 Y）绕 Z ±90°、体长沿 Z 绕 Y ±90°、头朝 -X 绕 Y 180°，得 `fixQ` 并重算包围盒、把 `axisUp/axisSide` 一并补偿 fixQ；`buildGlbFish` 先 `model.quaternion = fixQ`，再按修正后 bbox.x 归一到 `sp.len`、中心对齐 root 原点。现有 13 个 glb 体长均沿 +X，`fixQ` = 单位四元数 → 输出与改前逐位相同；用「节点旋转成竖立/反向/侧向」的改造 glb 实测，修复后包围盒/头尾位置/摇尾平面与原件完全一致。程序化鱼与 `?glb=0` 不受影响；`min/fish.js` 已重压。
+- 验收图：`shots2/v1_check_all.png`（13 条总图 + 每格 PASS 与实测值）、`shots2/v1_<kind>.png` ×13、`shots2/v1_ingame_all.png`（真实游戏内 13 条同屏）。
+## 环境 glb 接入（Blender 沉船 + 珊瑚/礁石主力）
+- **沉船**：zones.js 沉船分区优先异步加载 `assets/env/wreck.glb`（16.7k 三角，GLTFLoader），位置/旋转/下沉与旧程序化一致（wy=seabedY-1.25, rotY=-0.62, rotZ=0.1）；加载失败回退 `DSF.buildWreck`。碰撞不重建旧模型：`DSF.wreckSolids()`（wreck.js，17 个圆柱）与 `buildWreck().solids` 同源同值，按同一 rotY 换算进世界 solids。
+- **珊瑚/礁石**：核心珊瑚礁 (0,-6) 与珊瑚花园 (108,-54) 额外放 43 个 glb 主力实例（staghorn 8 / brain 8 / seafan 7 / table 6 / rock_a 7 / rock_b 7；每区 3~4 个/种，手机减半），贴地 y=seabedY、随机朝向+轻微倾斜、尺度 1.5~4m；`clone(true)` 共享 geometry/material，按分区挂在 glbCoreReef / glbCoralGarden 子组里参与同样的按区裁剪；其余仍用 Flora 程序化 InstancedMesh（rng 序列不变）。glb 岩石按实际包围盒加碰撞圆柱。
+- **不阻塞开局**：`__buildZones()` 仍同步返回；7 个 glb 并行异步加载（实测 75~90ms 全部到货）后再挂进场景；`?envglb=0`（或 `window.DSF_GLB_ENV=false`）整体回退全程序化。
+- **阴影按画质档**：high 投+受 / medium 只受 / low 全关（`__evo.setQuality()` 切换后下一帧同步）。
+- **进度/验收**：`window.__envGlb` / `DSF.envGlb.info()` = `{enabled, state, ready, failed, instances, plan, ms, wreckOk, wreckMs, wreckFallback, tier, shadows, err}`。实测 `?q=high` 零报错：7/7 加载、43 实例、wreck 90ms；countCalls 沉船视角 81/97（glb）对 86/102（?envglb=0 程序化），核心珊瑚视角 glb 子组 +16 meshes/+16 calls，开局 77/82 对 65/70；wreck.glb 404 时自动回退程序化沉船且其余 6 个 glb 照常（43 实例）。截图 `shots2/e1_wreck.png`、`shots2/e1_coral.png`（?q=high，开局后 4s）。
+
+
+## r1（手机版环境 glb assets/env_m 默认开启 + 珊瑚质感 + 手机 fish_m 34 种逐条实拍）
+- **手机专用精简环境 `assets/env_m/*.glb`（`tools/make_env_lite.py`，复用 make_lite_glb 的 GLB 读写/紧凑重排）**：只动内嵌贴图，按种类 LANCZOS 缩小后重编码为 JPEG（glTF 核心 `image/jpeg`，gltf_loader 走 Blob + mimeType，与 PNG 同路）；几何/材质/accessors/非贴图 bufferView 字节 sha256 完全不变，`images[].mimeType`、贴图 bufferView 的 offset/length、`buffers[0].byteLength` 同步更新；生成后自动校验（JSON 除上述字段外与原版逐键相同、每张贴图可完整解码且尺寸 == 目标、输出变小、总大小 < 8MB），通过才原子替换。
+  - 尺寸：wreck 2048²→**1024²**（normal 4:4:4 q90 386KB / basecolor 4:2:0 q88 304KB / roughness 406KB）；6 种珊瑚/礁石 1024²→**512²**（各 2 张）。
+  - 大小：`wreck 2.90MB`（7.31→）、`staghorn 0.27`、`brain 0.36`、`seafan 0.30`、`table 0.33`、`rock_a 0.34`、`rock_b 0.32` → **合计 4.83MB**（原 22.09MB，-78.1%；目标 <8MB）。`--check` 7/7 通过；`check_env_glb.py` 全部 OK。用 JPEG 的原因：同尺寸 PNG 重编码总 9.25MB（wreck 3 张 ~2.5MB + 珊瑚 6 种 ~4.5MB + 几何 2.3MB）超目标，JPEG 在 390px 屏上观感足够。
+- **zones.js 手机默认加载 env_m**：`envGlbOn()` 不再对手机默认关闭（仅 `?envglb=0/off/false` 或 `DSF_GLB_ENV=false` 关闭）；目录 `envDir()` = 手机/窄屏（UA 手机或 min(innerWidth,innerHeight)<600）且未强制 → `assets/env_m/`，桌面 → `assets/env/`；`?envglb=1`（或 `DSF_GLB_ENV=true`）手机也强制全量 `assets/env/`。单个文件 env_m 失败 → 自动重试 `assets/env/<kind>.glb`（`ENVGLB.fallback++`，`ENVGLB.dir[kind]` 记实际来源），再失败才走原程序化回退。`__envGlb` / `DSF.envGlb.info()` 新增 `base('env'|'env_m') / lite / fallback / dir`。桌面默认路径与行为不变。
+- **glb 珊瑚/礁石贴地**：`addGlbInstances` 改为按实际包围盒底部对齐沙面 `y = seabedY - box.min.y·sc - sink`（sink：礁石 0.06·sc、珊瑚 0.035·sc，抵消 ±0.07rad 倾斜抬起的边缘）。实测手机 22 个实例「包围盒底 − 沙面」= `seafan −0.06~−0.21 / brain −0.15~−0.17 / staghorn −0.10~−0.30 / table −0.18~−0.28 / rock_a −0.25~−0.45 / rock_b −0.21~−0.42` m，全部贴地无浮空（正值为浮空）。
+- **Flora 程序化珊瑚质感（flora.js `mottleCoral`）**：斑驳加强——低频明暗 `1+0.78(n1−0.5)`、中频颗粒 `1+0.42(n2−0.5)`、冷暖漂移 `±0.22/±0.18`（n3/n4 双噪声），整体 ×1.04 保亮度；新增顶点 AO——根部压暗加深（`0.54+0.46·sstep(0,0.30,y)`）+ 朝下表面压暗（法线 y：`0.84+0.16·sstep(−0.6,0.4,ny)`）。不增顶点/不动 aSway，`DSF.Flora.stats()` 校验 ok（bad 0，12832 tris）。改前/改后（`?envglb=0&q=high` 同机位，`tools/r1_flora_shot.py`）：根部/上部亮度比 branch 0.174→0.149、brain 0.292→0.205、table 0.144→0.126、fan 0.158→0.149、tube 0.205→0.172、anemone 0.056→0.044、soft 0.131→0.112；顶点亮度 sd 7 类里 6 类上升（如 branch 0.189→0.200、brain 0.115→0.126）；近景像素差 24.3%（meanAbs 8.06）、花园近景 36.5%（8.83），花园广角整体均值/对比/饱和不变（meanL 85.5→85.6、std 53.2→53.4、sat 0.664）。图：`shots2/r1_coral_proc_{before,after}.png`、`…_close.png`、`…_garden.png`。
+- **验收（`tools/r1_env_check.py`，真实 index.html，Chrome ANGLE Metal，零 console/page 报错，报告 `shots2/r1_env_report.json`）**：
+  - 手机 390×844 默认：`base=env_m, ready 7/7, failed 0, instances 22, fallback 0, dir 全部 assets/env_m/`；7 个文件并行合计 4,830,216 B，导航后 1.18s 发起（zones 延后 0.7s 加载完）→ 1.21s 全部到货 = **29ms 墙钟**，`__envGlb.ms` 单文件 42~47ms（含排队/解析）。`__glbLite=true, base=assets/fish_m/, 34/34`。
+  - 手机 `?envglb=0`：enabled=false，7 种全 off，0 实例，0 个 env 请求；`?envglb=1`：`base=env`，全量 22.1MB，7/7 ok（73~88ms）；拦截 `*assets/env_m/*`：`fallback=7`、`dir` 全部 `assets/env/`、7/7 ok（79~92ms，无报错）。
+  - 桌面 1440×900 默认：`base=env, 7/7 ok, 43 实例`，与改前一致。
+  - 手机实拍：`shots2/r1_wreck_mobile.png`（390×844，`wreckGlb` 可见/隐藏帧差覆盖 12.3% 像素，bbox 0,288→311,595 / 312×675 绘制缓冲）；`shots2/r1_coral_mobile.png`（核心珊瑚礁东北两株 env_m 脑珊瑚近景，`glbCoralGarden+glbCoreReef` 覆盖 38.1%）。两图均值亮度 118.2 / 139.1、std 40.5 / 40.6、暗部(<20) 0%。
+- **手机 `fish_m` 34 种逐条实拍（`tools/r1_fish_m.py`，390×844 + `?lite=1`）**：34/34 全为 glb，所有不透明材质贴图 `image` 均为 **512×512**（无缺贴图材质 noMap=0），轮廓内暗块（L<14）占比全 0，轮廓 3,498~43,438 px，均值亮度 58.5~161；与 `?lite=0`（1024² 全量）同机位对拍：清晰度比（Laplacian 方差 lite/full）0.96~1.11、中位 **1.05**，轮廓内平均 RGB 差 ≤3，暗块差 0 → 512 贴图在 390 屏上不掉档。拼图 `shots2/r1_fish_m_all.png`（1040×2538，4 列 × 9 行，每格 390×390 中心裁切 → 260²，标签 像素数/亮度），逐条小图 `shots2/r1_fish_m/r1_fish_m_<kind>.png`，全量对照 `shots2/r1_fish_full/`，数据 `shots2/r1_fish_m_report.json`（problems=[]）。`min/flora.js`、`min/zones.js` 已重压。
+
+## h1 返工（锤头鲨真 T 型锤头 + 虾增粗/加深/不透明）
+- **锤头鲨 `assets/fish/hammerhead.glb`**（`tools/blender/build_fish_more.py`）：锤头由「压扁椭球」换成真正的**横梁**（extras 新图元 `beam`：沿 z 12 站位 × (前后, 上下) 椭圆截面，末端 sqrt 收成圆头，后掠 0.020 / 下垂 0.004），两端各一只眼、无体侧主眼；胸鳍后掠收窄（展幅 0.49→0.30）让横梁成为全鱼最宽处。低模 5444 三角 / 2758 顶点 / 6 骨，头宽 0.312 = **0.335 × 体长**（目标 0.30–0.34），中段厚 ≈0.08、前后略薄；`check_glb.py` OK。游戏内：`shots2/h1_hammerhead.png`（斜俯 58°）、`shots2/h1_hammerhead_top.png`（顶视 70°），附「有鱼/无鱼」同帧差轮廓 `h1_hammerhead_mask.png` / `h1_hammerhead_top_mask.png`（顶视横梁占屏高 ~10/32 vs 躯干 ~7/32）与 glTF 预览 `h1_gltf_hammerhead_top.png` / `h1_gltf_hammerhead_oblique.png`。
+- **虾 `assets/fish/shrimp.glb`**（`tools/blender/build_exotic.py`）：体径 ×1.36（宽）/×1.42（高）、腹部拱高、额剑/触须/尾扇/足/眼同步放大 → bbox 1.04×0.53×0.25 → **1.05×0.70×0.33**（宽 ×1.32、高 ×1.33）；体色改橙粉底 + 红褐分节条纹（basecolor 均值 sRGB (170,129,107)→(161,86,58)）；alpha body 0.87→**0.98**、fin 0.82→**0.94**，1790 三角 / 5 骨。
+- **fish.js（glb 接入层）**：BLEND 材质的 glb 被 GLTFLoader 设 `depthWrite=false`，会被本场景后绘制的雾幕等透明层盖掉（实测 opacity .98 仍整只消失，只把 depthWrite 改 true 就完整显示）→ `buildGlbFish` 克隆材质后 `if (c.transparent && c.opacity >= 0.9) c.depthWrite = true;`（与程序化鱼鳍 depthWrite:true 一致；水母 .72/.80、鱿鱼 .84、海马 .80 不动）；`min/fish.js` 已重压。
+- 游戏内验收（`index.html?q=high` @960×640，为零报错）：`shots2/h1_shrimp.png`（轮廓 6597 px、均值 RGB (185,136,90) 实心橙粉；`h1_shrimp_mask.png`）、`shots2/h1_gltf_shrimp.png`；`?lite=1`（assets/fish_m，已重生 hammerhead/shrimp 两个 512 贴图版）同法零报错。`assets/fish/build_report*.json` 与 `tools/blender/README.md` 已更新，数值明细见 `shots2/h1_report.txt`；其余 32 种 glb 未动。
+
+
+## u1：手机 HUD 防遮挡 + 锤头鲨 T 头加宽/提亮/大眼
+- **手机 HUD 遮挡（`index.html` + `main.js`，`min/main.js` 已重压）**：`syncHudTop()` 把左上状态卡底边写进 CSS 变量 `--tl-b`（updateHUD / resize / ResizeObserver）；
+  窄屏（≤1000px）警告条 `#toast` 改为排在状态卡正下方（`top: calc(var(--tl-b) + 8px)`，92vw 自动换行居中、从下方滑入），`#hidden-tag` / `#lock-info` / `#combo-tag` 依次顺延（≤560px 分别 +72 / +112 / 42%）；`toast()` 触发即收起 `#hint`。
+  操作说明条拆 `.h-wide`（桌面原文案，仍 8s 淡出）/ `.h-narrow`（≤860px：「拖动画面游 · 点鱼锁定 · 点空白冲刺 · 🎥 视角」10.5px 单行、2.6s 自动淡出）；`.p-title` flex-wrap + 子项 nowrap/不收缩（不再叠 HP 条/徽章），≤560px 藏 `#ver`，≤360px 状态卡 54vw。
+  实测 390×844：`hud-tl[14,12,248,159]`、toast 改为 `[98,167,293,213]`（原 `[41,101,349,139]` 压卡）、hint `[75,167,315,190]`（原 570px 出屏）；1280×800 桌面位置不变。验收图 `shots2/u1_{before,after_hint,after_warn,after_desktop}.png`。
+- **锤头鲨 `assets/fish/hammerhead.glb`**（`tools/blender/build_fish_more.py`）：横梁 w 0.154→**0.200**、a0/a1 0.072/0.034、b0/b1 0.058/0.046、sweep 0.016、新增 `bow=0.020`（前缘中段前凸「翼形」）；两端眼 r 0.022→**0.032**、眼心 (0.447, ±0.176, 0.040)、眼轴 (0.26, ±0.82, 0.51) 朝外上。
+  新增 `make_eye_mat_ext`（`eye_center`/`eye_r`/`eye_axis` 可配，金虹膜+亮金环+黑瞳），`cfg["eye"]` 挪到空处使横梁中央不再被画眼窝暗圈；底色渐变提亮 + 新 feat `box`（横梁整体浅灰白、两端翼尖更亮）。
+  bbox len 0.9529 × 宽 0.3989 = **0.4186 × 体长**（原 0.3352），横梁仍是全鱼最宽（鳍 ±0.154）；lo_tris 5500（≤6000）/ hi_tris 75136 / 6 骨；glb 2.47MB、fish_m 1.07MB，`check_glb.py` OK。
+  游戏内 960×640：`shots2/u1_hammerhead_top.png`（顶视 70°）、`shots2/u1_hammerhead_45.png`（斜 45°，页面内 bbox 实测 width/len=0.4186）、`shots2/u1_gltf_hammerhead_top.png` / `u1_gltf_hammerhead_45.png`；隔离顶视对照旧版：亮像素 8.2%→12.9%，横梁 RGB (141,174,158) vs 躯干 (124,146,124)，两端眼可见。`?lite=1` 同 bbox / 5500 tris / 零报错。数值与复现步骤见 `shots2/u1_report.txt`。
+
+
+## v4.5：进化 UI 真实名 + 4 大阶段 + 图鉴 + 进食成长反馈（分支 fish/e3）
+- **进化 UI 去问号（`main.js` + `index.html`）**：`STAGES` 增加 `zh/len/phase/phaseName` 字段；`EVO_PHASES` 把 20 个预设形态分成 4 大阶段（第一阶段·小型鱼 7 种：沙丁鱼/小丑鱼/蝴蝶鱼/蓝吊鱼/隆头鱼/真鲷/笛鲷；第二阶段·中型鱼 5 种：小丑炮弹/鹦嘴鱼/狮子鱼/石斑鱼/鲯鳅；第三阶段·大型掠食者 4 种：梭鱼/金枪鱼/翻车鱼/蝠鲼；第四阶段·顶级掠食者 4 种：锤头鲨/鲸鲨/鲨鱼/虎鲸）。HUD 显示：当前形态（真实中文名 + 阶段徽章）、顶部真实名路线「当前 → 下一 → … → 虎鲸」、进度 `x/y`、下一形态真实名、`还差 N 次捕食（N 经验）可进化`、`解锁能力：体型 a→b m (+p%) · 生命上限 · 速度 · 可吞食 ≤` 及跨阶段「▲ 进阶 第 X 阶段」提示；进化横幅/提示同样显示真实名、阶段与下一形态；开始页路线图改为 4 大阶段真实鱼名（不再有 ？？？）。
+- **名称一致性自检**：`SPECIES[kind].zh` 为统一中文名别名（`fish.js` 内置，`name` 保留）；`window.__evoAudit()` 输出 `{preset, total, ok, presetOk, allOk, presetAllOk, phases, mismatches, ui:{...}}`，校验每个 `STAGES[i].kind` 在 `SPECIES` 存在、`SPECIES[kind].zh` 存在、`STAGES[i].name == zh`（远古形态为 `远古·` + zh）、对应 glb 模型存在（`DSF.glbFish.kinds`），并校验当前 HUD 文字/模型 kind 与 `STAGES[player.stage]` 一致、整页无「？」。实测 20/20 预设一致、扩展后 23/23 一致，`mismatches: []`（注：本分支实际为 20 个预设形态，不是 14）。
+- **图鉴（`#codex` 面板 + `#btn-codex`「📖 图鉴」按钮，位于右侧视角按钮列）**：列出 34 种鱼（中文名、按当前体型实时判定 可吃/危险/看个体/不可吃、累计已吞次数、已遇见/未遇见）、4 大阶段 20 形态（含 kind 与到达进度）、5 个海域分区到达情况、已遇见/累计吞下/最远形态/到过分区统计；数据来自真实游戏状态（20m 视野内进入即「遇见」、`eatFish` 累计吞食、`evolve` 记录最远形态、玩家进入分区半径记录分区），`localStorage['dsf.codex.v1']` 持久化。按钮/✕/点遮罩/Esc 均可关闭；390×844 实测面板 [12,42,378,802]、✕ 在视口内、两列 34 卡、可滚动。
+  - **「可吃/危险」判定（f1 收尾）**：不再按 `SPECIES[kind].len` 物种基准体长；改为 **玩家当前实际长度阈值**（`preyThr()=player.len×0.92×狂暴1.6` / `predThr()=player.len×1.08`）对比 **该种在游戏里实际出没的体型区间**（`speciesLenRange()`：猎物池 `clamp(player.len×[0.30,0.86], base×0.26, base×1.05)`；掠食池 `clamp(player.len×[1.16,1.72], base×0.50, base×1.70)`；事件鲨鱼 `base×0.55~1.0`；两池都无的水母/河豚/金龙鱼取基准）：可吃 = 区间最大个体也吃得下；危险 = 区间最小个体也 ≥ 危险阈值；看个体 = 区间跨阈值（`.st-mix` 金色）；不可吃 = 区间落在两阈值之间。卡面「体型」显示实际出没区间（`0.6–2.4m`），`title` 给出基准/区间/当前阈值；随玩家进化实时翻转（例：stage0 1.6m 水母=危险 → stage8 4.3m 水母=可吃）。
+- **进食反馈**：保留原有咬合挤压（0.22s，张嘴+挤压）与成长弹跳（0.5s 正弦 1 次弹跳）；新增经验飘字 `+1 经验 x/y`（青色小字，与 +得分 飘字分离，读真实 xp）。
+- **画质三档实测（1440×900，`?q=` 显式档位）**：low pr0.6 / 864×540 / uRays0 / uDof0.35 / 光柱 5-14 / 粒子 102-340；medium pr0.8 / 1152×720 / uRays0.3 / uDof0.6 / 光柱 8-14 / 粒子 204-340；high pr1.0 / 1440×900 / uRays0.75 / uDof1 / 光柱 14-14 / 粒子 340-340（光柱/粒子总数为桌面 14/340、手机 5/180；`?q` 三档均生效，auto 档在 fps<28 持续 4s 时自动降 low）。`__evo.qualityInfo()` 新增 drawingBuffer/rtSize/viewport/devicePixelRatio，`__evo.info` 新增 trisApprox。
+- **验收**：`shots2/e3_report.md`（详细数据）、`e3_start.png`、`e3_eat.png`、`e3_evo.png`、`e3_evolve_banner.png`、`e3_codex.png`、`e3_codex_mobile.png`、`e3_mobile.png`、`e3_q_{low,medium,high}.png`，全部零 console/page 报错；`min/main.js`、`min/fish.js` 已重压。
+## w2：第三人称相机按鱼体高自适应 + 小丑炮弹 triggerfish 返工
+- **相机自适应取景（`main.js`，`min/main.js` 已重压）**：去掉固定跟随距离——每帧用玩家鱼包围盒（glb bbox × scale，即 `parts.len/H/W × f.scale`）、当前 `fov/pitch` 反解 `camFit`：4 个包围盒角点在相机系投影
+  `ndc=(x·sin p+y·cos p−m)/(t·max(.25, r+x·cos p−y·sin p))` 迭代 6 次求 `r`（相机到注视点距离）与 `m`（注视点抬到鱼上方），使鱼占屏高 `frac=0.25` 且顶边落在屏高 `topY=0.68`（整体在下 1/3、不挡画面中心）；
+  距离夹 `[3.0, 46]m`；follow 抬注视点（`cam.foX/foY/foZ`），orbit 居中不抬；缩放/冲刺/避障按 `effDist/baseDist` 同比缩放抬升；开局前（无玩家鱼）沿用旧公式。
+  390×844 实测（fov 58，errors none）：clown 7.01m/24.6%/顶 0.670、triggerfish 17.32m/25.0%/0.675、angel 10.09m/25.0%/0.678、sunfish 46m(封顶)/27.1%/0.669，顶到中线 +143~+150px（旧 triggerfish 41.4%、sunfish 184% 屏高盖中线）；
+  1280×800：clown 8.86m/25.0%、triggerfish 22.32m/25.0%、angel 13.18m/25.1%、sunfish 46m/35.7%（旧 48%/189.6%）。验收图 `shots2/w2_{clown,triggerfish,angel,sunfish}_view.png`、`w2_triggerfish_orbit.png`、`w2_triggerfish_desktop.png`。
+- **小丑炮弹 `assets/fish/triggerfish.glb`（`tools/blender/build_fish_more.py` 重做 + `assets/fish_m/triggerfish.glb`）**：侧扁菱形卵圆体（glb bbox 0.804×0.620×0.231 → 高/长 **0.772≈0.78**，W/L 0.287）、吻端收尖；
+  前背鳍 3 根黑色硬棘（3 个窄高鳍片 mat=body）+ 后软背鳍与臀鳍对称等高（h 0.082）+ 桨状圆尾（R 0.150/span 60°）；黑褐底（grad (72,60,46)→(10,9,9)）；
+  花纹只在区域里：上背黄斑+黑点豹纹（x0.02–0.245/z0.105–0.32）、腹部后半大圆白斑（dots 限 x<0.07/z<−0.02）、眼前白带、黄吻口环、尾柄上缘浅黄斑；软背/臀鳍 黄基→奶白→暗缘；尾鳍 黑底→浅黄宽带→暗缘；眼 r 0.032→0.040 金虹膜亮金环黑瞳。
+  侧视光栅化（basecolor+UV）对比旧版：yellow 25.4%→21.1%（下半身 17.1%→3.7%、上半身 8.3%→17.3%）、white 2.1%→15.1%、dark 61.4%→51.8%；眼径向采样 0–0.2r 黑瞳 / 0.55–0.65r (213,179,68) 亮金环 / ≥0.75r 暗边。
+  hi_tris 71808 → lo_tris 4728（≤6000）/6 骨/2394 顶点；glb 2.71MB、fish_m 1.01MB（-62.6%）；`check_glb.py` 两版均 OK。游戏内 `shots2/w2_triggerfish_model.png`（orbit 侧视 dist 6.58，屏高 0.609，errors none）。数值明细见 `shots2/w2_report.txt`。
+## g2：NPC 互食（大鱼吃小鱼）+ 隐蔽完整版 + 海域分级解锁
+改动文件：`main.js`、`zones.js`（只多导出 flora 实例坐标，不改渲染/随机序列）、`index.html`（HUD/按钮/CSS）、`min/main.js`、`min/zones.js`（terser 重压）、`README.md`、`shots2/g2_*.png`。未改鱼类模型/相机；「下一形态：？？？」不剧透保持不变。
+
+### 1) NPC 互食
+- **统一判定 `npcCanEat(pred, prey)`**：目标长度 `prey.len*prey.scale ≤ pred.len*pred.scale × 0.92`（与玩家 `preyThr` 同规则）、不同种、`pred.state==='swim'` 且 `prey.state==='swim'`、`prey !== player.f`、`prey.root.parent` 有效；**玩家锁定的目标、或距玩家 < 1.0m 的目标一律让给玩家**。掠食者门槛 `NPC_MIN_HUNTER=1.2`（虾/沙丁/幼鱼不猎食，避免生态清空）。`npcEat()` 也做同样的守卫（只接受 `state==='swim'` 的 NPC），拒绝时 `__eco.badTargets++`。
+- **AI**：每 0.3s 在 `refreshNpcEco()` 做一次分桶（n≤40，O(n²)≈1600 次/次，不再每帧重算）：对每个 NPC 找 `visionRange = clamp(6.5 + 1.2·fl, 6.5, 22)` 内最近的可吃小 NPC → `_hunt`；AI 追猎时标 `HUNT`（<2.2m `ATTACK`），`baseSpeed = min(10, _spd×2.5)`（巡游 2.5× 冲刺）+ 距目标 <4.5m 时 `dash=0.34s`（冷却 1.8s），咬中半径 `fl×0.30 + tfl×0.32 + 0.32`；追 5s 或目标超出 1.5× 视距放弃（`_huntCd=1.2s`）。
+- **吞食表现**：`npcEat` 把目标置 `state='caught'`、`_eatenBy=pred` → 走 fishSys 原生 caught 动画（上浮/旋转/缩小，0.34s 后 remove）；主循环里「被吞鱼贴玩家嘴边」那段遇到 `_eatenBy` 跳过。掠食者 `_eatPause=0.9s` 期间缓速 0.25×（短暂停留），每次吞食 `scale ×1.03`（相对初始封顶 +18%），**不动玩家 xp/分数/进化**；冒泡/血雾/「吞」飘字 + 低音量捕获音。
+- **小鱼逃散（复用现有 flee）**：刷新时给小鱼挂 `_npcThreat={f,d}`（6.5m 内、不同种、`fl ≤ 掠食者fl×0.92` 的更大 NPC）；猎物分支里玩家或 NPC 谁更近就躲谁，NPC 威胁时 `baseSpeed=_spd×1.85`（玩家威胁仍 1.55×）、`dash=0.36s`、`FLEE` 保持 1.5s；`__eco.npcFlee` 按事件计数。
+- **玩家优先/不误吞**：正在追玩家的掠食者、或距玩家 <7.8m（隐蔽时按实际发现距离）的玩家掠食者不分配 NPC 猎物；玩家可吃的小鱼在距玩家 3.4m 内不猎食；追猎中每帧重新 `npcCanEat` 校验。`npcEat(player.f,…)` 直接拒绝（受控测试 badCall=false，玩家仍 `state='player'`、alive）。
+- **实测**（1280×800，无头约 11~12fps，dt≤0.05 → 20s 墙钟≈10~14s 游戏内时间；`window.__eco`）：
+  - 自然 20s 三次（定稿代码）：`npcEat = 6 / 1 / 8`，`npcHunts = 17 / 3 / 21`，`npcFlee = 28 / 4 / 26`，`badTargets = 0`，玩家始终 alive、`state='player'`；鱼数 6~21 波动（刷鱼正常补充）。最后一次 `npcEat=8` 明细：sardine>snapper、butterfly>yellowtail、sardine>tuna/octopus/crab/squid、tuna>yellowtail、angel>lionfish。
+  - 受控（grouper 4.32m 追 seahorse 0.9m，距玩家 20m）：sawHunt=true → `caught` 动画峰值 caughtT=0.35s → 移除 `prey.root.parent=false`；`pred.scale 1.000→1.03`、`_npcEats=1`、`_eatPause` 出现；`__eco.npcEatKinds={"grouper>seahorse":1}`；玩家 hp/eaten/xp/score 不变。
+  - 守卫：`npcCanEat` 正常=true；锁定时=false；距玩家 0.5m=false；对玩家=false；`npcEat(player.f)` 返回 false（badTargets+1 仅来自这次故意调用）。调试接口：`__evo.npcCanEat/npcEat/npcVision/refreshNpcEco/npcEatInfo`、`window.__eco`。
+- **限制**：仅掠食者/被掠食者按长度比例；被缩放到很小的大鱼种（如 1.3m 的笛鲷）也可能被更大 NPC 吃（沿用游戏现有 spawn 缩放生态）；玩家贴脸时掠食者会放弃 NPC 猎物转追玩家；无头低帧率下追踪时间以游戏内 dt 计。
+
+### 2) 隐蔽完整版
+- **开关**：新增 HUD 圆形按钮 `#btn-stealth`（🫥 隐蔽，桌面右下 dash 左侧 64px / 手机 56px）+ 键盘 `H`（按下切换）；原有按钮/键位全部保留。开局重置为关。
+- **体力**：开启后每秒 `-10`（`STEALTH_DRAIN=10`），隐蔽期间暂停自然回体力（12/s）；体力耗尽（≤0）强制显形并提示「🫥 体力耗尽，隐蔽解除」。开启需 `stamina>0.5`。体力条照常实时刷新。
+- **地形系数** `terrainK`（`stealthTerrainAt(x,z)`，0.12s 刷新一次）：海藻森林圆区 或 `zones.flora.kelp` 海带丛 6m 内 → ×1.8；`flora.coral`（r+3.2m）/`flora.rock`（r+2.6m）/ 8 根礁石塔 covers（r+6m）→ ×1.4；其余开阔水域 ×0.9（f1 收尾：原 ×0.75 使开阔水域高速比不隐蔽还易被发现）。zones.js 只记录 flora 实例坐标（kelp 111 / coral 254 / rock 109 个）供判定，不新增渲染。
+- **速度系数** `speedK`（每帧）：`speed / STAGES[stage].speed` <0.25 → 0.75（静止/低速更隐蔽）；0.25~0.7 → 1.0；≥0.7（或冲刺中）→ 1.25（f1 收尾：原 1.4）。
+- **被探测距离** `detectR = 7.2m × detectK`，`detectK = clamp(min(1, speedK / terrainK), 0.2, 1)` —— 上限 1（未隐蔽 7.2m），**隐蔽永远不会比不隐蔽更容易被发现**；掠食者 AI 的发现条件 `d < senseR` 改为用这个值；隐蔽中甩掉追击时休息 1.4s（未隐蔽 2.2s）；原礁石塔物理掩体 `hidden` 逻辑保留（完全看不见，3.2s）。
+- **自动解除**：`dash()` 冲刺、`eatFish()` 主动啃咬、`bitePlayer()` 被咬/受击（含护盾挡下）→ 立即 `setStealth(false)` 并 toast 原因。
+- **HUD**：`#hidden-tag` 显示「🫥 隐蔽中 · 体力 -10/s · 约 Ns · 海藻/珊瑚/礁石/开阔水域 ×系数 · 被察觉约 X.Xm」（N=剩余可维持秒数=⌈stamina/10⌉；X.Xm = 当前 detectR，手机窄屏允许换行），仅物理掩体时显示「🫥 掩体中 · 大鱼看不见你」；按钮 `.on` 高亮；玩家影子略微变淡。操作提示加了「H 隐蔽」。
+- **实测**（`__evo.hideInfo()`，最终代码）：
+  - 2.0 游戏秒（实际 game.time 2.03s，期间 2 次刷新采样）：体力 100 → 79.66，**-20.34 ≈ -10.0/s**。⚠ 无头 Chrome rAF≈11~12fps 且 `dt=min(0.05, rawDt)`，2s 墙钟只推进约 1.0~1.1 游戏秒（下降 10~13），真实 60fps 设备 2s 墙钟即 ~20。
+  - 探测距离（静止低 / 中速 / 高速，单位 m；f1 新系数）：海藻 `3.00 / 4.00 / 5.00`；珊瑚礁石 `3.86 / 5.14 / 6.43`；开阔 `6.00 / 7.20 / 7.20`（中/高速顶到 detectK=1 → 与未隐蔽相同，不更差）；同一地形 高速/中速 = **1.25×**；未开隐蔽恒 7.20m。低速/静止在任何地形都 < 7.2m（最差开阔 6.0m）。
+  - 自动解除：冲刺 on→off（dashT 0.2）；啃咬 on→off（eaten=1）；被咬 on→off（hp 100→91，invuln 清零后）；体力 3 开启 0.7s 墙钟后 on=false。
+  - 开关：按 `H` on=true 且按钮 `.on`；按钮 click 两次 on→off→on。`shots2/g2_hide.png`：HUD「🫥 隐蔽中 · 体力 -10/s · 约 9s · 海藻」，hidden-tag[594,207,846,239] 与 hud-tl 底 187 不重叠，隐蔽按钮与 dash 间距 16px，零报错。
+- **限制**：开阔水域中/高速（detectK 顶到 1）时隐蔽不再提供隐蔽收益（= 未隐蔽 7.2m）—— 隐蔽适合海藻/珊瑚礁里游，或在开阔水域静止/低速；海带 6m 判定取海带丛中心；`flora` 数据依赖 zones 懒加载（约 0.7s+build，之前按开阔水域算）。
+
+### 3) 海域分级解锁
+- **阈值** `ZONE_STAGE = { wreck:0, kelp:3, coral:6, canyon:9, core:0 }`：初始可进入 = 核心珊瑚礁（出生区）+ 沉船沙地；**海藻森林 stage≥3（第 4 形态）、珊瑚花园 stage≥6（第 7 形态）、深海岩廊 stage≥9（第 10 形态）**（当前 20 形态链；stage 为 0 基，提示里的 N=阈值+1）。`zoneNeed()/zoneUnlocked()/zoneAt()/zoneState()`。
+- **软边界**：每帧 `updatePlayer` 对未解锁海域用 `r+1.5m` 缓冲圈：若玩家在圈内 → 沿半径推到圈上，并只剔除指向圆内的速度分量（切向保留）→ 可贴边滑行，不会硬墙卡死；`_nearLocked` 记录最近未解锁海域。
+- **提示**：靠近未解锁海域（边界 10m 内）→ HUD `#zone-lock` 常驻显示「🔒 海藻森林 · 此海域需进化到第 4 形态解锁」+ toast（4s 节流）+ 警告音；`#zone-cur` 显示「🌊 当前海域：XXX」（取包含玩家的最小圆，否则「开阔海域」）。
+- **解锁提示**：`evolve()` 跨阈值时 `toast('进化！你现在是 XX · 🌊 解锁海域：海藻森林')` + jackpot；每区每局只提示一次（`zoneSeen`，`startGame` 重置）。
+- **小地图**：`drawMinimap()` 先画 5 个分区圆：已解锁各自颜色（沉船沙地 #DEAA66 / 海藻森林 #4FD07A / 珊瑚花园 #FF7F9F / 深海岩廊 #7F8CFF / 核心珊瑚礁 #5FE0E0）半透明填充 + 名称，当前所在区加强描边 + 「● 当前」；未解锁深色填充 + 灰色虚线 + 「🔒名称 / 第N形态解锁」。像素均值验证：海藻森林 锁定[71,87,100]→解锁[37,110,91]，珊瑚花园 [75,95,109]→[111,91,123]，深海岩廊 [59,81,96]→[60,101,167]。
+- **NPC**：保持全图刷鱼不动（简单方案：只限制玩家）；未解锁深区的掠食者/鱼群不受边界影响。
+- **实测**：
+  - stage=1，放进海藻森林圈内 → 立刻被推到 `dist=51.50`（r50+1.5），`inside=false`，`_nearLocked=海藻森林`，`#zone-lock` + toast 文案均为「🔒 海藻森林 · 此海域需进化到第 4 形态解锁」，`zone-cur=开阔海域`；按住朝圆心游 1.6s → dist=55.11 仍在外、alive=true（贴边滑开不卡死）。
+  - stage=1 推向珊瑚花园 → dist=50.65 > 47.5，提示「🔒 珊瑚花园 · 此海域需进化到第 7 形态解锁」。
+  - stage=10 放进深海岩廊 → `dist=14.14 < 60` 可进入，`zone-cur=深海岩廊`，`#zone-lock` 隐藏，5 区全 unlocked。
+  - 进化提示：stage 2→3「进化！你现在是 蓝吊鱼 · 🌊 解锁海域：海藻森林」；5→6「…笛鲷 · 🌊 解锁海域：珊瑚花园」；8→9「…狮子鱼 · 🌊 解锁海域：深海岩廊」。
+  - 截图：`shots2/g2_map.png`（1440×900，stage10 进珊瑚花园，小地图 5 区解锁着色 + 当前区高亮，HUD「🌊 当前海域：珊瑚花园」）、`shots2/g2_zone_lock.png`（stage1 海藻森林边界提示）、`shots2/g2_hide.png`（隐蔽 HUD）、`shots2/g2_eco.png`、`shots2/g2_eco_guard.png`、`shots2/g2_mobile.png`（390×844）。
+- **手机 390×844**：零报错（`__errs=0`）；`hud-tl[14,12,248,180]`、toast[98,188,293,234]、hidden-tag[52,252,338,284]、zone-lock[98,288,293,331]、lock-info[121,334,269,362]、btn-stealth[234,756,290,812]、btn-dash[300,744,374,818]、move-pad[12,615,182,726] 两两不相交，`scrollWidth=390`；点击 `#btn-stealth` 可开关隐蔽（触摸即 click）。
+- **限制**：区域是圆形近似（zones.js 半径）；仅玩家受软边界限制；stage 直接改大（非 evolve 路径）可进入但不会有「解锁」toast（`zoneSeen` 只在 evolve 时标记）；核心珊瑚礁与深海岩廊圆边有约 3.9m 重叠，`zoneAt` 取最小圆（r30 核心优先）。
+
+## s1：贴地保护（玩家 / NPC 鱼体不再穿进沙地）
+- **根因**：`updatePlayer` 的海床下限写死为 `env.seabedY(x,z) + 0.9`（旧常量逻辑，另有 `WORLD.yMin=-8.2` 仅作刷鱼范围）；鱼体根节点在体心，体高一半×scale 对中大型形态/大型 NPC 远大于 0.9（翻车鱼 4.87m、鲨鱼 2.79m、虎鲸 2.87m），贴底时鱼身下半截埋进沙面。NPC 巡游只按 `seabedY + len×0.22/0.25` 夹 `laneY`，`fish.js` 的 `f.y = laneY ± wobA` 起伏与 spawn/追逐/进食无 y 下限，底栖鱼同样会切进沙里。
+- **修复**：
+  - `fish.js`：新增 `fishHalfH(f) = (parts.H || len×0.4) × 0.5 × scale` 与 `floorMinY(f,x,z) = bounds.floorY(x,z) + fishHalfH(f) + 0.15`（海床函数由 main.js 注入 `fishSys.bounds.floorY = env.seabedY`）。`spawn()` 出生即夹；`update()` 在每条 `swim` 鱼（含 wobble / 水母上下 / 追逐 / 互食）算完位置后统一重夹 `f.y`、`f.laneY` 与 `root.position.y`；导出 `floorMinY/fishHalfH`。
+  - `main.js`：`playerMinY(x,z) = env.seabedY(x,z) + 体高一半×scale + 0.15` 取代常量 0.9；`updatePlayer` 主夹 + 海域软边界/礁石滑开后按新位置二次夹；`makePlayerFish` 换体（进化/开局）后立即抬高；`updateFishAI` 的鱼-鱼/鱼-人分离与末端 `laneY` 夹全部改用 `fishSys.floorMinY`；`__evo.playerMinY(x,z)` 供自动化读取。
+- **实测**（Chrome for Testing headless ANGLE Metal，1440×900 / 390×844，`tools/shot.py`，零 console/page 报错）：
+  - 玩家持续按「降」3s（`keydown 'e'`）：sardine `gap=0.442 = halfH 0.292+0.15`；clown `0.653 = 0.503+0.15`；sunfish（stage14）`5.020 = 4.870+0.15`；shark（stage18）`2.944 = 2.794+0.15`；orca（stage19）`3.020 = 2.870+0.15`；触底后 gap 全程恒定（不再变小），`player.y - playerMinY ≥ 0`。
+  - NPC 5 位置（sb −8.51/−8.11/−8.23/−8.39/−7.30）× 5 鱼种（clown/sunfish/shark/crab/stingray）：各 3s 采样 `min(f.y − seabed − halfH) ≥ 0.15`（全程未低于缓冲），`max|root.y − f.y| = 0`；鲨鱼追猎贴底 + 咬食 caught 动画实测 minClear 0.15。
+  - 自然刷鱼 8s soak：633 样本 minClear 7.5m、underFloor=0、npcEat 正常、`__errs=[]`。
+  - 截图：`shots2/s1_seabed.png`（stage14 翻车鱼在 (−8,2) 侧视贴底：y=−3.085，seabed=−8.105，gap=5.020；屏幕投影鱼底 567.1px / 沙面 570.7px，鱼身不埋沙）、`shots2/s1_mobile.png`（390×844，playerOverFloorMin 0、npcMinClear 0.15、零报错）。
+## s2：glb 鱼「没尾巴/没嘴巴/身体僵硬」修复（v4.6，分支 fish/s2）
+
+- **排查**：25 种鱼形 glb 的尾鳍都只有体长 5–15%（均值 10%）、尾高/体高 0.45–1.3，鳍 alpha 0.86–0.90 BLEND；口裂压形 k 0.55–0.60、暗线半宽 0.006–0.014、外延 1.26–1.32 → 手机分辨率下尾鳍/嘴几乎看不见。9 种异形（海龟/蝠鲼/水母…）无尾无嘴属造型。
+- **模型**（`tools/blender/build_fish.py` 的 `prepare_cfg` 统一处理，`build_fish_more.py` 复用）：尾鳍弦长 ×1.32（tuna 1.36 / sunfish 1.35 / angler 1.30 / barracuda·eel 1.25 / dolphin 1.22 / golden 1.20 / mahi 1.18 / shark·hammerhead·whaleshark 1.16）、展角 ×1.10（≤84°）、厚 ×1.15，骨架尾端同步；tuna 月牙尾 rmid 0.30→0.42；口裂 k×1.28、lip×1.55、w×1.40、sigma×1.10、rise×1.10、t_ext×1.12（≤1.55）；鳍材质 alpha +0.07（≤0.97，≥0.9 → fish.js 置 depthWrite）。重烘 25 种 glb+贴图+preview，`make_lite_glb.py` 重生 25 个 fish_m；`check_glb` 34/34 OK。
+  几何均值：尾长占比 10.0%→13.4%，尾高/体高 0.91→1.17；游戏内尾鳍像素/体长 sardine 8.6→16.1、tuna 11.2→31.1、grouper 22.7→40.9、butterfly 10.4→18.6。
+- **动画**（`fish.js` wagGlb + `main.js` 玩家分支；`min/fish.js`、`min/main.js` 重压）：6 骨 S 形行波 `GLB_BONE_AMP=[0.02,0.055,0.09,0.14,0.21,0.28]`、`GLB_BONE_LAG=0.62` rad/节；内部时钟角速度封顶 `GLB_WAVE_MAX=4.5` rad/s（旧 7–13）；转向弯身 `GLB_TURN_BEND=0.12` rad/节（按 `yawV`，尾端加权，`_bendS` 平滑衰减）；SWIM.ampK 低幅种类（河豚 0.22/翻车鱼 0.15/鲨 0.34/金枪鱼 0.28）只微动；25 种鱼形 glb 材质注入顶点着色器身体波（沿 glb x 行波、幅度 `GLB_WAVE_S=0.030`·aK·kSpd，不依赖骨骼数；异形骨架不注入）。
+  实测（0.5s 采样）：6 骨最大转角头→尾 1.3→11.6°（sardine），尾尖横摆 0.234 m vs 头端 0.003 m（71×）；yawV=6 时尾端弯身 ΔZ 0.064–0.38 m，松开 5–14 帧衰减到 <0.02 rad。
+- **验收**：`tools/s2_check.py`（真实 index.html，CDP）→ `shots2/s2_<kind>.png` ×34、`shots2/s2_check.png`（6 鱼 × 侧视/45° 拼图）、`shots2/s2_mouth_*.png`、`shots2/s2_report.json`、`shots2/s2_report.md`；全程零报错，`?lite=1` 同指标。`glb_ingame_check.html` 仍是 10/13（puffer/dolphin/shark 为改前既有 FAIL）。
+## w3：水面/水体重做（参考 ocean.html 海水方案，水下仰视）+ 三档降级（分支 fish/w3）
+
+- **水面 Shader（`reefwater.js` 重写，仍是经典脚本/全局 THREE）**：
+  - **6 组 Gerstner 波**顶点位移（λ 140/92/62/42/29/20 m，A 0.32/0.21/0.14/0.09/0.055/0.035 m，ΣA=0.85 m，ΣQ·k·A=0.70<1 防自交；ω=√(gk)）+ **像素级解析切线/副法线法线**（同一组 6 波在片段求 T/B/N，网格密度只影响位移轮廓）；平面 560×560 m。**f1 收尾**：片段先用 3 次不动点迭代做 Gerstner 逆映射（`q0=p; q←p−Σ dir·Q·A·cos(phase(q))`，p=位移后世界 xz）求基准点 q，再用 q 求相位/法线/crest（HS 验证：残余位移 0 次 max 7.3 m / mean 2.5 m → 3 次 max 0.41 m / mean 0.02 m）。
+  - **微观涟漪法线**：滚动 FBM 中心差分（尺度 0.085/0.31/0.95，2 倍频），`exp(-dist*0.011)` 距离衰减；三档 1/2/3 层（手机≤2）。
+  - **Snell 窗 / 全反射**：η=1.333 真实菲涅尔（rs/rp，F0≈0.02）；临界角外全反射到深水色（uDeepDark↔uDeepSide 按 R.y）；窗内 `refract(-V,-N,1.333)` 采样**共享程序化天空 `getSkyColor(d)`**（天顶/地平线渐变 + 米氏宽晕/近日暖晕/日盘 + y=1 平面滚动 FBM 云层，云层三档 1/2/3、蓝灰白不发白）。
+  - **波峰 SSS**（翡翠绿 `uSssCol(0.02,0.40,0.15)`，crest=smoothstep(0.40,0.95,hN)，随朝日朝向/Snell 窗/uSurge 调制）+ **浪尖白沫**（crest 阈值 × fbm 噪声）；**GGX 双高光**（粗糙度 0.045→0.22 随距离增粗防闪烁，仅窗内乘菲涅尔，封顶 1.6）。
+  - 远景 25% 预混水体色（主雾化/低饱和仍由 post uFogCol）；末尾 `#include <tonemapping_fragment>/<colorspace_fragment>`（进 HDR RT 时为空操作，ACES 仍由 post 吃）；保持 BackSide / 近水面 uFade(2.0→0.45m) / 相机≤SY-0.9。
+- **光柱协同**：参数沿用 v4.1（宽柔幕 0.26 + 宽高斯 0.52、无窄亮芯、0.30 系数）；新增 `uCrest` = 光柱所在 xz 的水面波高（JS 用同一组 Gerstner 参数 CPU 复算）+ 噪声 → `uPower = base·(0.74+0.37·act)`（均值 0.925 = 旧 0.85+0.15·sin，总亮度不变），并调制摆动幅度/shimmer/顶部暖色。水面 `uSurge` 驱动 SSS/白沫/云层微动；沙地焦散 uTime 保持（env.js 未动）。
+- **三档（`Q_PRESET.water` → `reefWater.setQuality(tier, preset)`；`qualityInfo().water`）**：low 48×48 / 微法线1 / 云1；medium 64×64 / 2 / 2；high 96×96 / 3 / 3；手机（`mobile:true`）网格≤48、微法线≤2、云≤2（手机 medium = 48×48/2/2）。层数变改 `defines.MICRO_LAYERS/CLOUD_LAYERS + needsUpdate`，网格变重建几何（dispose 旧）。运行时 high→low→high 零报错。
+- **实测（headless ANGLE Metal；`shots2/w3_report.md` 详细数据）**：
+  - 仰视水面 1280×800（pitch −0.9、玩家 y=15）：high 均值 (114,161,172) fps 14.9 calls 80 tris 278,986；medium (86,140,156) fps 19.1 calls 67 tris 265,726；low (58,116,140) fps 20.0 calls 67 tris 257,032；三者近白 0.00%、零报错；low 无屏幕空间光柱叠加故偏暗（v4.1 既有 uRays=0；手动 uRays 0.75 后均值 (117,162,172)≈high）。high 浪尖 G≥B 像素 4~8%（SSS 泛绿不泛白）。
+  - 手机 390×844 medium：仰视水面 (87,140,155) fps 15.0 calls 60 tris 103,921 buffer 312×675；常规水下 fps 10.1–11.9 calls 80 tris 132,850；近水面 y=29.2（相机夹 28.3）(78,131,132) 近白 0.00%（旧 (87,142,140) 0.00%，未回退）。
+  - 常规水下 1280×800 high：`shots2/w3_under.png` 均值 (57,106,111) 近白 0.01%，fps 15.4–17.4，calls 121 tris 356,936，零报错；与 `a1_water_after_d_high` (58,106,111) 一致。
+  - 截图：`shots2/w3_surface_high.png`、`w3_surface_medium.png`、`w3_surface_low.png`、`w3_surface_mobile.png`、`w3_under.png`、`w3_under_mobile.png`；`min/reefwater.js`、`min/main.js` 已重压。
+- **限制**：光柱与水面无真实遮挡（CPU 波高+噪声）；手机 high 也封顶 48×48/2/2；low 档 uRays=0 偏暗未改配置。（f1 收尾已把片段法线/crest 的相位改为逆映射后的基准点 q，不再是位移后 xz 的 ≤3 m 偏差。）
+
+## j1：glb 鱼「张嘴 / 咬合 / 咀嚼」动画（uJaw 顶点着色器 + 状态驱动，分支 fish/j1）
+
+- **着色器**（`fish.js` `buildGlbFish`/`injectWave`，与 s2 的顶点体波同一 `onBeforeCompile`；仅 25 种鱼形 glb 注入，9 种异形骨架与程序化鱼不变）：
+  - 每条鱼独立 `waveU = {phase, amp, vert, jaw, jawGeo, jawAmp}` → `uJaw`（0 闭 → 1 大张）互不串改，`f.jaw = built.glb.wave.jaw`（程序化/异形 `null`）。
+  - `uJawGeo = (躯干 x0, 躯干长, 口裂线 y, 半体高)`：`registerGlb` 取躯干 SkinnedMesh（材质名 `*_fin` 跳过）包围盒 → `y口裂 = yc − 0.10×体高`；`uJawAmp = 0.06×tpl.size.x`（×model.scale = **0.06×体长**）。25/25 鱼形 glb 的 jawGeo 与直接解析 glb JSON 一致。
+  - 顶点（`<skinning_vertex>` 后）：`u = (x−x0)/躯干长`，`w = smoothstep(0.55, 1.0, u)`（**仅头端 45%**）；`jm = (y−y口裂)/半体高`，`lo = smoothstep(0,0.45,−jm)`、`up = smoothstep(0,0.50,jm)`；`y −= w·lo·A·uJaw`（下颌下移）、`x += w·lo·A·0.22·uJaw`（前探）、`y += w·up·A·0.16·uJaw`（上颌微抬）。
+  - 片段（`<color_fragment>` 后，varying `vJawP`=变形前位置）：`fw = smoothstep(0.42,0.74,u)`、`band = 1−smoothstep(0.02, 0.10+0.22·fw, |jm|)`、`op = smoothstep(0.30,0.85,uJaw)` → `diffuseColor.rgb = mix(rgb, (0.075,0.016,0.02), op·fw·band·0.82)`：uJaw>0.3 时口裂暗线/口腔可读（无需重烘）。
+- **驱动** `fishSys.driveJaw(f, t, dt, fast)`（9/s 指数平滑 `1−e^(−9dt)`；`dt<=0` 不动）：普通 `0.04+0.04·sin(t·2+phase)`（0~0.08 呼吸）；冲刺/追猎（玩家 `dashT>0` 或 `ai=HUNT/ATTACK` 或 `dash>0`）`0.25+0.15·sin(t·8.5+phase)`；`_biteT>0`（0.66s 窗口）`0.92 张口待咬(0~0.22s) → 0.20（咬合①）→ 0.88（再张开）→ 0.20（咀嚼②）→ 0.50（余势）`；被咬 `_jawSoft>0` `0.22+0.05·sin(t·11)`（微张）。
+- **main.js 挂钩（仅 8 行，不改玩法数值）**：`updatePlayer` glb 分支调 `driveJaw(f, T, dt, player.dashT>0)`；`updateFishAI` 玩家猎物分支 `player.f._biteT=max(_,0.66)`（<0.55m 或距咬中半径 0.35m 内）、掠食者追猎分支 `f._biteT`（距咬中半径 0.55m 内）；`eatFish` 玩家 `_biteT=0.66`；`npcEat`/`bitePlayer` 掠食者 `_biteT=0.66`；`bitePlayer` 玩家 `_jawSoft=0.40`。`fish.js` `update` 的 swim 分支在 `wagGlb` 后对 NPC 调 `driveJaw(f,t,dt,false)`。
+- **实测**（`tools/j1_check.py`，真实 `index.html` headless ANGLE Metal，全程零报错；详见 `shots2/j1_report.md` / `j1_report*.json`）：
+  - 静止对比只改 `f.jaw.value` 0→1：grouper 整屏差分 **5.519%**（71,523 px），**headPx 71,523 / rearPx 0**（u<0.55 零差异，变暗 28,311 px ≫ 变亮 15,170 px）；clown 4.08%、tuna 4.13%、puffer 5.73%、angler 1.82%、shark 0.43%。
+  - 交付图 `shots2/j1_mouth_closed.png` / `j1_mouth_open.png`（1440×900，仅 uJaw 0/1）PNG 差分 **5.496%**（>0.5%），99.7% 在头端；`j1_mouth_pair.png` 头部裁切上下拼图；手机 390×844 同对 `j1_mouth_*_mobile.png` 1.326%。
+  - 真实主循环（每帧采样，1440×900）：普通 0.002~0.027；贴近可吃猎物（咬中半径 0.874m 外 0.2m 待咬）0.031→**0.913**；`__evo.eat` 0.915→0.786→0.611→0.447→回呼吸 0.119；`__evo.bite` 玩家 0.174~0.219 / 掠食者 0.333→0.817；追猎 ATTACK 0.138~0.327；`__evo.npcEat` 0.333→0.823；同种两条鱼 `a.jaw!==b.jaw`（a=0.77 时 b=0）。
+  - 手机 390×844（`assets/fish_m/`）：普通 0.017~0.052；待咬 0.055→0.918；进食 0.919→0.568→0.522（afterEat 0.022）；被咬 0.081~0.242 / 掠食者 0.333→0.823；追猎 0.043~0.356；npcEat 0.333→0.816；报错 0。
+  - 桌面不变差：HEAD vs 本分支 1440×900 startGame+6s 截图均值 RGB (57.8,107.5,112.2) vs (57.5,107.4,112.4)、近白 0.01% 对 0.01%、亮度 std 33.8 对 33.7、均零报错；glb 34/34。
+- **限制**：口裂线高度按「躯干包围盒中心下 0.10×体高」统一近似（未逐种烘焙 mouth.dz）；张口时下颌整块（口裂线以下）下移、上颌前部微抬，非真实关节蒙皮；「待咬」在咬中半径外 0.35m 内即触达（对 stage0 玩家 = 1.22m），进入后被 `eatFish` 立刻转为咀嚼；`min/fish.js`、`min/main.js` 已重压（node --check 通过）。
+
+## f1：v4.7 全量回归 + 收尾小修（分支 fish/f1b）
+
+- **全量回归脚本 `tools/f1_regression.py`**（真实 `index.html`，CDP headless + ANGLE Metal；`--base http://127.0.0.1:8797/index.html`；输出 `shots2/f1_regression.json` + `shots2/f1_regression.md`，逐项 PASS/FAIL）：桌面 1280×800 `?q=high`、手机 390×844 `?q=medium`、手机 390×844 `?q=high&lite=1` 三页；覆盖 A 开局（零报错 / `__glbReady=34` / `__envGlb 7/7 ok` / `__evoAudit()` 20/20 + preset 20/20 / 页面文本无「？」）、B 三档画质（qualityInfo + 水面 48/1/1、64/2/2、96/3/3；手机封顶 48/2/2）、C 进化链 stage 0→26（27 次 evolve：HUD 当前/下一形态名与 `STAGES` 一致、模型 kind=UI kind、`player.len=stage.len`、无「？」）、D 吃/被咬/张嘴（`__evo.eat` +1 经验/分数、`_biteT=0.66`、uJaw 0.82~0.84 张口→0.00~0.07 咬合；`__evo.bite` 扣血 22、`_jawSoft=0.4`、掠食者 uJaw→0.81~0.85）、E 隐蔽、F 海域解锁、G NPC 互食、H 图鉴、I `?q=high&lite=1` 顶点注入/水面着色器。**两次连续全量运行 152/152 子项 PASS**（`shots2/f1_regression.md`）。
+- **隐蔽系数（a）**：`STEALTH_TERRAIN_K.open 0.75 → 0.9`；`STEALTH_SPEED_HIGH 1.4 → 1.25`；`detectK = clamp(min(1, speedK / terrainK), 0.2, 1)`（**上限 1 = 未隐蔽 7.2m，隐蔽永不比不隐蔽更易被发现**）。探测距离：海藻 3.00/4.00/5.00、珊瑚 3.86/5.14/6.43、开阔 6.00/7.20/7.20（低/中/高速），未隐蔽恒 7.20m。HUD `#hidden-tag` 追加「×地形系数 · 被察觉约 X.Xm」（手机窄屏允许换行），开启 toast 文案同步。
+- **图鉴「可吃/危险」（b）**：新增 `speciesLenRange()` + `codexVerdict()` —— 不再按 `SPECIES[kind].len` 基准，改用 **玩家当前实际长度阈值**（`preyThr()`/`predThr()`，含狂暴 ×1.6）对比该种**实际出没体型区间**（猎物池 `clamp(player.len×[0.30,0.86], base×0.26, base×1.05)`；掠食池 `clamp(player.len×[1.16,1.72], base×0.50, base×1.70)`；事件鲨鱼 `base×0.55~1.0`；无池鱼种取基准）。四态：可吃 / 危险 / 看个体（区间跨阈值，`.st-mix` 金色）/ 不可吃；卡面「体型」显示实际区间，`title` 给出基准/区间/当前阈值。stage0 1.6m：可吃 11 / 看个体 11 / 危险 12（沙丁鱼/小丑鱼=可吃、鲨鱼/虎鲸/水母=危险、石斑鱼=看个体）；进化到 stage8 4.31m：可吃 15 / 看个体 10 / 危险 8 / 不可吃 1（水母 危险→可吃）。
+- **Gerstner 逆映射（c）**：`reefwater.js` 片段在求相位前做 3 次不动点迭代 `q0=p; q←p−Σ dir·Q·A·cos(phase(q))`（p=位移后世界 xz），法线/crest 改用 q；Node 同参校验：残余位移 max 7.33m / mean 2.48m（0 次）→ 2 次 max 0.93m → **3 次 max 0.41m / mean 0.02m**。
+- **顶点注入 + 水面着色器（d）**：`?q=high&lite=1`（手机 `assets/fish_m` 34/34 + `assets/env_m` 7/7）水面 high 封顶 48×48/2/2，玩家 glb 同时带 uJaw + 体波、NPC glb 9/9 带 wave，`renderer.info.programs=40`，零报错/零着色器警告；默认手机页（无 `?q`）auto→medium→headless fps<28 4s 自动降 low 正常、零报错。
+- **验收文件**：`shots2/f1_regression.md` / `f1_regression.json`、`f1_desk_start.png`、`f1_mob_start.png`、`f1_desk_codex.png`、`f1_mob_codex.png`、`f1_mobile_high_lite.png`；`min/main.js`、`min/reefwater.js` 已重压（node --check 通过）。

@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>glTF 鱼资产预览 · fish-evolve × Blender</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07161f; overflow: hidden; color: #cfeaf5;
+               font-family: -apple-system, "PingFang SC", "Helvetica Neue", ui-monospace, Menlo, monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 22px; top: 18px; pointer-events: none; text-shadow: 0 1px 3px #000a; }
+  #hud h1 { margin: 0 0 6px; font-size: 21px; font-weight: 650; letter-spacing: .3px; color: #f2fbff; }
+  #hud p { margin: 0; font-size: 12.5px; line-height: 1.55; color: #9fd0e2; max-width: 720px; }
+  #hud b { color: #ffd28a; font-weight: 600; }
+  #meta { position: fixed; right: 22px; top: 18px; min-width: 232px; max-width: 300px; max-height: calc(100vh - 36px);
+          overflow: hidden; padding: 10px 12px; font-size: 12px; line-height: 1.6;
+          background: rgba(4, 18, 26, .74); border: 1px solid #1e4c60; border-radius: 8px; pointer-events: none; }
+  #meta .row { display: flex; justify-content: space-between; gap: 16px; }
+  #meta .k { color: #7fb3c6; }
+  #meta .v { color: #f4fbff; }
+  #meta .sp { margin-top: 6px; padding-top: 6px; border-top: 1px solid #173c4d; color: #ffd28a; font-weight: 600; }
+  #meta.compact { font-size: 11.5px; line-height: 1.5; min-width: 0; width: 262px; max-width: 262px; }
+  #meta.compact .sp { margin-top: 0; padding-top: 0; border-top: 0; color: #cfeaf5; font-weight: 500; }
+  #meta .err { color: #ff8c7a; }
+  #hint { position: fixed; left: 22px; bottom: 16px; font-size: 12px; color: #6fa2b6; pointer-events: none; }
+  #err { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #ff8c7a; font-size: 14px;
+         background: #1b0b0bcc; padding: 10px 16px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <h1>fish-evolve × Blender 资产管线 · glTF 预览（骨骼蒙皮 + 游动 + 异形海洋动物）</h1>
+  <p>Blender 4.2 无头建模 → 细分高模 + 程序化材质 → Cycles CPU 烘焙 <b>1024²</b> BaseColor / Tangent Normal / Roughness →
+     低模 GLB（≤ 6000 三角，贴图内嵌）。鱼：<b>6 骨脊柱链蒙皮</b>，每帧相位从头→尾递增的正弦摆动（S 形扭动 + 尾鳍左右摇）。
+     <b>异形 9 种</b>（turtle / manta / stingray / jelly / octopus / squid / seahorse / crab / shrimp，build_exotic.py 生成）：每类自定义骨骼
+     （翼骨 3 节拍翼、腕骨、触手骨、尾链、螯/步足骨…），预览页按种类驱动各骨骼绕世界轴摆动；半透明部位（水母伞/口腕、鱿鱼鳍、虾、海马背鳍）用 BLEND。</p>
+</div>
+<div id="meta"></div>
+<div id="hint">拖拽旋转 · 滚轮缩放 · 空格暂停 · ?m=all 全部并排 · ?m=clown,tang · ?m=turtle,manta,jelly,octopus · &amp;cols=5 列数 · &amp;bones=1 显示骨骼 · &amp;t=0.85 冻结时间 · &amp;spin=0 停止自转 · &amp;swim=0 关游动</div>
+<div id="err"></div>
+
+<script src="../lib/three.min.js"></script>
+<script src="blender/third_party/GLTFLoader.js"></script>
+<script>
+/* fish-evolve glTF 资产预览页（经典脚本，无构建）。
+   用法: tools/gltf_preview.html?m=clown  |  ?m=clown,tang,tuna  |  ?m=all&cols=5
+   控制台: __gltf.stats / __gltf.pose(0) / __gltf.pause() / __gltf.resume() */
+(function () {
+  const SPECS = {
+    clown:     { zh: '小丑鱼', en: 'Clownfish' },
+    tang:      { zh: '蓝吊',   en: 'Blue tang' },
+    tuna:      { zh: '金枪鱼', en: 'Tuna' },
+    sardine:   { zh: '沙丁鱼', en: 'Sardine' },
+    butterfly: { zh: '蝴蝶鱼', en: 'Butterflyfish' },
+    angel:     { zh: '神仙鱼', en: 'Angelfish' },
+    yellowtail:{ zh: '真鲷',   en: 'Yellowtail' },
+    snapper:   { zh: '红笛鲷', en: 'Red snapper' },
+    grouper:   { zh: '石斑鱼', en: 'Grouper' },
+    lionfish:  { zh: '狮子鱼', en: 'Lionfish' },
+    puffer:    { zh: '河豚',   en: 'Puffer' },
+    dolphin:   { zh: '海豚',   en: 'Dolphin' },
+    shark:     { zh: '鲨鱼',   en: 'Shark' },
+    wrasse:    { zh: '隆头鱼', en: 'Wrasse' },
+    parrot:    { zh: '鹦嘴鱼', en: 'Parrotfish' },
+    triggerfish:{ zh: '小丑炮弹', en: 'Triggerfish' },
+    mahi:      { zh: '鲯鳅',   en: 'Mahi-mahi' },
+    barracuda: { zh: '梭鱼',   en: 'Barracuda' },
+    golden:    { zh: '金龙鱼', en: 'Golden arowana' },
+    eel:       { zh: '海鳗',   en: 'Eel' },
+    angler:    { zh: '鮟鱇鱼', en: 'Anglerfish' },
+    sunfish:   { zh: '翻车鱼', en: 'Sunfish' },
+    hammerhead:{ zh: '锤头鲨', en: 'Hammerhead shark' },
+    whaleshark:{ zh: '鲸鲨',   en: 'Whale shark' },
+    orca:      { zh: '虎鲸',   en: 'Orca' },
+    turtle:    { zh: '绿海龟', en: 'Green sea turtle', exo: true },
+    manta:     { zh: '蝠鲼',   en: 'Manta ray', exo: true },
+    stingray:  { zh: '刺鳐',   en: 'Stingray', exo: true },
+    jelly:     { zh: '水母',   en: 'Jellyfish', exo: true },
+    octopus:   { zh: '章鱼',   en: 'Octopus', exo: true },
+    squid:     { zh: '鱿鱼',   en: 'Squid', exo: true },
+    seahorse:  { zh: '海马',   en: 'Seahorse', exo: true },
+    crab:      { zh: '螃蟹',   en: 'Crab', exo: true },
+    shrimp:    { zh: '虾',     en: 'Shrimp', exo: true },
+  };
+  const ALL = Object.keys(SPECS);
+  const params = new URLSearchParams(location.search);
+  let names = (params.get('m') || 'clown').split(',').map(s => s.trim()).filter(Boolean);
+  if (names.indexOf('all') >= 0 || names.indexOf('*') >= 0) names = ALL.slice();
+  names = names.filter(s => SPECS[s]);
+  if (!names.length) names.push('clown');
+  const frozenT = params.has('t') ? parseFloat(params.get('t')) : null;
+  const showBones = params.get('bones') === '1';
+  const swimOn = params.get('swim') !== '0';
+  const spinSpeed = params.has('spin') ? parseFloat(params.get('spin')) : 0.55;
+
+  // ---- 游动动画参数：每根骨骼的 yaw 摆幅（rad）与沿脊柱链的相位滞后
+  const BONE_ORDER = ['bone_head', 'spine', 'spine2', 'tailbase', 'tail', 'tailfin'];
+  const BONE_AMP = { bone_head: 0.045, spine: 0.075, spine2: 0.105, tailbase: 0.145, tail: 0.20, tailfin: 0.30 };
+  const SWIM_W = 5.0;     // rad/s（周期 ≈ 1.26 s）
+  const SWIM_LAG = 0.85;  // 每节骨相位滞后 rad（头 → 尾累计 ≈ 4.25 rad，形成 S 形行波）
+
+  // ---- 异形海洋动物骨骼动画（build_exotic.py 生成的 GLB）：
+  // 每帧先把骨骼复位到 rest，再对指定骨骼叠加「绕世界轴」的旋转：x=绕前后轴（拍翼/抬螯，在 glTF Y-up 里），y=偏航，z=俯仰/横滚。
+  // 骨骼局部轴在载入时由 bind pose 世界四元数反算（见下方 ax），所以与骨骼朝向无关。
+  // 异形种类单模型默认机位（扁平的蝠鲼/刺鳐/螃蟹需要更高俯角；?az= / ?el= 可覆盖）
+  // 相机 az=0 是正侧面（相机在 +Z，鱼头朝 +X）；翼展/甲宽沿 Z 的种类（蝠鲼/刺鳐/螃蟹）需要 az≈1（近正面）才看得到全宽。
+  const EXO_VIEW = {
+    turtle: { az: 0.72, el: 0.42, dist: 2.30 }, manta: { az: 0.95, el: 0.82, dist: 2.60 }, stingray: { az: 0.95, el: 0.70, dist: 2.30 },
+    jelly: { az: 0.30, el: 0.10, dist: 2.40 }, octopus: { az: 0.55, el: 0.60, dist: 2.30 }, squid: { az: 0.32, el: 0.25, dist: 2.20 },
+    seahorse: { az: 0.30, el: 0.10, dist: 2.30 }, crab: { az: 0.95, el: 0.58, dist: 2.45 }, shrimp: { az: 0.32, el: 0.28, dist: 2.25 },
+  };
+  const _EXO_AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  const _exoQ = new THREE.Quaternion();
+  function exoReset(rig) {
+    for (let i = 0; i < rig.bones.length; i++) { rig.bones[i].quaternion.copy(rig.restQ[i]); rig.bones[i].scale.set(1, 1, 1); }
+  }
+  function exoRot(rig, name, ch, ang) {
+    const bi = rig.byName[name]; if (bi == null) return;
+    _exoQ.setFromAxisAngle(rig.ax[bi][ch], ang);
+    rig.bones[bi].quaternion.multiply(_exoQ);
+  }
+  function exoScale(rig, name, sx, sy, sz) { const bi = rig.byName[name]; if (bi != null) rig.bones[bi].scale.set(sx, sy, sz); }
+
+  const EXO_ANIM = {
+    // 绿海龟：前鳍上下拍 + 水平划水，后鳍跟随，头颈轻摆
+    turtle(rig, t) {
+      const w = 2.6, s = Math.sin(w * t), c = Math.cos(w * t), s2 = Math.sin(w * t + 1.5);
+      exoRot(rig, 'flipper_L', 'x', 0.50 * s); exoRot(rig, 'flipper_L', 'y', 0.16 * c);
+      exoRot(rig, 'flipper_R', 'x', -0.50 * s); exoRot(rig, 'flipper_R', 'y', -0.16 * c);
+      exoRot(rig, 'hind_L', 'x', 0.20 * s2); exoRot(rig, 'hind_R', 'x', -0.20 * s2);
+      exoRot(rig, 'neck', 'y', 0.10 * Math.sin(0.9 * t));
+    },
+    // 蝠鲼：左右翼 3 节依次上下拍（相位向内滞后），鞭尾摆
+    manta(rig, t) {
+      const w = 1.8;
+      for (let k = 1; k <= 3; k++) {
+        const a = (k === 1 ? 0.55 : 0.42) * Math.sin(w * t - (k - 1) * 0.55);
+        exoRot(rig, 'wing_L' + k, 'x', a); exoRot(rig, 'wing_R' + k, 'x', -a);
+      }
+      exoRot(rig, 'tail1', 'y', 0.12 * Math.sin(1.1 * t)); exoRot(rig, 'tail2', 'y', 0.18 * Math.sin(1.1 * t - 0.7));
+    },
+    // 刺鳐：体盘两节翼骨起伏，长鞭尾摆
+    stingray(rig, t) {
+      const w = 2.4;
+      for (let k = 1; k <= 2; k++) {
+        const a = (k === 1 ? 0.24 : 0.30) * Math.sin(w * t - (k - 1) * 0.6);
+        exoRot(rig, 'wing_L' + k, 'x', a); exoRot(rig, 'wing_R' + k, 'x', -a);
+      }
+      exoRot(rig, 'tail1', 'y', 0.16 * Math.sin(1.4 * t)); exoRot(rig, 'tail2', 'y', 0.24 * Math.sin(1.4 * t - 0.8));
+    },
+    // 水母：伞盖整体脉动（root 骨缩放）+ 4 象限触手摆动
+    jelly(rig, t) {
+      const p = Math.sin(2.2 * t);
+      exoScale(rig, 'root', 1 - 0.045 * p, 1 + 0.075 * p, 1 - 0.045 * p);
+      const nm = ['tentA', 'tentB', 'tentC', 'tentD'];
+      for (let k = 0; k < 4; k++) {
+        exoRot(rig, nm[k], 'x', 0.16 * Math.sin(1.3 * t + k * 1.6));
+        exoRot(rig, nm[k], 'z', 0.12 * Math.sin(0.9 * t + k * 2.1 + 0.5));
+      }
+    },
+    // 章鱼：8 条腕各 2 节左右摆 + 轻微上下
+    octopus(rig, t) {
+      for (let k = 1; k <= 8; k++) {
+        const ph = k * 0.8;
+        exoRot(rig, 'arm' + k + '_1', 'z', 0.15 * Math.sin(1.5 * t + ph));
+        exoRot(rig, 'arm' + k + '_2', 'z', 0.22 * Math.sin(1.5 * t + ph - 0.7));
+        exoRot(rig, 'arm' + k + '_1', 'x', 0.06 * Math.sin(1.1 * t + k));
+      }
+      exoRot(rig, 'head', 'y', 0.06 * Math.sin(0.9 * t));
+    },
+    // 鱿鱼：外套膜脉动（mantle 骨缩放），尾鳍轻拍，短腕/长触腕摆
+    squid(rig, t) {
+      const p = Math.sin(2.4 * t);
+      exoScale(rig, 'mantle', 1 - 0.05 * p, 1 + 0.07 * p, 1 - 0.05 * p);
+      exoRot(rig, 'fin_L', 'x', 0.30 * Math.sin(2.2 * t)); exoRot(rig, 'fin_R', 'x', -0.30 * Math.sin(2.2 * t));
+      exoRot(rig, 'tent_L', 'z', 0.08 * Math.sin(2.6 * t)); exoRot(rig, 'tent_R', 'z', -0.08 * Math.sin(2.6 * t));
+      exoRot(rig, 'arms', 'y', 0.07 * Math.sin(2.0 * t));
+    },
+    // 海马：卷尾 3 节左右摆 + 轻卷，背鳍高频扇动，头点动
+    seahorse(rig, t) {
+      exoRot(rig, 'tail_1', 'y', 0.12 * Math.sin(1.5 * t));
+      exoRot(rig, 'tail_2', 'y', 0.18 * Math.sin(1.5 * t - 0.6));
+      exoRot(rig, 'tail_3', 'y', 0.24 * Math.sin(1.5 * t - 1.2));
+      exoRot(rig, 'tail_2', 'z', 0.08 * Math.sin(0.8 * t));
+      exoRot(rig, 'fin', 'y', 0.32 * Math.sin(9.0 * t));
+      exoRot(rig, 'head', 'z', 0.07 * Math.sin(1.1 * t));
+      exoRot(rig, 'head', 'y', 0.08 * Math.sin(0.8 * t));
+    },
+    // 螃蟹：双螯抬举/开合，左右步足交替，身体轻摇
+    crab(rig, t) {
+      exoRot(rig, 'claw_L', 'z', 0.20 * Math.sin(1.5 * t)); exoRot(rig, 'claw_L', 'x', 0.14 * Math.sin(1.5 * t + 0.4));
+      exoRot(rig, 'claw_R', 'z', -0.20 * Math.sin(1.5 * t + 0.5)); exoRot(rig, 'claw_R', 'x', -0.14 * Math.sin(1.5 * t + 0.1));
+      exoRot(rig, 'leg_L', 'z', 0.12 * Math.sin(3.0 * t)); exoRot(rig, 'leg_R', 'z', -0.12 * Math.sin(3.0 * t));
+      exoRot(rig, 'root', 'x', 0.045 * Math.sin(1.4 * t)); exoRot(rig, 'root', 'y', 0.05 * Math.sin(0.7 * t));
+    },
+    // 虾：腹部两节 + 尾扇弹跳式屈伸，头/根轻摆
+    shrimp(rig, t) {
+      exoRot(rig, 'head', 'y', 0.05 * Math.sin(2.2 * t));
+      exoRot(rig, 'abd_1', 'z', 0.14 * Math.sin(3.2 * t));
+      exoRot(rig, 'abd_2', 'z', 0.18 * Math.sin(3.2 * t - 0.6));
+      exoRot(rig, 'tailfan', 'z', 0.22 * Math.sin(3.2 * t - 1.1));
+      exoRot(rig, 'root', 'x', 0.05 * Math.sin(1.6 * t));
+    },
+  };
+
+  const cv = document.getElementById('c');
+  const errBox = document.getElementById('err');
+  function fail(msg) { errBox.style.display = 'block'; errBox.textContent = msg; console.error(msg); }
+
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x07161f);
+  scene.fog = new THREE.FogExp2(0x07161f, 0.02);
+
+  // 程序化环境贴图（上亮下暗），让 PBR 材质有反射层次
+  (function env() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#d6eefa'); g.addColorStop(0.42, '#5f9db6'); g.addColorStop(0.6, '#1c4a5c'); g.addColorStop(1, '#061218');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    pm.dispose(); tex.dispose();
+  })();
+
+  scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x0a1a22, 0.55));
+  const key = new THREE.DirectionalLight(0xfff4e2, 2.0); key.position.set(2.2, 3.4, 3.8); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x7fb8dc, 0.7); fill.position.set(-3.5, -0.8, 2.2); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0x9fd6ff, 1.3); rim.position.set(-2.4, 2.2, -3.6); scene.add(rim);
+
+  const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.05, 200);
+  const camState = { az: 0.30, el: 0.17, dist: 2.05, tx: 0.0 };
+
+  const loader = new THREE.GLTFLoader();
+  const root = new THREE.Group();
+  scene.add(root);
+  const pivots = [];
+  const stats = { models: [], errors: [] };
+  window.__gltf = {
+    stats, scene, camera, renderer, pivots, paused: false, showBones, swimOn,
+    pause() { this.paused = true; }, resume() { this.paused = false; },
+    pose(i) {
+      const p = pivots[i]; const rig = p && p.userData.rig;
+      if (!rig) return null;
+      const o = {};
+      rig.bones.forEach((b) => { o[b.name] = [+b.quaternion.x.toFixed(4), +b.quaternion.y.toFixed(4), +b.quaternion.z.toFixed(4), +b.quaternion.w.toFixed(4)]; });
+      const v = new THREE.Vector3();
+      rig.bones[rig.bones.length - 1].getWorldPosition(v);
+      return { name: p.userData.name, mode: rig.mode, bones: o, tailHead: v.toArray().map((n) => +n.toFixed(4)) };
+    },
+  };
+
+  // ---- 网格布局：单行（≤4 条）或按 cols 排成多行网格，相机按网格包围盒取景
+  const n = names.length;
+  const aspect = window.innerWidth / window.innerHeight;
+  let cols = parseInt(params.get('cols') || '0', 10) || 0;
+  if (!cols) cols = n <= 4 ? n : Math.min(n, Math.max(2, Math.round(Math.sqrt(n * aspect))));
+  cols = Math.max(1, Math.min(cols, n));
+  const rowsN = Math.ceil(n / cols);
+  // 多鱼网格：默认正对鱼身侧面（az=0）避免透视把网格拧斜；单鱼保留 3/4 视角
+  const multi = n > 4;
+  const hasExo = names.some((k) => SPECS[k].exo);
+  camState.az = params.has('az') ? parseFloat(params.get('az')) : (multi ? (hasExo ? 0.62 : 0.0) : 0.30);
+  camState.el = params.has('el') ? parseFloat(params.get('el')) : (multi ? (hasExo ? 0.36 : 0.05) : 0.17);
+  if (!multi && !params.has('az') && !params.has('el') && EXO_VIEW[names[0]]) { camState.az = EXO_VIEW[names[0]].az; camState.el = EXO_VIEW[names[0]].el; }
+  const SX = 1.28, SY = 1.34;
+  const FOV_HALF = THREE.MathUtils.degToRad(15);
+  const gridW = (cols - 1) * SX + 1.15;
+  const gridH = (rowsN - 1) * SY + 1.05;
+  // 多鱼模式右侧有信息面板：取景只算可用宽度，并平移视线中心让网格落在面板左侧
+  const panelW = multi ? 320 : 0;
+  const usableW = Math.max(200, window.innerWidth - panelW);
+  const usableAspect = usableW / window.innerHeight;
+  camState.dist = n === 1 ? 2.05 : Math.max(2.05, Math.max(gridW / (2 * Math.tan(FOV_HALF) * usableAspect), gridH / (2 * Math.tan(FOV_HALF))) * 1.07);
+  if (n === 1 && EXO_VIEW[names[0]] && EXO_VIEW[names[0]].dist) camState.dist = EXO_VIEW[names[0]].dist;
+  camState.tx = multi ? (panelW / window.innerWidth) * (camState.dist * Math.tan(FOV_HALF) * aspect) : 0.0;
+
+  const UPV = new THREE.Vector3(0, 1, 0);
+  const _q = new THREE.Quaternion();
+  const _q2 = new THREE.Quaternion();
+  const _v1 = new THREE.Vector3();
+  const _v2 = new THREE.Vector3();
+  const _v3 = new THREE.Vector3();
+
+  names.forEach((name, i) => {
+    const url = '../assets/fish/' + name + '.glb';
+    const row = Math.floor(i / cols);
+    const rowStart = row * cols;
+    const rowCount = Math.min(cols, n - rowStart);
+    const col = i - rowStart;
+    const px = (col - (rowCount - 1) / 2) * SX;
+    const py = ((rowsN - 1) / 2 - row) * SY;
+    loader.load(url, (gltf) => {
+      const obj = gltf.scene;
+      let tris = 0, meshes = 0, skinnedCount = 0;
+      const maps = {};
+      const skinned = [];
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        meshes++;
+        if (o.isSkinnedMesh) { skinnedCount++; skinned.push(o); }
+        const g = o.geometry;
+        tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => {
+          for (const [slot, tex] of [['map', m.map], ['normalMap', m.normalMap], ['roughnessMap', m.roughnessMap], ['metalnessMap', m.metalnessMap]]) {
+            if (tex && tex.image) {
+              tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+              maps[slot] = tex.image.width + '×' + tex.image.height;
+            }
+          }
+          m.envMapIntensity = 0.85;
+        });
+      });
+
+      // ---- 找到 skeleton 骨骼：鱼（6 骨脊柱链）记录「绕世界竖直轴摆尾」的局部轴；异形种类记录 x/y/z 三个世界轴的局部轴
+      let rig = null;
+      if (skinned.length) {
+        obj.updateMatrixWorld(true);
+        const bones = skinned[0].skeleton.bones;
+        const restQ = [], axis = [], amps = [], phases = [], ax = [], byName = {};
+        const wq = new THREE.Quaternion();
+        const classic = bones.some((b) => BONE_ORDER.indexOf(b.name) >= 0);
+        bones.forEach((b, bi) => {
+          b.getWorldQuaternion(wq);
+          const inv = wq.clone().invert();
+          restQ.push(b.quaternion.clone());
+          byName[b.name] = bi;
+          const a3 = {
+            x: _EXO_AX.x.clone().applyQuaternion(inv).normalize(),
+            y: _EXO_AX.y.clone().applyQuaternion(inv).normalize(),
+            z: _EXO_AX.z.clone().applyQuaternion(inv).normalize(),
+          };
+          ax.push(a3);
+          axis.push(a3.y);
+          const ord = BONE_ORDER.indexOf(b.name);
+          amps.push(BONE_AMP[b.name] != null ? BONE_AMP[b.name] : 0.03);
+          phases.push((ord >= 0 ? ord : Math.min(bi, BONE_ORDER.length - 1)) * SWIM_LAG);
+        });
+        rig = { bones, restQ, axis, ax, byName, amps, phases, mode: classic ? 'fish' : 'exo', dims: '?', chain: bones.map((b) => b.name) };
+      }
+
+      // ---- 异形种类（非 6 骨鱼脊柱链）：预览统一缩放到最大边 ≈ 1.0，避免 2.4 宽的蝠鲼撑出格子（仅预览，不改 GLB）
+      if (SPECS[name] && SPECS[name].exo) {
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        const sz = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(sz.x, sz.y, sz.z);
+        if (maxDim > 0.01 && maxDim < 50) obj.scale.setScalar(1.0 / maxDim);
+      }
+
+      const pivot = new THREE.Group();
+      pivot.add(obj);
+      pivot.position.set(px, py, 0);
+      pivot.userData = { name, phase: i * 1.7, baseY: py, rig };
+      root.add(pivot);
+      pivots.push(pivot);
+
+      // ---- 可选：骨骼可视化（黄线 + 关节点）
+      if (showBones && rig) {
+        const grp = new THREE.Group();
+        const nb = rig.bones.length;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nb * 6), 3));
+        const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffd166, depthTest: false, transparent: true, opacity: 0.95 }));
+        line.frustumCulled = false; line.renderOrder = 30;
+        grp.add(line);
+        const dotGeo = new THREE.SphereGeometry(1, 10, 8);
+        const dotMat = new THREE.MeshBasicMaterial({ color: 0xffe08a, depthTest: false, transparent: true, opacity: 0.95 });
+        const diaGeo = new THREE.OctahedronGeometry(1, 0);
+        const diaMat = new THREE.MeshBasicMaterial({ color: 0xffc94d, depthTest: false, transparent: true, opacity: 0.80 });
+        const dots = [], dias = [];
+        for (let k = 0; k < nb; k++) {
+          const d = new THREE.Mesh(dotGeo, dotMat); d.renderOrder = 32; grp.add(d); dots.push(d);
+          const o = new THREE.Mesh(diaGeo, diaMat); o.renderOrder = 31; grp.add(o); dias.push(o);
+        }
+        rig.viz = { grp, geo, dots, dias };
+        scene.add(grp);
+      }
+
+      const st = { name, tris: Math.round(tris), meshes, skinned: skinnedCount, bones: rig ? rig.bones.length : 0, maps, mode: rig ? rig.mode : 'static' };
+      stats.models.push(st);
+      fetch(url, { method: 'HEAD' }).then((r) => {
+        const bytes = parseInt(r.headers.get('Content-Length') || '0', 10);
+        st.bytes = bytes; renderMeta();
+      }).catch(() => renderMeta());
+      renderMeta();
+      if (stats.models.length === n) window.__ready = true;
+    }, undefined, (e) => {
+      stats.errors.push(name + ': ' + (e && e.message ? e.message : e));
+      fail('加载失败 ' + url);
+    });
+  });
+
+  function renderMeta() {
+    const el = document.getElementById('meta');
+    const compact = n > 4;
+    el.className = compact ? 'compact' : '';
+    let h = '';
+    if (compact) {
+      let totTris = 0, totBones = 0, loaded = 0;
+      for (const st of stats.models) { totTris += st.tris; totBones += st.bones; if (st.bones) loaded++; }
+      h += '<div class="row"><span class="k">鱼种</span><span class="v">' + stats.models.length + ' / ' + n + ' 已加载</span></div>';
+      h += '<div class="row"><span class="k">三角面合计</span><span class="v">' + totTris.toLocaleString() + '</span></div>';
+      h += '<div class="row"><span class="k">蒙皮</span><span class="v">' + loaded + ' 条 · 骨合计 ' + totBones + '</span></div>';
+    }
+    for (const name of names) {
+      const sp = SPECS[name], st = stats.models.find((s) => s.name === name);
+      if (!st) { h += '<div class="' + (compact ? 'row' : 'sp') + '">' + (compact ? '<span class="k">' + sp.zh + '</span><span class="v">加载中…</span>' : sp.zh + ' ' + sp.en + ' · 加载中…') + '</div>'; continue; }
+      if (compact) {
+        h += '<div class="row"><span class="k">' + sp.zh + ' ' + sp.en + '</span><span class="v">' + st.tris.toLocaleString() + ' 三角 · ' + (st.bones ? st.bones + ' 骨' : '无骨') + '</span></div>';
+      } else {
+        h += '<div class="sp">' + sp.zh + ' ' + sp.en + '</div>';
+        h += '<div class="row"><span class="k">模型</span><span class="v">assets/fish/' + name + '.glb' + (st.bytes ? ' · ' + (st.bytes / 1024).toFixed(0) + ' KB' : '') + '</span></div>';
+        h += '<div class="row"><span class="k">三角面</span><span class="v">' + st.tris.toLocaleString() + '</span></div>';
+        h += '<div class="row"><span class="k">骨骼</span><span class="v">' + st.bones + ' 根 · SkinnedMesh ×' + st.skinned + (st.mode === 'exo' ? ' · 异形骨架' : '') + '</span></div>';
+        h += '<div class="row"><span class="k">BaseColor</span><span class="v">' + (st.maps.map || '—') + '</span></div>';
+        h += '<div class="row"><span class="k">Normal</span><span class="v">' + (st.maps.normalMap || '—') + '</span></div>';
+        h += '<div class="row"><span class="k">Roughness</span><span class="v">' + (st.maps.roughnessMap || '—') + '</span></div>';
+      }
+    }
+    if (stats.errors.length) h += '<div class="row"><span class="k err">错误</span><span class="v err">' + stats.errors.length + '</span></div>';
+    el.innerHTML = h;
+  }
+  renderMeta();
+
+  // ---- 交互：拖拽环绕 / 滚轮缩放 / 空格暂停
+  let dragging = false, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  window.addEventListener('pointerup', () => { dragging = false; });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    camState.az -= (e.clientX - lx) * 0.006;
+    camState.el = Math.max(-1.1, Math.min(1.1, camState.el + (e.clientY - ly) * 0.005));
+    lx = e.clientX; ly = e.clientY;
+  });
+  cv.addEventListener('wheel', (e) => { camState.dist = Math.max(0.9, Math.min(14, camState.dist * (1 + Math.sign(e.deltaY) * 0.08))); e.preventDefault(); }, { passive: false });
+  window.addEventListener('keydown', (e) => { if (e.code === 'Space') { window.__gltf.paused = !window.__gltf.paused; e.preventDefault(); } });
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  function updateBoneViz() {
+    if (!showBones) return;
+    const r = Math.max(0.006, camState.dist * 0.0045);
+    for (const p of pivots) {
+      const rig = p.userData.rig;
+      if (!rig || !rig.viz) continue;
+      const pos = rig.viz.geo.attributes.position;
+      const nb = rig.bones.length;
+      for (let i = 0; i < nb; i++) {
+        rig.bones[i].getWorldPosition(_v1);
+        if (i + 1 < nb) {
+          rig.bones[i + 1].getWorldPosition(_v2);
+        } else if (nb > 1) {
+          rig.bones[i - 1].getWorldPosition(_v3);
+          _v2.copy(_v1).add(_v1.clone().sub(_v3).multiplyScalar(2.0));   // 末节骨骼按前一节方向延长，盖住尾鳍
+        } else {
+          _v2.copy(_v1).add(_v3.set(0, 0.2, 0));
+        }
+        pos.setXYZ(i * 2, _v1.x, _v1.y, _v1.z);
+        pos.setXYZ(i * 2 + 1, _v2.x, _v2.y, _v2.z);
+        rig.viz.dots[i].position.copy(_v1);
+        rig.viz.dots[i].scale.setScalar(r * 1.25);
+        // 菱形骨体：中点 + 沿骨方向的八面体
+        const dia = rig.viz.dias[i];
+        const dx = _v2.x - _v1.x, dy = _v2.y - _v1.y, dz = _v2.z - _v1.z;
+        const len = Math.max(1e-4, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        dia.position.set(_v1.x + dx * 0.5, _v1.y + dy * 0.5, _v1.z + dz * 0.5);
+        dia.quaternion.setFromUnitVectors(UPV, _v3.set(dx / len, dy / len, dz / len));
+        dia.scale.set(r * 1.5, len * 0.5, r * 1.5);
+      }
+      pos.needsUpdate = true;
+      rig.viz.geo.computeBoundingSphere();
+    }
+  }
+
+  let simT = 0, lastNow = performance.now();
+  function frame() {
+    requestAnimationFrame(frame);
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000)); lastNow = now;
+    if (!window.__gltf.paused) simT += dt;
+    const t = frozenT !== null ? frozenT : simT;
+    for (const p of pivots) {
+      p.rotation.y = t * spinSpeed + p.userData.phase;
+      p.position.y = p.userData.baseY + Math.sin(t * 1.25 + p.userData.phase) * 0.016;
+      const rig = p.userData.rig;
+      if (rig && swimOn) {
+        if (rig.mode === 'exo') {
+          exoReset(rig);
+          const fn = EXO_ANIM[p.userData.name];
+          if (fn) fn(rig, t + p.userData.phase, p.userData.phase);
+        } else {
+          for (let i = 0; i < rig.bones.length; i++) {
+            // 相位从头→尾递增、摆幅向尾端增大：bone_head 轻摆，tailfin 幅度最大 → 身体 S 形扭动 + 尾鳍左右摇
+            const ang = rig.amps[i] * Math.sin(SWIM_W * t - rig.phases[i] + p.userData.phase);
+            _q.setFromAxisAngle(rig.axis[i], ang);
+            rig.bones[i].quaternion.copy(rig.restQ[i]).multiply(_q);
+          }
+        }
+      }
+    }
+    if (showBones) { root.updateMatrixWorld(true); updateBoneViz(); }
+    camera.position.set(
+      camState.tx + camState.dist * Math.cos(camState.el) * Math.sin(camState.az),
+      camState.dist * Math.sin(camState.el),
+      camState.dist * Math.cos(camState.el) * Math.cos(camState.az)
+    );
+    camera.lookAt(camState.tx, 0, 0);
+    renderer.render(scene, camera);
+  }
+  frame();
+})();
+</script>
+</body>
+</html>

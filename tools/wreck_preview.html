@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>沉船预览 / wreck preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05161d; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #tag { position: fixed; left: 10px; top: 8px; color: #9fd4e8; font: 12px/1.5 ui-monospace, Menlo, monospace; opacity: .82; white-space: pre; text-shadow: 0 1px 2px #000; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tag"></div>
+<script src="../lib/three.min.js"></script>
+<script src="../wreck.js"></script>
+<script>
+/* 沉船预览页（不影响游戏）。
+   用法： wreck_preview.html#el=16&az=48&dist=42&tx=1&ty=3.2&tz=0
+   控制台： __wk.setView({el:20,az:170,dist:46}); __wk.ready; __wk.diag */
+(function () {
+  const W = window, H0 = W.innerWidth, H1 = W.innerHeight;
+  const cv = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(W.devicePixelRatio || 1, 2));
+  renderer.setSize(H0, H1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x06222b);
+  scene.fog = new THREE.FogExp2(0x06222b, 0.007);
+
+  // 程序化环境贴图（上亮下暗，带一点青绿）
+  (function env() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#cfeeea'); g.addColorStop(0.42, '#5fa3ad'); g.addColorStop(0.58, '#1f5560'); g.addColorStop(1, '#08191d');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    pm.dispose(); tex.dispose();
+  })();
+
+  const hemi = new THREE.HemisphereLight(0xa9dcea, 0x1b2a22, 0.62); scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xfff0d8, 2.5); key.position.set(14, 28, 22); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x58a8c8, 1.25); fill.position.set(-18, 14, -22); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xd6ebee, 1.45); rim.position.set(-8, 17, -30); scene.add(rim);
+
+  // 小噪声（沙地贴图）
+  function h2(ix, iy) { let n = (ix * 374761393 + iy * 668265263) | 0; n = (n ^ (n >>> 13)) | 0; n = (n * 1274126177) | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967295; }
+  function vn(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = h2(ix, iy), b = h2(ix + 1, iy), c = h2(ix, iy + 1), d = h2(ix + 1, iy + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function sandCanvas() {
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+      const u = px / S, v = py / S;
+      const rip = Math.sin((v * 7 + 0.55 * Math.sin(u * Math.PI * 2) + 0.7 * (vn(u * 3, v * 3) - 0.5)) * Math.PI * 2);
+      const n1 = vn(u * 90, v * 90), n2 = vn(u * 14 + 3.1, v * 14 + 1.7);
+      const t = 0.80 + 0.10 * rip + 0.10 * (n2 - 0.5) + 0.09 * (n1 - 0.5);
+      const k = (py * S + px) * 4;
+      d[k] = Math.min(255, 170 * t); d[k + 1] = Math.min(255, 152 * t); d[k + 2] = Math.min(255, 112 * t); d[k + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+  const sandTex = new THREE.CanvasTexture(sandCanvas());
+  sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping; sandTex.repeat.set(14, 14);
+  sandTex.colorSpace = THREE.SRGBColorSpace; sandTex.anisotropy = 4;
+  const sandMat = new THREE.MeshStandardMaterial({ map: sandTex, color: 0x8b7d64, roughness: 0.97, metalness: 0.0 });
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(320, 320, 1, 1), sandMat);
+  sand.rotation.x = -Math.PI / 2; sand.position.y = 0; scene.add(sand);
+  // 沙丘：把低舷（+z）埋起来，营造半埋效果（只属于预览场景）
+  const moundGeo = new THREE.SphereGeometry(1, 20, 12);
+  const mounds = [[-9.5, 1.25, 5.4, 7.2, 1.18, 3.1], [-1.5, 1.45, 5.8, 8.4, 1.36, 3.3], [6.8, 1.1, 5.2, 6.6, 1.02, 2.9],
+    [-13.6, 0.9, 4.6, 4.2, 0.95, 2.4], [12.4, 0.95, 4.6, 3.6, 0.9, 2.3], [1.0, 0.62, 10.9, 6.2, 0.75, 2.2],
+    [-7.0, 0.5, 9.8, 4.4, 0.5, 1.9], [8.6, 0.45, 9.6, 3.8, 0.46, 1.8]];
+  for (const m of mounds) {
+    const s = new THREE.Mesh(moundGeo, sandMat);
+    s.position.set(m[0], -m[4] * 0.42, m[2]); s.scale.set(m[3], m[4], m[5]);
+    scene.add(s);
+  }
+
+  // 沉船
+  const wreck = DSF.buildWreck({ mobile: false });
+  scene.add(wreck.group);
+
+  const camera = new THREE.PerspectiveCamera(30, H0 / H1, 0.2, 400);
+  const view = { el: 16, az: 48, dist: 42, tx: 1.0, ty: 3.2, tz: 0 };
+  function setView(v) {
+    Object.assign(view, v || {});
+    const e = view.el * Math.PI / 180, a = view.az * Math.PI / 180;
+    camera.position.set(view.tx + view.dist * Math.cos(e) * Math.sin(a), view.ty + view.dist * Math.sin(e), view.tz + view.dist * Math.cos(e) * Math.cos(a));
+    camera.lookAt(view.tx, view.ty, view.tz);
+  }
+  // 解析 hash
+  const q = new URLSearchParams(location.hash.replace(/^#/, ''));
+  for (const k of ['el', 'az', 'dist', 'tx', 'ty', 'tz']) if (q.get(k) !== null && isFinite(parseFloat(q.get(k)))) view[k] = parseFloat(q.get(k));
+  setView();
+
+  const tag = document.getElementById('tag');
+  const d = wreck.diag;
+  let triTxt = ''; for (const k in d.triCounts) triTxt += '\n  ' + k + ': ' + d.triCounts[k];
+  tag.textContent = 'wreck  tris=' + wreck.tris + '  meshes=' + d.meshes + '  build=' + d.ms + 'ms  nanRemoved=' + d.nanRemoved +
+    '\nbox ' + JSON.stringify(d.box.min) + ' .. ' + JSON.stringify(d.box.max) + triTxt;
+
+  const clock = new THREE.Clock();
+  let T = 0.0;
+  function frame() {
+    T = 1.0 + clock.getElapsedTime();
+    wreck.update(T);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  W.addEventListener('resize', () => {
+    renderer.setSize(W.innerWidth, W.innerHeight);
+    camera.aspect = W.innerWidth / W.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  window.__wk = { ready: true, wreck: wreck, group: wreck.group, solids: wreck.solids, tris: wreck.tris, diag: d, scene: scene, camera: camera, renderer: renderer, setView: setView, view: view, update: wreck.update };
+})();
+</script>
+</body>
+</html>

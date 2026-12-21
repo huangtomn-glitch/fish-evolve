@@ -1,0 +1,742 @@
+{
+  "wreck": {
+    "asset": "wreck",
+    "res": 2048,
+    "steps": {
+      "hi_build_s": 18.07,
+      "lo_build_s": 0.03,
+      "uv_s": 0.05,
+      "ao_mul_s": 0.27
+    },
+    "hi_tris_raw": 54884,
+    "hi_parts": {
+      "keel_stem": 452,
+      "hull_planks": 10914,
+      "liner": 792,
+      "ribs": 4680,
+      "transom": 732,
+      "caprail": 1016,
+      "decks": 4172,
+      "rails": 1440,
+      "masts": 4102,
+      "sails": 2556,
+      "ropes": 9708,
+      "anchor_chain": 5944,
+      "cannons": 2436,
+      "props": 4012,
+      "fouling": 1356,
+      "debris": 572,
+      "end": 0
+    },
+    "lo_tris": 16749,
+    "lo_verts": 34837,
+    "lo_parts": {
+      "keel_stem": 124,
+      "hull_planks": 2444,
+      "liner": 120,
+      "ribs": 1144,
+      "transom": 492,
+      "caprail": 228,
+      "decks": 2364,
+      "rails": 816,
+      "masts": 1479,
+      "sails": 284,
+      "ropes": 1332,
+      "anchor_chain": 2112,
+      "cannons": 1016,
+      "props": 1720,
+      "fouling": 804,
+      "debris": 270,
+      "end": 0
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0044,
+        0.0044
+      ],
+      "max": [
+        0.9874,
+        0.9956
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.5,
+      "basecolor": 0.47,
+      "roughness": 0.45,
+      "ao": 0.47
+    },
+    "bake_total_s": 1.89,
+    "ao_mul": {
+      "mean_all": 0.3072,
+      "mean_filled": 0.5177,
+      "filled_frac": 0.5933
+    },
+    "glb_bytes": 7308904,
+    "glb": {
+      "file": "wreck.glb",
+      "bytes": 7308904,
+      "tris": 16749,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "wreck_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "wreck_normal",
+          "mime": "image/png",
+          "bytes": 2032035
+        },
+        {
+          "name": "wreck_basecolor",
+          "mime": "image/png",
+          "bytes": 2562847
+        },
+        {
+          "name": "wreck_roughness",
+          "mime": "image/png",
+          "bytes": 939304
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "wreck_lo"
+      ]
+    },
+    "textures": {
+      "basecolor": 2562847,
+      "normal": 2032035,
+      "roughness": 955578,
+      "ao": 1941470
+    },
+    "texture_res": {
+      "basecolor": 2048,
+      "normal": 2048,
+      "roughness": 2048,
+      "ao": 2048
+    },
+    "previews": {
+      "wreck_preview.png": 16.4,
+      "wreck_preview_b.png": 15.8
+    },
+    "total_s": 53.09
+  },
+  "staghorn": {
+    "kind": "staghorn",
+    "zh": "鹿角珊瑚 Acropora",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.05,
+      "lo_build_s": 0.05,
+      "uv_s": 0.0,
+      "export_s": 1.58,
+      "preview_s": 4.7
+    },
+    "metaballs": 296,
+    "build_notes": "metaball 枝干链（296 球）→ 网格 → 法线湍流位移",
+    "hi_tris": 33848,
+    "lo_tris": 1450,
+    "lo_verts": 723,
+    "bbox": {
+      "min": [
+        -0.396,
+        -0.54,
+        -0.001
+      ],
+      "max": [
+        0.396,
+        0.539,
+        1.021
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0072,
+        0.0072
+      ],
+      "max": [
+        0.9928,
+        0.9924
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.46,
+      "basecolor": 0.43,
+      "ao": 0.48
+    },
+    "bake_total_s": 1.36,
+    "ao_mul": {
+      "mean_all": 0.47,
+      "mean_filled": 0.8514,
+      "filled_frac": 0.5521
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 773462,
+      "normal": 1299215,
+      "ao": 553293
+    },
+    "glb_bytes": 2158352,
+    "glb": {
+      "file": "staghorn.glb",
+      "bytes": 2158352,
+      "tris": 1450,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "staghorn_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "staghorn_normal",
+          "mime": "image/png",
+          "bytes": 1299215
+        },
+        {
+          "name": "staghorn_basecolor",
+          "mime": "image/png",
+          "bytes": 773462
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "staghorn_lo"
+      ]
+    },
+    "preview": "staghorn_preview.png",
+    "preview_s": 4.7,
+    "total_s": 6.46
+  },
+  "brain": {
+    "kind": "brain",
+    "zh": "脑珊瑚 Diploria",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.14,
+      "lo_build_s": 0.03,
+      "uv_s": 0.01,
+      "export_s": 1.39,
+      "preview_s": 4.5
+    },
+    "build_notes": "132×76 UV 球椭球化 + Voronoi F2-F1 沟槽位移",
+    "hi_tris": 19800,
+    "lo_tris": 1450,
+    "lo_verts": 727,
+    "bbox": {
+      "min": [
+        -0.456,
+        -0.415,
+        0.001
+      ],
+      "max": [
+        0.457,
+        0.415,
+        0.52
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0099,
+        0.0099
+      ],
+      "max": [
+        0.9901,
+        0.9877
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.4,
+      "basecolor": 0.39,
+      "ao": 0.43
+    },
+    "bake_total_s": 1.22,
+    "ao_mul": {
+      "mean_all": 0.4758,
+      "mean_filled": 0.7364,
+      "filled_frac": 0.6462
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 930891,
+      "normal": 1489331,
+      "ao": 745000
+    },
+    "glb_bytes": 2527816,
+    "glb": {
+      "file": "brain.glb",
+      "bytes": 2527816,
+      "tris": 1450,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "brain_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "brain_normal",
+          "mime": "image/png",
+          "bytes": 1489331
+        },
+        {
+          "name": "brain_basecolor",
+          "mime": "image/png",
+          "bytes": 930891
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "brain_lo"
+      ]
+    },
+    "preview": "brain_preview.png",
+    "preview_s": 4.5,
+    "total_s": 6.09
+  },
+  "seafan": {
+    "kind": "seafan",
+    "zh": "海扇 Gorgonia",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.03,
+      "lo_build_s": 0.0,
+      "uv_s": 0.01,
+      "export_s": 1.43,
+      "preview_s": 4.5
+    },
+    "fan_segments": 83,
+    "fan_links": 17,
+    "build_notes": "平面二叉分枝 83 段 + 吻合枝 17 条，8 边管 + Subsurf1；低模同一骨架 4 边管",
+    "hi_tris": 24512,
+    "lo_tris": 766,
+    "lo_verts": 766,
+    "bbox": {
+      "min": [
+        -0.625,
+        -0.038,
+        0.0
+      ],
+      "max": [
+        0.625,
+        0.038,
+        0.954
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0096,
+        0.0096
+      ],
+      "max": [
+        0.9904,
+        0.9824
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.4,
+      "basecolor": 0.4,
+      "ao": 0.46
+    },
+    "bake_total_s": 1.26,
+    "ao_mul": {
+      "mean_all": 0.6564,
+      "mean_filled": 0.8251,
+      "filled_frac": 0.7956
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 891943,
+      "normal": 1326125,
+      "ao": 699399
+    },
+    "glb_bytes": 2297088,
+    "glb": {
+      "file": "seafan.glb",
+      "bytes": 2297088,
+      "tris": 766,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "seafan_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "seafan_normal",
+          "mime": "image/png",
+          "bytes": 1326125
+        },
+        {
+          "name": "seafan_basecolor",
+          "mime": "image/png",
+          "bytes": 891943
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "seafan_lo"
+      ]
+    },
+    "preview": "seafan_preview.png",
+    "preview_s": 4.5,
+    "total_s": 5.96
+  },
+  "table": {
+    "kind": "table",
+    "zh": "桌形珊瑚 Acropora hyacinthus",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.02,
+      "lo_build_s": 0.02,
+      "uv_s": 0.0,
+      "export_s": 2.14,
+      "preview_s": 4.7
+    },
+    "build_notes": "极坐标板 128×30 + 底脊 + 茎干",
+    "hi_tris": 15646,
+    "lo_tris": 1449,
+    "lo_verts": 736,
+    "bbox": {
+      "min": [
+        -0.632,
+        -0.651,
+        0.002
+      ],
+      "max": [
+        0.632,
+        0.645,
+        0.668
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0083,
+        0.0083
+      ],
+      "max": [
+        0.9917,
+        0.9897
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.64,
+      "basecolor": 0.63,
+      "ao": 0.7
+    },
+    "bake_total_s": 1.97,
+    "ao_mul": {
+      "mean_all": 0.3948,
+      "mean_filled": 0.7311,
+      "filled_frac": 0.54
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 886082,
+      "normal": 1621306,
+      "ao": 609603
+    },
+    "glb_bytes": 2599716,
+    "glb": {
+      "file": "table.glb",
+      "bytes": 2599716,
+      "tris": 1449,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "table_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "table_normal",
+          "mime": "image/png",
+          "bytes": 1621306
+        },
+        {
+          "name": "table_basecolor",
+          "mime": "image/png",
+          "bytes": 886082
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "table_lo"
+      ]
+    },
+    "preview": "table_preview.png",
+    "preview_s": 4.7,
+    "total_s": 6.87
+  },
+  "rock_a": {
+    "kind": "rock_a",
+    "zh": "礁石 A（圆钝）",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.02,
+      "lo_build_s": 0.03,
+      "uv_s": 0.01,
+      "export_s": 1.4,
+      "preview_s": 4.5
+    },
+    "build_notes": "icosphere subdiv5 + 湍流位移（低频软湍流）",
+    "hi_tris": 20480,
+    "lo_tris": 1450,
+    "lo_verts": 727,
+    "bbox": {
+      "min": [
+        -0.672,
+        -0.574,
+        -0.0
+      ],
+      "max": [
+        0.68,
+        0.586,
+        0.613
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0099,
+        0.0099
+      ],
+      "max": [
+        0.9891,
+        0.9901
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.4,
+      "basecolor": 0.4,
+      "ao": 0.43
+    },
+    "bake_total_s": 1.23,
+    "ao_mul": {
+      "mean_all": 0.5233,
+      "mean_filled": 0.8139,
+      "filled_frac": 0.643
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 862314,
+      "normal": 1532565,
+      "ao": 684814
+    },
+    "glb_bytes": 2500996,
+    "glb": {
+      "file": "rock_a.glb",
+      "bytes": 2500996,
+      "tris": 1450,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "rock_a_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "rock_a_normal",
+          "mime": "image/png",
+          "bytes": 1532565
+        },
+        {
+          "name": "rock_a_basecolor",
+          "mime": "image/png",
+          "bytes": 862314
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "rock_a_lo"
+      ]
+    },
+    "preview": "rock_a_preview.png",
+    "preview_s": 4.5,
+    "total_s": 6.0
+  },
+  "rock_b": {
+    "kind": "rock_b",
+    "zh": "礁石 B（嶙峋）",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.02,
+      "lo_build_s": 0.03,
+      "uv_s": 0.0,
+      "export_s": 1.81,
+      "preview_s": 4.5
+    },
+    "build_notes": "icosphere subdiv5 + 湍流位移（硬湍流棱脊）",
+    "hi_tris": 20480,
+    "lo_tris": 1450,
+    "lo_verts": 727,
+    "bbox": {
+      "min": [
+        -0.531,
+        -0.485,
+        0.001
+      ],
+      "max": [
+        0.53,
+        0.487,
+        0.94
+      ]
+    },
+    "uv_method": "smart_project",
+    "uv": {
+      "min": [
+        0.0089,
+        0.0089
+      ],
+      "max": [
+        0.9906,
+        0.9911
+      ],
+      "outside_frac": 0.0
+    },
+    "bake_s": {
+      "normal": 0.53,
+      "basecolor": 0.52,
+      "ao": 0.58
+    },
+    "bake_total_s": 1.64,
+    "ao_mul": {
+      "mean_all": 0.5672,
+      "mean_filled": 0.8266,
+      "filled_frac": 0.6862
+    },
+    "texture_res": 1024,
+    "textures": {
+      "basecolor": 902563,
+      "normal": 1707417,
+      "ao": 700020
+    },
+    "glb_bytes": 2701356,
+    "glb": {
+      "file": "rock_b.glb",
+      "bytes": 2701356,
+      "tris": 1450,
+      "meshes": 1,
+      "primitives": 1,
+      "attrs": [
+        [
+          "NORMAL",
+          "POSITION",
+          "TANGENT",
+          "TEXCOORD_0"
+        ]
+      ],
+      "materials": [
+        {
+          "name": "rock_b_baked",
+          "doubleSided": true,
+          "hasNormalTex": true,
+          "hasBaseTex": true
+        }
+      ],
+      "images": [
+        {
+          "name": "rock_b_normal",
+          "mime": "image/png",
+          "bytes": 1707417
+        },
+        {
+          "name": "rock_b_basecolor",
+          "mime": "image/png",
+          "bytes": 902563
+        }
+      ],
+      "nan": false,
+      "nodes": [
+        "rock_b_lo"
+      ]
+    },
+    "preview": "rock_b_preview.png",
+    "preview_s": 4.5,
+    "total_s": 6.41
+  }
+}

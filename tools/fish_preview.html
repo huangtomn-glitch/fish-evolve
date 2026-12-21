@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>鱼种预览 / fish preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #06141c; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #tag { position: fixed; left: 8px; top: 6px; color: #9fd4e8; font: 12px/1.4 ui-monospace, Menlo, monospace; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tag"></div>
+<script src="../lib/three.min.js"></script>
+<script src="../fish.js"></script>
+<script>
+/* 鱼种预览页：用于逐个/成组检查写实度，不影响游戏。
+   用法： fish_preview.html#kinds=clown,tang,butterfly&size=2.2&cols=3&t=0.6
+   也可在控制台： __pv.layout(['clown','tang']); __pv.setTime(0.6); __pv.zoom(); */
+(function () {
+  const cv = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b2531);
+  scene.fog = new THREE.FogExp2(0x0b2531, 0.012);
+
+  // 程序化环境贴图（上亮下暗的渐变）—— PBR 材质需要 envMap 才不是塑料
+  (function env() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#cfe9f5'); g.addColorStop(0.45, '#5a97b0'); g.addColorStop(0.62, '#1c4a5c'); g.addColorStop(1, '#07161d');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    pm.dispose(); tex.dispose();
+  })();
+
+  const hemi = new THREE.HemisphereLight(0xbfe6ff, 0x0b2530, 0.55); scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(3, 6, 8); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x6fb6d6, 0.5); fill.position.set(-6, -1, -4); scene.add(fill);
+
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
+  const fishSys = DSF.createFishSystem(scene);
+  let T = 0.6, kinds = ['clown'], opts = { size: 2.3, cols: 3, gapX: 0.9, gapY: 0.9, zoom: 1.22 };
+  let camEl = 0, camAz = 0;   // 额外视角：el=俯仰角，az=水平角（度）
+  window.__pv = { fishSys, scene, camera, renderer };
+
+  function layout(ks, o) {
+    opts = Object.assign({}, opts, o || {});
+    kinds = ks && ks.length ? ks : kinds;
+    for (const f of fishSys.list.slice()) fishSys.remove(f);
+    const cols = Math.min(opts.cols, kinds.length);
+    const rows = Math.ceil(kinds.length / cols);
+    const size = opts.size;
+    const cellW = size + opts.gapX, cellH = size * 0.62 + opts.gapY;
+    const totalW = cols * cellW, totalH = rows * cellH;
+    // 镜头：fit 到网格（视野按 1.6 宽高比的屏幕适配）
+    const aspect = Math.max(0.6, window.innerWidth / Math.max(1, window.innerHeight));
+    const fitW = totalW, fitH = totalH;
+    const needH = Math.max(fitH, fitW / aspect) * opts.zoom;
+    const dist = (needH / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const _el = camEl * Math.PI / 180, _az = camAz * Math.PI / 180;
+    camera.position.set(dist * Math.cos(_el) * Math.sin(_az), dist * Math.sin(_el), dist * Math.cos(_el) * Math.cos(_az));
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    scene.fog.density = 0.012 / Math.max(1, dist / 12);
+    kinds.forEach((k, i) => {
+      const sp = fishSys.SPECIES[k];
+      if (!sp) { console.warn('no species', k); return; }
+      const c = i % cols, r = Math.floor(i / cols);
+      const x = -totalW / 2 + (c + 0.5) * cellW;
+      const y = totalH / 2 - (r + 0.5) * cellH;
+      const sc = size / sp.len;
+      const f = fishSys.spawn(k, { x, y, z: 0, dir: 1, scale: sc });
+      f.speed = 0; f.baseSpeed = 0; f.wobA = 0; f.wobZ = 0; f.wobF = 0; f.dir = 1;
+      f.disp = { x, y };
+    });
+    document.getElementById('tag').textContent = kinds.join(' , ') + '   size=' + size;
+    setTime(T);
+  }
+  function setTime(t) {
+    T = t;
+    fishSys.update(T, 0);
+    for (const f of fishSys.list) if (f.disp) { f.root.position.set(f.disp.x, f.disp.y, 0); }
+    renderer.render(scene, camera);
+  }
+  function one(kind, size, t) { layout([kind], { size: size || 2.4, cols: 1, t: t === undefined ? 0.6 : t }); }
+  window.__pv.layout = layout; window.__pv.setTime = setTime; window.__pv.one = one;
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    layout(kinds);
+  });
+
+  // 解析 hash
+  const h = new URLSearchParams(location.hash.replace(/^#/, ''));
+  if (h.get('kinds')) kinds = h.get('kinds').split(',').map(s => s.trim()).filter(Boolean);
+  if (h.get('size')) opts.size = parseFloat(h.get('size'));
+  if (h.get('cols')) opts.cols = parseInt(h.get('cols'), 10);
+  if (h.get('t')) T = parseFloat(h.get('t'));
+  if (h.get('el')) camEl = parseFloat(h.get('el'));
+  if (h.get('az')) camAz = parseFloat(h.get('az'));
+  camera.aspect = window.innerWidth / window.innerHeight;
+  layout(kinds);
+  window.__pv.ready = true;
+})();
+</script>
+</body>
+</html>

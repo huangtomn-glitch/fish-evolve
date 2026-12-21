@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>海底植被预览 / flora preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #06141c; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #tag { position: fixed; left: 8px; top: 6px; color: #a6d8e8; font: 12px/1.45 ui-monospace, Menlo, monospace; opacity: .85; white-space: pre; text-shadow: 0 1px 2px #000; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tag"></div>
+<script src="../lib/three.min.js"></script>
+<script src="../flora.js"></script>
+<script>
+/* DSF.Flora 预览页：全部岩石 / 海带 / 7 种珊瑚各自成组，InstancedMesh + 实例色，验证摆动着色器。
+   hash 参数：set=all|rocks|kelp|coral1|coral2  el=仰角  az=方位角  mobile=1
+   例：flora_preview.html#set=rocks&el=18&az=30
+   控制台：__fl.info() / __fl.check() / __fl.setView('kelp', 8, 14) / __fl.setTime(2.0) */
+(function () {
+  'use strict';
+  const cv = document.getElementById('c'), tag = document.getElementById('tag');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b2834);
+  scene.fog = new THREE.FogExp2(0x0d2f3c, 0.015);
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 200);
+
+  // ---- 程序化环境贴图（水下：上亮青白 + 太阳亮斑，中段青绿，下段深暗）
+  (function env() {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#e2f4fa'); g.addColorStop(0.30, '#93c9dc'); g.addColorStop(0.5, '#3f8094'); g.addColorStop(0.68, '#18404f'); g.addColorStop(1, '#06141b');
+    x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+    const rg = x.createRadialGradient(150, 30, 2, 150, 30, 95);
+    rg.addColorStop(0, 'rgba(255,255,238,0.95)'); rg.addColorStop(0.35, 'rgba(230,250,250,0.32)'); rg.addColorStop(1, 'rgba(200,240,240,0)');
+    x.fillStyle = rg; x.fillRect(0, 0, 512, 190);
+    for (let i = 0; i < 34; i++) {
+      const y = 8 + Math.random() * 92;
+      x.strokeStyle = 'rgba(255,255,255,' + (0.04 + Math.random() * 0.08).toFixed(3) + ')'; x.lineWidth = 1 + Math.random() * 2.5;
+      x.beginPath(); x.moveTo(Math.random() * 512, y);
+      x.bezierCurveTo(Math.random() * 512, y - 6, Math.random() * 512, y + 6, Math.random() * 512, y); x.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer); pm.compileEquirectangularShader();
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    tex.dispose(); pm.dispose();
+  })();
+
+  // ---- 灯光
+  scene.add(new THREE.HemisphereLight(0xcfeef8, 0x22302c, 0.8));
+  const sun = new THREE.DirectionalLight(0xfff3da, 2.6);
+  sun.position.set(5.5, 12, 6.5); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -11; sun.shadow.camera.right = 11; sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 40; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  scene.add(sun); scene.add(sun.target); sun.target.position.set(0, 0, -3);
+  const fill = new THREE.DirectionalLight(0x3d92ae, 0.65); fill.position.set(-8, 6, -11); scene.add(fill);
+
+  // ---- 海床（程序化沙纹）
+  (function seabed() {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    x.fillStyle = '#8c8468'; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 9000; i++) {
+      const g = 105 + Math.random() * 85 | 0;
+      x.fillStyle = 'rgba(' + g + ',' + (g - 8) + ',' + (g - 34) + ',' + (0.1 + Math.random() * 0.35).toFixed(2) + ')';
+      x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    }
+    for (let i = 0; i < 26; i++) {
+      const y = Math.random() * 256;
+      x.strokeStyle = 'rgba(58,52,36,0.10)'; x.lineWidth = 3 + Math.random() * 6;
+      x.beginPath(); x.moveTo(0, y); x.bezierCurveTo(80, y + 14, 170, y - 14, 256, y + 4); x.stroke();
+    }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(11, 11); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.35 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(0, -0.01, -3.5); m.receiveShadow = true; scene.add(m);
+  })();
+
+  // ---- DSF.Flora
+  const F = DSF.Flora.init({ mobile: new URLSearchParams(location.hash.replace(/^#/, '')).get('mobile') === '1', renderer: renderer });
+
+  // ---- 布局
+  const groups = {}, bounds = {};
+  ['rocks', 'kelp', 'coral1', 'coral2'].forEach((k) => {
+    groups[k] = new THREE.Group(); scene.add(groups[k]);
+    bounds[k] = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9, maxY: 0 };
+  });
+  const items = [];
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), c3 = new THREE.Color();
+
+  function addInstanced(setName, kind, variant, geo, mat, pls) {
+    const im = new THREE.InstancedMesh(geo, mat, pls.length);
+    const b = bounds[setName];
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox, bsx = (bb.max.x - bb.min.x) * 0.5, bsz = (bb.max.z - bb.min.z) * 0.5, bsy = bb.max.y;
+    for (let i = 0; i < pls.length; i++) {
+      const p = pls[i];
+      v3.set(p.x, p.y, p.z); e3.set(p.rx || 0, p.ry || 0, p.rz || 0); q4.setFromEuler(e3);
+      s3.set(p.s * (p.sx || 1), p.s * (p.sy || 1), p.s * (p.sz || 1));
+      m4.compose(v3, q4, s3); im.setMatrixAt(i, m4);
+      c3.setHex(p.tint === undefined ? 0xffffff : p.tint); im.setColorAt(i, c3);
+      const rr = Math.max(bsx * s3.x, bsz * s3.z) * 1.04;
+      b.minX = Math.min(b.minX, p.x - rr); b.maxX = Math.max(b.maxX, p.x + rr);
+      b.minZ = Math.min(b.minZ, p.z - rr); b.maxZ = Math.max(b.maxZ, p.z + rr);
+      b.maxY = Math.max(b.maxY, p.y + bsy * s3.y * 1.03);
+    }
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+    groups[setName].add(im);
+    items.push({ set: setName, kind: kind, variant: variant, mesh: im, count: pls.length });
+    return im;
+  }
+
+  // 岩石行：4 种形体 × 5 实例
+  const ROCK_TINTS = [0xffffff, 0xf0eee2, 0xe2dcd0, 0xf6efe0, 0xd6dcd0, 0xe8e0d2];
+  for (let v = 0; v < 4; v++) {
+    const pls = [], cx = -1.55 + (v % 2) * 3.1, cz = 2.5 + Math.floor(v / 2) * 2.0;
+    for (let i = 0; i < 5; i++) {
+      const ang = i * 1.9 + v * 0.7, rad = i === 0 ? 0 : 0.92 + (i % 2) * 0.34;
+      const s = i === 0 ? 0.92 : 0.42 + ((i * 0.37 + v * 0.21) % 1) * 0.28;
+      pls.push({
+        x: cx + Math.cos(ang) * rad, y: s * 0.78, z: i === 0 ? cz : cz + Math.sin(ang) * rad * 0.85, s: s,
+        sx: 0.92 + ((i + v) % 3) * 0.07, sy: 0.92 + ((i * 2 + v) % 3) * 0.07, sz: 0.92 + ((i + v * 2) % 3) * 0.07,
+        ry: ang * 2.3 + i, rx: (((i * 0.7 + v) % 1) - 0.5) * 0.22, rz: (((i * 0.3 + v) % 1) - 0.5) * 0.22,
+        tint: ROCK_TINTS[(i + v) % ROCK_TINTS.length],
+      });
+    }
+    addInstanced('rocks', 'rock', v, F.geo.rock[v], F.mat.rock, pls);
+  }
+  // 海带行：3 种叶片 × 7 实例（InstancedMesh + 摆动着色器）
+  const KELP_TINTS = [0xffffff, 0xdbe6b6, 0xc8d6a2, 0xe6e8c0, 0xc0d0a8, 0xe9dcc0];
+  for (let v = 0; v < 3; v++) {
+    const pls = [], cx = -2.4 + v * 2.4, cz = -0.9;
+    for (let i = 0; i < 7; i++) {
+      const ang = i * 2.1 + v, rad = 0.14 + (i % 3) * 0.24 + (i > 2 ? 0.26 : 0);
+      const sh = 2.3 + ((i * 0.29 + v * 0.17) % 1) * 1.0, sw = 2.2 + ((i * 0.4) % 1) * 0.6;
+      pls.push({ x: cx + Math.cos(ang) * rad, y: 0, z: cz + Math.sin(ang) * rad, s: sw, sy: sh / sw, ry: ang * 3.1, tint: KELP_TINTS[(i + v) % KELP_TINTS.length] });
+    }
+    addInstanced('kelp', 'kelp', v, F.geo.kelp[v], F.mat.kelp, pls);
+  }
+  // 珊瑚：每格 1 主 + 2 小（实例色变化）
+  const CORAL_TINTS = [0xffffff, 0xf3e4da, 0xe6d8cc, 0xf8eee2, 0xdcd4c8, 0xeee2e8, 0xe0e8d8];
+  function coralItem(setName, type, variant, cx, cz, scale) {
+    const pls = [
+      { x: cx, y: 0, z: cz, s: scale, ry: variant * 1.3 + 0.4, tint: 0xffffff },
+      { x: cx - scale * 0.6, y: 0, z: cz + scale * 0.36, s: scale * 0.62, ry: 1.2 + variant, tint: CORAL_TINTS[(variant * 2 + 1) % CORAL_TINTS.length] },
+      { x: cx + scale * 0.58, y: 0, z: cz - scale * 0.32, s: scale * 0.52, ry: 2.4 + variant, tint: CORAL_TINTS[(variant * 2 + 2) % CORAL_TINTS.length] },
+    ];
+    addInstanced(setName, type, variant, F.geo.coral[type][variant], F.mat.coral[type], pls);
+  }
+  const C1 = ['branch', 'branch', 'brain', 'brain', 'table', 'table', 'fan', 'fan'];
+  const C1S = { branch: 1.4, brain: 0.82, table: 1.2, fan: 1.35 };
+  for (let i = 0; i < C1.length; i++) coralItem('coral1', C1[i], i % 2, -3.3 + (i % 4) * 2.2, -4.4 - Math.floor(i / 4) * 2.5, C1S[C1[i]]);
+  const C2 = ['tube', 'tube', 'anemone', 'anemone', 'soft', 'soft'];
+  const C2S = { tube: 1.25, anemone: 1.5, soft: 1.55 };
+  for (let i = 0; i < C2.length; i++) coralItem('coral2', C2[i], i % 2, -2.3 + Math.floor(i / 2) * 2.3, -8.8 - (i % 2) * 2.4, C2S[C2[i]]);
+
+  // ---- 视角
+  const DEFAULTS = { all: { el: 21, az: 26 }, rocks: { el: 15, az: 28 }, kelp: { el: 8, az: 16 }, coral1: { el: 18, az: 10 }, coral2: { el: 19, az: 12 } };
+  const views = {};
+  (function computeViews() {
+    const all = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9, maxY: 0 };
+    for (const k in bounds) {
+      const b = bounds[k];
+      all.minX = Math.min(all.minX, b.minX); all.maxX = Math.max(all.maxX, b.maxX);
+      all.minZ = Math.min(all.minZ, b.minZ); all.maxZ = Math.max(all.maxZ, b.maxZ); all.maxY = Math.max(all.maxY, b.maxY);
+      views[k] = b;
+    }
+    views.all = all;
+  })();
+  let cur = { set: 'all', el: 26, az: 16 };
+  function applyView() {
+    const q = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const name = q.get('set') && views[q.get('set')] ? q.get('set') : 'all';
+    const showAll = name === 'all';
+    for (const k in groups) groups[k].visible = showAll || k === name;
+    const d = DEFAULTS[name], el = (q.has('el') ? parseFloat(q.get('el')) : d.el) * Math.PI / 180, az = (q.has('az') ? parseFloat(q.get('az')) : d.az) * Math.PI / 180;
+    cur = { set: name, el: Math.round(el * 180 / Math.PI), az: Math.round(az * 180 / Math.PI) };
+    const b = views[name];
+    const center = new THREE.Vector3((b.minX + b.maxX) / 2, Math.min(b.maxY * 0.44, 1.15), (b.minZ + b.maxZ) / 2);
+    // 视角方向与包围盒投影二分：让目标框尽量充满画面（0.93 NDC）
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    const corners = [];
+    for (const x of [b.minX, b.maxX]) for (const y of [0, b.maxY * 0.5, b.maxY]) for (const z of [b.minZ, b.maxZ]) corners.push(new THREE.Vector3(x, Math.max(y, 0.05), z));
+    const probe = new THREE.Vector3();
+    const fits = (d) => {
+      camera.position.copy(center).addScaledVector(dir, d); camera.lookAt(center); camera.updateMatrixWorld();
+      for (const c of corners) { probe.copy(c).project(camera); if (Math.abs(probe.x) > 0.93 || Math.abs(probe.y) > 0.93) return false; }
+      return true;
+    };
+    let lo = 1.2, hi = 90;
+    for (let it = 0; it < 20; it++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    camera.position.copy(center).addScaledVector(dir, hi); camera.lookAt(center);
+  }
+  addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight, false); applyView(); });
+  addEventListener('hashchange', applyView);
+  applyView();
+
+  // ---- 渲染循环
+  const chk = DSF.Flora.check(F);
+  const t0 = performance.now();
+  let shown = false, frozen = null;
+  function frame() {
+    const t = frozen !== null ? frozen : (performance.now() - t0) / 1000;
+    F.setTime(t);
+    renderer.render(scene, camera);
+    if (!shown) {
+      shown = true;
+      tag.textContent = 'DSF.Flora ' + F.stats.ms.toFixed(1) + ' ms · ' + F.stats.totalTris + ' tris · check ' + (chk.ok ? 'OK' : 'FAIL') +
+        '\nset=' + cur.set + ' el=' + cur.el + ' az=' + cur.az + ' · items ' + items.length + ' · mobile=' + F.mobile;
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  window.__fl = {
+    F: F, scene: scene, camera: camera, renderer: renderer, items: items, groups: groups, views: views,
+    info: function () { return { set: cur.set, el: cur.el, az: cur.az, ms: F.stats.ms, msTotal: F.stats.msTotal, parts: F.stats.parts, tris: F.stats.tris, totalTris: F.stats.totalTris, views: views, cur: cur }; },
+    check: function () { return DSF.Flora.check(F); },
+    setView: function (name, el, az) { location.hash = 'set=' + name + (el !== undefined ? '&el=' + el : '') + (az !== undefined ? '&az=' + az : ''); },
+    setTime: function (t) { F.setTime(t); },
+    freeze: function (t) { frozen = (t === undefined || t === null) ? null : +t; },
+    bounds: bounds,
+  };
+})();
+</script>
+</body>
+</html>

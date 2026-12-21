@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>环境资产预览 · 沉船 / 珊瑚 / 礁石 · fish-evolve × Blender</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #061a21; overflow: hidden; color: #cfeaf5;
+               font-family: -apple-system, "PingFang SC", "Helvetica Neue", ui-monospace, Menlo, monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 22px; top: 18px; pointer-events: none; text-shadow: 0 1px 3px #000a; }
+  #hud h1 { margin: 0 0 6px; font-size: 20px; font-weight: 650; letter-spacing: .3px; color: #f2fbff; }
+  #hud p { margin: 0; font-size: 12.5px; line-height: 1.55; color: #9fd0e2; max-width: 760px; }
+  #hud b { color: #ffd28a; font-weight: 600; }
+  #meta { position: fixed; right: 22px; top: 18px; width: 300px; max-height: calc(100vh - 36px); overflow: hidden;
+          padding: 10px 12px; font-size: 11.5px; line-height: 1.55; background: rgba(4, 18, 26, .76);
+          border: 1px solid #1e4c60; border-radius: 8px; pointer-events: none; }
+  #meta .row { display: flex; justify-content: space-between; gap: 12px; }
+  #meta .k { color: #7fb3c6; }
+  #meta .v { color: #f4fbff; text-align: right; }
+  #meta .sp { margin-top: 5px; padding-top: 5px; border-top: 1px solid #173c4d; color: #ffd28a; font-weight: 600; display: flex; justify-content: space-between; }
+  #meta .tot { margin-top: 7px; padding-top: 7px; border-top: 1px solid #2a607a; color: #9fe0ff; }
+  #meta .err { color: #ff8c7a; }
+  #hint { position: fixed; left: 22px; bottom: 14px; font-size: 11.5px; color: #6fa2b6; pointer-events: none; text-shadow: 0 1px 2px #000; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <h1>fish-evolve × Blender 环境资产 · 沉船 / 珊瑚 / 礁石</h1>
+  <p>Blender 4.2 无头建模 → 程序化材质 + Cycles 烘焙 → 低模 GLB（贴图内嵌）：<b>沉船 wreck</b> 16.7k 三角 / 2048² 基色+法线+粗糙度+AO；
+     <b>鹿角 / 脑 / 海扇 / 桌形珊瑚 + 礁石 A/B</b> 各 ≤1500 三角 / 1024² 基色+法线。沉船与游戏 wreck.js 同一姿态约定（24° 横倾、z=0 沙面）。
+     珊瑚在预览里放大 2× 便于查看（真实尺寸 0.9~1.3 m）。</p>
+</div>
+<div id="meta"><div class="row"><span class="k">加载中…</span><span class="v">0 / 7</span></div></div>
+<div id="hint">拖拽旋转 · 滚轮缩放 · ?only=wreck 只看沉船 · ?only=staghorn,brain · ?az=36&amp;el=13&amp;dist=52 · 控制台 __env.stats</div>
+
+<script src="../lib/three.min.js"></script>
+<script src="blender/third_party/GLTFLoader.js"></script>
+<script>
+/* 环境资产预览页（经典脚本，无构建）。加载 assets/env/ 下的全部 glb 并展示；不影响游戏本体。
+   控制台：__env.stats（每个资产的三角数 / 贴图尺寸 / 字节）、__env.setView({az,el,dist})、__env.ready */
+(function () {
+  const ASSETS = [
+    { file: 'wreck',    zh: '沉船 wreck',        pos: [0, 0, 0],             rot: 0.0,  scale: 1.0, note: '18 世纪木质沉船 · 2048²' },
+    { file: 'staghorn', zh: '鹿角珊瑚 staghorn',   pos: [-5.5, 0, 12.2],       rot: 0.5,  scale: 2.1, note: 'metaball 枝干 · 1024²' },
+    { file: 'brain',    zh: '脑珊瑚 brain',        pos: [-2.5, 0, 13.2],       rot: -0.3, scale: 2.1, note: 'Voronoi 沟槽 · 1024²' },
+    { file: 'seafan',   zh: '海扇 seafan',         pos: [0.8, 0, 12.0],        rot: 0.3,  scale: 2.1, note: '平面分枝 + 吻合枝 · 1024²' },
+    { file: 'table',    zh: '桌形珊瑚 table',      pos: [4.2, 0, 11.2],        rot: 0.0,  scale: 2.1, note: '极坐标板 + 茎干 · 1024²' },
+    { file: 'rock_a',   zh: '礁石 A rock_a',       pos: [7.8, 0, 9.6],         rot: 0.9,  scale: 1.9, note: 'icosphere + 软湍流 · 1024²' },
+    { file: 'rock_b',   zh: '礁石 B rock_b',       pos: [11.0, 0, 8.2],        rot: 2.1,  scale: 1.9, note: 'icosphere + 硬湍流 · 1024²' }
+  ];
+  const params = new URLSearchParams(location.search);
+  const only = (params.get('only') || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const items = only.length ? ASSETS.filter((a) => only.indexOf(a.file) >= 0) : ASSETS.slice();
+
+  const cv = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.28;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x08252e);
+  scene.fog = new THREE.FogExp2(0x08252e, 0.0052);
+
+  // 程序化环境贴图（上亮下暗的青绿渐变）
+  (function env() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, '#d2efe9'); g.addColorStop(0.42, '#5fa3ad'); g.addColorStop(0.60, '#1f5560'); g.addColorStop(1, '#07171b');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    pm.dispose(); tex.dispose();
+  })();
+
+  scene.add(new THREE.HemisphereLight(0xa9dcea, 0x14261f, 0.55));
+  const key = new THREE.DirectionalLight(0xfff0d8, 2.5); key.position.set(16, 26, 20); scene.add(key);
+  const fill = new THREE.DirectionalLight(0x58a8c8, 1.1); fill.position.set(-22, 14, -12); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xd6ebee, 1.3); rim.position.set(-6, 18, -26); scene.add(rim);
+
+  // 沙地（值噪声 + 沙纹 + 颗粒）
+  (function sand() {
+    function h2(ix, iy) { let n = (ix * 374761393 + iy * 668265263) | 0; n = (n ^ (n >>> 13)) | 0; n = (n * 1274126177) | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967295; }
+    function vn(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const a = h2(ix, iy), b = h2(ix + 1, iy), c = h2(ix, iy + 1), d = h2(ix + 1, iy + 1);
+      return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+    }
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+      const u = px / S, v = py / S;
+      const rip = Math.sin((v * 7 + 0.55 * Math.sin(u * Math.PI * 2) + 0.7 * (vn(u * 3, v * 3) - 0.5)) * Math.PI * 2);
+      const n1 = vn(u * 90, v * 90), n2 = vn(u * 14 + 3.1, v * 14 + 1.7);
+      const t = 0.78 + 0.09 * rip + 0.10 * (n2 - 0.5) + 0.09 * (n1 - 0.5);
+      const k = (py * S + px) * 4;
+      d[k] = Math.min(255, 158 * t); d[k + 1] = Math.min(255, 144 * t); d[k + 2] = Math.min(255, 104 * t); d[k + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(22, 22);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0x9a8f76, roughness: 0.97, metalness: 0.0 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420, 1, 1), mat);
+    ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.02, 20); scene.add(ground);
+    // 沉船低舷侧堆沙（半埋感）
+    const moundGeo = new THREE.SphereGeometry(1, 28, 14);
+    const mounds = [[-9.6, 4.6, 4.6, 1.5, 0.30, 0.80], [-2.6, 5.3, 5.4, 1.55, 0.32, 0.86], [4.6, 5.1, 5.0, 1.5, 0.30, 0.78],
+                    [10.0, 3.9, 3.2, 1.4, 0.24, 0.62], [-14.0, 3.6, 2.8, 1.35, 0.24, 0.62]];
+    for (const m of mounds) {
+      const s = new THREE.Mesh(moundGeo, mat);
+      s.position.set(m[0], -m[4], m[1]); s.scale.set(m[2], m[5], m[3]);
+      scene.add(s);
+    }
+  })();
+
+  const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.3, 600);
+  // three 坐标：x=船长（+x 船头），y=高（y=0 沙面），z=低舷侧（three z = -Blender y）
+  const camState = { az: 0.64, el: 0.225, dist: 51.0, tx: 1.8, ty: 2.6, tz: -0.2 };
+  if (params.has('az')) camState.az = parseFloat(params.get('az')) * Math.PI / 180;
+  if (params.has('el')) camState.el = parseFloat(params.get('el')) * Math.PI / 180;
+  if (params.has('dist')) camState.dist = parseFloat(params.get('dist'));
+  if (params.has('tx')) camState.tx = parseFloat(params.get('tx'));
+  if (params.has('ty')) camState.ty = parseFloat(params.get('ty'));
+  if (params.has('tz')) camState.tz = parseFloat(params.get('tz'));
+
+  const loader = new THREE.GLTFLoader();
+  const root = new THREE.Group(); scene.add(root);
+  const stats = { models: [], errors: [], expect: items.length };
+  window.__env = { stats, scene, camera, renderer, camState, ready: false };
+
+  items.forEach((a) => {
+    const url = '../assets/env/' + a.file + '.glb';
+    loader.load(url, (gltf) => {
+      const obj = gltf.scene;
+      obj.position.set(a.pos[0], a.pos[1], a.pos[2]);
+      obj.rotation.y = a.rot;
+      obj.scale.setScalar(a.scale);
+      let tris = 0, meshes = 0; const maps = {};
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        meshes++;
+        const g = o.geometry;
+        tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => {
+          for (const [slot, tex] of [['map', m.map], ['normalMap', m.normalMap], ['roughnessMap', m.roughnessMap]]) {
+            if (tex && tex.image) { tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); maps[slot] = tex.image.width + '×' + tex.image.height; }
+          }
+          m.envMapIntensity = 0.9;
+          m.needsUpdate = true;
+        });
+      });
+      root.add(obj);
+      const st = { file: a.file, zh: a.zh, tris: Math.round(tris), meshes, maps, note: a.note };
+      stats.models.push(st);
+      fetch(url, { method: 'HEAD' }).then((r) => { st.bytes = parseInt(r.headers.get('Content-Length') || '0', 10); renderMeta(); }).catch(() => renderMeta());
+      renderMeta();
+      if (stats.models.length === items.length) { window.__env.ready = true; window.__ready = true; }
+    }, undefined, (e) => {
+      const msg = a.file + ': ' + (e && e.message ? e.message : e);
+      stats.errors.push(msg); console.warn('load failed', msg); renderMeta();
+      if (stats.models.length + stats.errors.length === items.length) { window.__env.ready = true; window.__ready = true; }
+    });
+  });
+
+  function renderMeta() {
+    const el = document.getElementById('meta');
+    let h = '';
+    let totTris = 0, totBytes = 0;
+    for (const a of items) {
+      const st = stats.models.find((s) => s.file === a.file);
+      if (!st) { h += '<div class="sp"><span>' + a.zh + '</span><span class="k">加载中…</span></div>'; continue; }
+      totTris += st.tris; totBytes += st.bytes || 0;
+      h += '<div class="sp"><span>' + st.zh + '</span><span>' + st.tris.toLocaleString() + ' 三角</span></div>';
+      h += '<div class="row"><span class="k">文件</span><span class="v">' + st.file + '.glb' + (st.bytes ? ' · ' + (st.bytes / 1048576).toFixed(2) + ' MB' : '') + '</span></div>';
+      h += '<div class="row"><span class="k">贴图</span><span class="v">基色 ' + (st.maps.map || '—') + ' · 法线 ' + (st.maps.normalMap || '—') + (st.maps.roughnessMap ? ' · 粗糙 ' + st.maps.roughnessMap : '') + '</span></div>';
+    }
+    h += '<div class="row tot"><span class="k">合计 ' + stats.models.length + ' / ' + items.length + ' 已加载</span><span class="v">' + totTris.toLocaleString() + ' 三角 · ' + (totBytes / 1048576).toFixed(1) + ' MB</span></div>';
+    if (stats.errors.length) h += '<div class="row"><span class="k err">加载失败</span><span class="v err">' + stats.errors.length + '</span></div>';
+    el.innerHTML = h;
+  }
+  renderMeta();
+
+  // 交互：拖拽环绕 / 滚轮缩放
+  let dragging = false, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  window.addEventListener('pointerup', () => { dragging = false; });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    camState.az -= (e.clientX - lx) * 0.005;
+    camState.el = Math.max(0.03, Math.min(1.35, camState.el + (e.clientY - ly) * 0.004));
+    lx = e.clientX; ly = e.clientY;
+  });
+  cv.addEventListener('wheel', (e) => { camState.dist = Math.max(3, Math.min(160, camState.dist * (1 + Math.sign(e.deltaY) * 0.08))); e.preventDefault(); }, { passive: false });
+  window.__env.setView = function (v) { Object.assign(camState, v || {}); };
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  function frame() {
+    requestAnimationFrame(frame);
+    const ce = Math.cos(camState.el);
+    camera.position.set(camState.tx + camState.dist * ce * Math.sin(camState.az), camState.ty + camState.dist * Math.sin(camState.el), camState.tz + camState.dist * ce * Math.cos(camState.az));
+    camera.lookAt(camState.tx, camState.ty, camState.tz);
+    renderer.render(scene, camera);
+  }
+  frame();
+})();
+</script>
+</body>
+</html>

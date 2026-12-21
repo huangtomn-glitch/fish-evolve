@@ -1,0 +1,2527 @@
+// 深海进化 · 大鱼吃小鱼（3D）：你从一条小丑鱼开始，吃掉比自己小的鱼长大、进化成更大的鱼；遇到大鱼会被咬掉血
+window.DSF = window.DSF || {};
+(function () {
+  'use strict';
+  const DSF = window.DSF, audio = DSF.audio;
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const TAU = Math.PI * 2;
+  const SAVE_KEY = 'dsf.evolve.v1';
+
+  // ---------- 进化形态（20 个预设形态，之后继续出“远古”形态；v4.5：4 大进化阶段 + 真实鱼名明示，不再用 ？？？） ----------
+  const STAGE_SEQ = ['sardine', 'clown', 'butterfly', 'tang', 'wrasse', 'yellowtail', 'snapper', 'triggerfish', 'parrot', 'lionfish', 'grouper', 'mahi', 'barracuda', 'tuna', 'sunfish', 'manta', 'hammerhead', 'whaleshark', 'shark', 'orca'];
+  // 4 大进化阶段：按 STAGE_SEQ 的真实鱼种分组（7 / 5 / 4 / 4 = 20 个预设形态），不改成长数值
+  const EVO_PHASES = [
+    { id: 1, name: '第一阶段 · 小型鱼', short: '小型鱼', from: 0, to: 6 },
+    { id: 2, name: '第二阶段 · 中型鱼', short: '中型鱼', from: 7, to: 11 },
+    { id: 3, name: '第三阶段 · 大型掠食者', short: '大型掠食者', from: 12, to: 15 },
+    { id: 4, name: '第四阶段 · 顶级掠食者', short: '顶级掠食者', from: 16, to: 19 },
+  ];
+  function evoPhase(i) {
+    for (let k = 0; k < EVO_PHASES.length; k++) { const p = EVO_PHASES[k]; if (i >= p.from && i <= p.to) return p; }
+    return EVO_PHASES[EVO_PHASES.length - 1];
+  }
+  const STAGES = [];
+  function makeStage(i) {
+    const kind = STAGE_SEQ[i % STAGE_SEQ.length];
+    const sp = fishSys.SPECIES[kind];
+    const targetLen = Math.min(9.4, 1.6 * Math.pow(1.132, i)) + Math.max(0, i - 14) * 0.12;   // 远古形态继续缓慢变大（永不封顶）
+    const cyc = Math.floor(i / STAGE_SEQ.length);
+    const ph = cyc > 0 ? EVO_PHASES[EVO_PHASES.length - 1] : evoPhase(i);
+    const zh = sp.zh || sp.name;
+    return {
+      kind, zh, name: (cyc > 0 ? '远古·' : '') + zh,
+      form: (cyc > 0 ? '远古 · ' : '') + ph.name, phase: ph.id, phaseName: ph.name, phaseShort: ph.short,
+      scale: targetLen / sp.len, len: targetLen, need: Math.round(4 + i * 1.25),
+      hp: 100 + i * 20, speed: 7.2 + Math.min(2.4, i * 0.1) + Math.max(0, i - 24) * 0.012,   // 每个阶段都严格变快
+    };
+  }
+  function stageLen(st) { return st.len || (st.scale * fishSys.SPECIES[st.kind].len); }
+  function stageAt(i) { while (STAGES.length <= i) STAGES.push(makeStage(STAGES.length)); return STAGES[i]; }
+  const PREY_POOL = ['sardine', 'shrimp', 'seahorse', 'clown', 'tang', 'yellowtail', 'butterfly', 'angel', 'wrasse', 'triggerfish', 'snapper', 'lionfish', 'parrot', 'sunfish', 'eel', 'grouper', 'tuna', 'barracuda', 'mahi', 'squid', 'crab', 'octopus'];
+  const PRED_POOL = ['crab', 'angler', 'turtle', 'parrot', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'manta', 'stingray', 'hammerhead', 'sunfish', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark'];
+  const FISH_NAME = {
+    crab: '螃蟹', octopus: '章鱼', squid: '鱿鱼', seahorse: '海马', shrimp: '虾', dolphin: '海豚',
+    angler: '鮟鱇鱼', turtle: '绿海龟', tuna: '金枪鱼', manta: '蝠鲼', shark: '鲨鱼', golden: '金龙鱼', puffer: '河豚', jelly: '水母',
+    butterfly: '蝴蝶鱼', angel: '神仙鱼', parrot: '鹦嘴鱼', grouper: '石斑鱼', barracuda: '梭鱼',
+    sardine: '沙丁鱼', snapper: '笛鲷', wrasse: '隆头鱼', lionfish: '狮子鱼', triggerfish: '小丑炮弹', mahi: '鲯鳅',
+    sunfish: '翻车鱼', eel: '海鳗', whaleshark: '鲸鲨', orca: '虎鲸', hammerhead: '锤头鲨', stingray: '刺鳐',
+  };
+
+  // ---------- 渲染 ----------
+  const canvas = $('scene');
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth / Math.max(1, window.innerHeight) < 0.8;
+  // 画质三档：?q=low|medium|high（默认 auto：桌面 high / 手机 medium）；__evo.setQuality('low'|'medium'|'high')
+  const Q_PARAM = (location.search.match(/[?&]q=(low|medium|high)(?:&|$)/i) || [])[1];
+  const QUALITY = { tier: '', source: '' };
+  const Q_PRESET = {
+    low:    { prK: 0.6, rays: 0,   dofK: 0.35, shaftsK: 0.35, partsK: 0.30, water: { grid: 48, micro: 1, cloud: 1 } },
+    medium: { prK: 0.8, rays: 0.3,  dofK: 0.6,  shaftsK: 0.60, partsK: 0.60, water: { grid: 64, micro: 2, cloud: 2 } },   // 屏幕空间光柱后期（uRays）是画面里最大的一层白色薄雾，中/高各降一点
+    high:   { prK: 1.0, rays: 0.75, dofK: 1.0,  shaftsK: 1.0,  partsK: 1.0,  water: { grid: 96, micro: 3, cloud: 3 } },
+  };
+  const Q_BASE_PR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.35 : 2);
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (e) {
+    if (window.__errShow) window.__errShow('这台设备/浏览器没法启动 WebGL2（3D 渲染需要它）：' + (e && e.message || e));
+    throw e;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.35 : 2));
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.34;
+
+  // ---------- 后期处理：水下折射 / 色散 / 柔光 / 暗角 ----------
+  const _sunV = new THREE.Vector3(); const _reefSun = new THREE.Vector3(0.30, 0.88, 0.36).normalize();
+  const post = (function () {
+    const isGL2 = renderer.capabilities && renderer.capabilities.isWebGL2;
+    const HDR = isGL2 && renderer.extensions && renderer.extensions.has('EXT_color_buffer_float');
+    const rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, stencilBuffer: false, samples: isGL2 ? 2 : 0, type: HDR ? THREE.HalfFloatType : THREE.UnsignedByteType });
+    rt.texture.minFilter = THREE.LinearFilter; rt.texture.magFilter = THREE.LinearFilter;
+    const depthTex = new THREE.DepthTexture(4, 4); depthTex.type = THREE.UnsignedIntType;
+    rt.depthTexture = depthTex;
+    const mat = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: {
+        tScene: { value: rt.texture }, tDepth: { value: depthTex }, uTexel: { value: new THREE.Vector2(1 / 1024, 1 / 768) }, uTime: { value: 0 }, uWobble: { value: 1 },
+        uNear: { value: 0.1 }, uFar: { value: 520 }, uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
+        uSunUv: { value: new THREE.Vector2(0.5, 0.85) }, uSunVis: { value: 0 }, uRays: { value: IS_MOBILE ? 0 : 1 }, uCaust: { value: IS_MOBILE ? 0.7 : 1 }, uExposure: { value: 0.96 },
+        uDof: { value: IS_MOBILE ? 0.55 : 1.0 }, uFogCol: { value: new THREE.Color(0.026, 0.145, 0.215) }   // uFogCol：随深度变化的雾色（main 每帧写入）
+      },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: [
+        'precision highp float;',
+        'varying vec2 vUv;',
+        'uniform sampler2D tScene, tDepth;',
+        'uniform vec2 uSunUv, uTexel;',
+        'uniform float uTime, uWobble, uNear, uFar, uSunVis, uRays, uCaust, uExposure, uDof;',
+        'uniform mat4 uProjInv, uCamWorld;',
+        'uniform vec3 uFogCol;',
+        'float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }',
+        'vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
+        'float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+        'float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);',
+        '  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), u.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), u.x), u.y); }',
+        'float caustic(vec2 uv, float t){',
+        '  vec2 p = mod(uv * 6.28318, 6.28318) - 250.0;',
+        '  vec2 i = p; float c = 1.0; const float inten = 0.005;',
+        '  for (int n = 0; n < 4; n++) {',
+        '    float tt = t * (1.0 - (3.5 / float(n + 1)));',
+        '    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));',
+        '    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));',
+        '  }',
+        '  c /= 4.0; c = 1.17 - pow(c, 1.4);',
+        '  return pow(abs(c), 9.0);',
+        '}',
+        'float linZ(float d){ return (2.0 * uNear * uFar) / ((uFar + uNear) - (d * 2.0 - 1.0) * (uFar - uNear)); }',
+        'void main(){',
+        '  vec2 uv = vUv;',
+        '  float z0 = linZ(texture2D(tDepth, uv).x);',
+        '  float edge = smoothstep(0.22, 0.95, distance(uv, vec2(0.5)));',
+        '  vec2 wob = vec2(sin(uv.y * 21.0 + uTime * 1.15) + sin(uv.y * 8.0 - uTime * 0.7) + 0.6 * sin(uv.x * 13.0 + uTime * 0.5),',
+        '                  cos(uv.x * 18.0 + uTime * 0.95) + 0.8 * sin(uv.x * 7.0 - uTime * 0.6)) * 0.00042;',
+        '  vec2 uvr = uv + wob * uWobble * (0.5 + edge * 1.4) * smoothstep(0.0, 12.0, z0);',
+        '  float dsc = texture2D(tDepth, uvr).x;',
+        '  float dist = min(linZ(dsc), 150.0);',
+        '  vec3 raw = texture2D(tScene, uvr).rgb;',
+        '  float farK = smoothstep(24.0, 92.0, dist);',
+        '  // 远景景深：圆形散景核（8 tap，只混远景；对焦区保持锐利；手机由 uDof 收小半径）',
+        '  if (farK > 0.01) {',
+        '    float rad = uDof * (1.5 + 3.6 * farK);',
+        '    vec3 acc = raw; float wsum = 1.0;',
+        '    for (int i = 0; i < 8; i++) {',
+        '      float fi = float(i);',
+        '      float ang = fi * 2.3999632 + 0.7;',
+        '      float rr = sqrt((fi + 0.5) / 8.0);',
+        '      vec2 off = vec2(cos(ang), sin(ang)) * rr * rad * uTexel;',
+        '      vec3 sp = texture2D(tScene, uvr + off).rgb;',
+        '      float w = 0.6 + 0.8 * lum(sp);',
+        '      acc += sp * w; wsum += w;',
+        '    }',
+        '    raw = mix(raw, acc / wsum, farK * 0.72);',
+        '  }',
+        '  vec3 col = raw;',
+        '  vec3 trans = exp(-dist * vec3(0.034, 0.0115, 0.0068));',
+        '  float inscatter = 1.0 - exp(-dist * 0.0042);',
+        '  col = col * trans + uFogCol * inscatter;',
+        '  if (uCaust > 0.0 && dsc < 0.99995) {',
+        '    vec2 tx = vec2(1.5 / 1280.0, 1.5 / 720.0);',
+        '    vec4 nd = vec4(uvr * 2.0 - 1.0, dsc * 2.0 - 1.0, 1.0);',
+        '    vec4 vp = uProjInv * nd; vp /= vp.w;',
+        '    vec3 wp = (uCamWorld * vec4(vp.xyz, 1.0)).xyz;',
+        '    float ddx = texture2D(tDepth, uvr + vec2(tx.x, 0.0)).x;',
+        '    float ddy = texture2D(tDepth, uvr + vec2(0.0, tx.y)).x;',
+        '    vec4 nx = uProjInv * vec4((uvr + vec2(tx.x, 0.0)) * 2.0 - 1.0, ddx * 2.0 - 1.0, 1.0); nx /= nx.w;',
+        '    vec3 wpx = (uCamWorld * vec4(nx.xyz, 1.0)).xyz;',
+        '    vec4 ny = uProjInv * vec4((uvr + vec2(0.0, tx.y)) * 2.0 - 1.0, ddy * 2.0 - 1.0, 1.0); ny /= ny.w;',
+        '    vec3 wpy = (uCamWorld * vec4(ny.xyz, 1.0)).xyz;',
+        '    vec3 nrm = normalize(cross(wpx - wp, wpy - wp));',
+        '    float upMask = smoothstep(0.35, 0.8, abs(nrm.y));',
+        '    float dK = exp(wp.y * 0.045);',
+        '    float cA = caustic(wp.xz * 0.62, uTime * 0.5);',
+        '    float cB = caustic(wp.xz * 1.05 + vec2(7.3, 2.1), uTime * 0.4 + 1.7);',
+        '    float cau = (cA * 0.95 + cB * 0.22) * upMask * dK;',
+        '    col += vec3(0.82, 1.0, 0.95) * cau * (0.2 + 0.5 * lum(col)) * 0.62 * uCaust;',
+        '  }',
+        '  if (uRays > 0.01 && uSunVis > 0.001) {',
+        '    vec2 dir = (uSunUv - uv) * 0.62; vec2 suv = uv; vec3 acc = vec3(0.0); float wsum = 0.0;',
+        '    for (int i = 0; i < 22; i++) {',
+        '      suv += dir / 22.0;',
+        '      vec3 sc = texture2D(tScene, clamp(suv, 0.001, 0.999)).rgb;',
+        '      float sz = linZ(texture2D(tDepth, clamp(suv, 0.001, 0.999)).x);',
+        '      float farMask = smoothstep(22.0, 60.0, sz);',
+        '      float w = 1.0 - float(i) / 22.0;',
+        '      acc += sc * farMask * w * (0.5 + 0.9 * lum(sc)); wsum += w;',
+        '    }',
+        '    acc /= wsum;',
+        '    float fall = exp(-length(uv - uSunUv) * 2.2);',
+        '    col += acc * vec3(0.78, 0.99, 1.0) * uRays * uSunVis * (0.35 + 0.65 * fall) * 2.2;',
+        '  }',
+        '  // 远景：低饱和 + 低对比（向水体雾色抬起暗部，保留层次但不刺眼）',
+        '  col = mix(col, mix(vec3(lum(col)), col, 0.40), farK * 0.85);',
+        '  col = mix(uFogCol * 1.15, col, 1.0 - farK * 0.20);',
+        '  // 暗角更柔和（范围更大、压暗更少）',
+        '  float v = 1.0 - smoothstep(0.32, 1.18, distance(uv, vec2(0.50, 0.47)));   // 规范写法：edge0<edge1（反序 smoothstep 在部分 GPU 上返回 0）',
+        '  col *= mix(0.82, 1.0, v);',
+        '  col *= uExposure;',
+        '  col = aces(col);',
+        '  col = pow(max(col, 0.0), vec3(1.0 / 2.2));',
+        '  // 水体流动：两层缓慢滚动的噪声叠在画面上，做轻微明暗起伏 + 微光',
+        '  float fl1 = vnoise(vec2(uv.x * 4.6 + uTime * 0.030, uv.y * 3.1 - uTime * 0.024));',
+        '  float fl2 = vnoise(vec2(uv.x * 9.2 - uTime * 0.046 + 4.7, uv.y * 5.8 + uTime * 0.038 + 1.3));',
+        '  float flow = fl1 * 0.62 + fl2 * 0.38;',
+        '  float flowK = 1.0 - 0.35 * farK;',
+        '  col *= 1.0 + (flow - 0.5) * 0.085 * flowK;',
+        '  col += vec3(0.014, 0.021, 0.024) * smoothstep(0.55, 0.95, flow) * flowK;',
+        '  // 自然电影感调色：青绿暗部 + 暖高光（克制的分离色调，低饱和）',
+        '  float lg = lum(col);',
+        '  vec3 shadowTint = vec3(0.925, 1.015, 1.050);',
+        '  vec3 highTint = vec3(1.050, 1.015, 0.945);',
+        '  col *= mix(shadowTint, highTint, smoothstep(0.10, 0.72, lg));',
+        '  col = mix(vec3(lum(col)), col, 1.07);',
+        '  col = mix(col, col * col * (3.0 - 2.0 * col), 0.14);',
+        '  col = clamp(col, 0.0, 1.0);',
+        '  float g = fract(sin(dot(uv * vec2(1234.5, 5678.9) + uTime, vec2(12.9898, 78.233))) * 43758.5453);',
+        '  col += (g - 0.5) * 0.012;',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '}'
+      ].join('\n')
+    });
+    const scene2 = new THREE.Scene();
+    const cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    scene2.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    return { rt, mat, scene2, cam2 };
+  })();
+  function resizePost() {
+    const pr = renderer.getPixelRatio();
+    post.rt.setSize(Math.max(2, Math.floor(window.innerWidth * pr)), Math.max(2, Math.floor(window.innerHeight * pr)));
+    post.mat.uniforms.uTexel.value.set(1 / Math.max(2, window.innerWidth * pr), 1 / Math.max(2, window.innerHeight * pr));
+  }
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 520);
+  window.__bootT = { t0: performance.now(), marks: {} };
+  const WORLD = { halfW: 180, halfD: 128, yMin: -8.2, yMax: 30 };   // 4 倍立体海域：360 宽 × 256 深 × 38 高（礁石园 / 沉船沙地 / 海藻森林 / 珊瑚花园 / 深海岩廊）
+  window.__bootT.marks.beforeEnv = performance.now();
+  const env = DSF.buildEnvironment(scene, renderer, { halfW: 90, halfD: 64, sandHalfW: 198, sandHalfD: 144, sandSegX: IS_MOBILE ? 110 : 230, sandSegY: IS_MOBILE ? 44 : 120 });   // 核心礁石带 180×128，沙地铺满整张 4 倍地图
+  window.__bootT.marks.env = performance.now();
+  const reefWater = (typeof DSF.addReefWater === 'function') ? DSF.addReefWater(scene, renderer, { surfaceY: WORLD.yMax - 0.8, mobile: IS_MOBILE, tier: (Q_PARAM || '').toLowerCase() || (IS_MOBILE ? 'medium' : 'high') }) : null;
+
+  // ---------- 深度环境色（每帧按 player.y ∈ [-8..30] 驱动：浅处偏青亮、深处偏深蓝暗） ----------
+  // 三档锚点：deep(-8) → mid(2) → shallow(30)；同时驱动 scene.fog、后期 uFogCol、天光/太阳强度与曝光。
+  const DEPTH_FX = {
+    yDeep: -8, yMid: 2, yShallow: 30,
+    fogDeep: new THREE.Color(0x06131f), fogMid: new THREE.Color(0x1c7d9c), fogShallow: new THREE.Color(0x55c0d2),
+    postDeep: new THREE.Color(0.008, 0.036, 0.082), postMid: new THREE.Color(0.026, 0.145, 0.215), postShallow: new THREE.Color(0.050, 0.235, 0.285),   // 浅处不再过曝成一片白（手机上尤其明显）
+    fogCur: new THREE.Color(), postCur: new THREE.Color(),
+    hemi: [0.80, 1.32, 1.66], sun: [1.35, 2.85, 3.40], exp: [1.12, 1.34, 1.38], rim: [0.46, 0.62, 0.74], fill: [0.20, 0.30, 0.37],
+    lastY: 1e9, lit: !!(env && env.lights && env.lights.sun),
+  };
+  function updateDepthEnv(y) {
+    const D = DEPTH_FX;
+    if (Math.abs(y - D.lastY) < 0.03) return;
+    D.lastY = y;
+    let t, i0, i1;
+    if (y <= D.yMid) { t = clamp((y - D.yDeep) / (D.yMid - D.yDeep), 0, 1); i0 = 0; i1 = 1; D.fogCur.copy(D.fogDeep).lerp(D.fogMid, t * t * (3 - 2 * t)); D.postCur.copy(D.postDeep).lerp(D.postMid, t * t * (3 - 2 * t)); }
+    else { t = clamp((y - D.yMid) / (D.yShallow - D.yMid), 0, 1); i0 = 1; i1 = 2; D.fogCur.copy(D.fogMid).lerp(D.fogShallow, t * t * (3 - 2 * t)); D.postCur.copy(D.postMid).lerp(D.postShallow, t * t * (3 - 2 * t)); }
+    const s = t * t * (3 - 2 * t);
+    if (scene.fog) {
+      scene.fog.color.copy(D.fogCur);
+      const kd = clamp((y - D.yDeep) / (D.yShallow - D.yDeep), 0, 1);   // 整体深度 0..1：越深雾越浓一点
+      scene.fog.density = 0.0034 - 0.0016 * kd;
+    }
+    post.mat.uniforms.uFogCol.value.copy(D.postCur);
+    if (D.lit) {
+      const L = env.lights;
+      if (L.hemi) L.hemi.intensity = D.hemi[i0] + (D.hemi[i1] - D.hemi[i0]) * s;
+      L.sun.intensity = D.sun[i0] + (D.sun[i1] - D.sun[i0]) * s;
+      if (L.rim) L.rim.intensity = D.rim[i0] + (D.rim[i1] - D.rim[i0]) * s;
+      if (L.fill) L.fill.intensity = D.fill[i0] + (D.fill[i1] - D.fill[i0]) * s;
+      renderer.toneMappingExposure = D.exp[i0] + (D.exp[i1] - D.exp[i0]) * s;   // 浅处更亮、深处更暗
+    }
+  }
+
+  // ---------- 画质三档：?q=low|medium|high / __evo.setQuality() / 持续 4s fps<28 自动降级（仅 auto 档位） ----------
+  const LOWFX = { on: false, reason: '' };
+  let envParticleSys = [];   // 环境粒子（海洋雪 / 发光浮游微粒）：按画质档位裁剪 drawRange
+  function collectEnvParticles() {
+    envParticleSys = [];
+    scene.traverse((o) => {
+      if (!o.isPoints || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const m = o.material || {};
+      const isGlow = !!m.isPointsMaterial;                                        // addGlowWorld 发光浮游微粒
+      const isSnow = !!(m.uniforms && m.uniforms.uColor && m.uniforms.uTime);     // env.js 海洋雪
+      if (isGlow || isSnow) envParticleSys.push({ pts: o, n: o.geometry.attributes.position.count });
+    });
+    return envParticleSys.length;
+  }
+  function applyQuality(tier, source) {
+    tier = String(tier || '').toLowerCase();
+    if (!Q_PRESET[tier]) tier = IS_MOBILE ? 'medium' : 'high';
+    QUALITY.tier = tier; QUALITY.source = source || 'manual';
+    const p = Q_PRESET[tier];
+    renderer.setPixelRatio(Math.max(0.5, Q_BASE_PR * p.prK));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    post.mat.uniforms.uRays.value = p.rays;          // 体积光柱后期强度（0 = 关闭 22 次采样循环）
+    post.mat.uniforms.uDof.value = p.dofK;            // 远景散景半径
+    resizePost();
+    if (reefWater && reefWater.group) {               // 光柱可见数量
+      const shafts = [];
+      const ch = reefWater.group.children;
+      for (let i = 0; i < ch.length; i++) if (ch[i].renderOrder === 4) shafts.push(ch[i]);
+      const vis = tier === 'high' ? shafts.length : Math.max(1, Math.round(shafts.length * p.shaftsK));
+      for (let i = 0; i < shafts.length; i++) shafts[i].visible = i < vis;
+    }
+    if (reefWater && reefWater.setQuality) reefWater.setQuality(tier, p.water);   // 水面网格细分 / 微法线层数 / 云层按档降级
+    for (const e of envParticleSys) {
+      const g = e.pts.geometry;
+      if (g.setDrawRange) g.setDrawRange(0, tier === 'high' ? e.n : Math.max(1, Math.round(e.n * p.partsK)));
+    }
+    LOWFX.on = tier === 'low'; LOWFX.reason = QUALITY.source;
+    return qualityInfo();
+  }
+  function qualityInfo() {
+    let shafts = 0, shaftVis = 0;
+    if (reefWater && reefWater.group) { const ch = reefWater.group.children; for (let i = 0; i < ch.length; i++) if (ch[i].renderOrder === 4) { shafts++; if (ch[i].visible) shaftVis++; } }
+    let pn = 0, pd = 0;
+    for (const e of envParticleSys) { pn += e.n; const dr = e.pts.geometry.drawRange; pd += (dr && isFinite(dr.count)) ? Math.min(e.n, dr.count) : e.n; }
+    const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+    return { tier: QUALITY.tier, source: QUALITY.source, pixelRatio: renderer.getPixelRatio(), uRays: post.mat.uniforms.uRays.value, uDof: post.mat.uniforms.uDof.value, shafts: shafts, shaftsVisible: shaftVis, envParticles: pn, envParticlesDrawn: pd, water: (reefWater && reefWater.info) ? reefWater.info() : null, basePR: Q_BASE_PR, urlParam: Q_PARAM || null, drawingBuffer: [Math.round(buf.x), Math.round(buf.y)], rtSize: [post.rt.width, post.rt.height], viewport: [window.innerWidth, window.innerHeight], devicePixelRatio: window.devicePixelRatio || 1 };
+  }
+  function applyLowFx(reason) {   // 兼容旧接口：等价于把画质切到 low
+    if (QUALITY.tier === 'low' && LOWFX.on) return false;
+    applyQuality('low', reason || 'manual');
+    return true;
+  }
+  function lowFxInfo() { return Object.assign({ on: QUALITY.tier === 'low', reason: LOWFX.reason }, qualityInfo()); }
+
+  const fishSys = DSF.createFishSystem(scene);
+  fishSys.bounds.floorY = (x, z) => env.seabedY(x, z);   // 贴地保护：NPC 鱼 y 下限用真实海床高度(x,z)（fish.js floorMinY）
+  window.__bootT.marks.fishSys = performance.now();
+  for (let i = 0; i < 20; i++) STAGES.push(makeStage(i));
+  const glowTex = fishSys.GLOW_TEX;
+  const glowWorld = (typeof DSF.addGlowWorld === 'function') ? DSF.addGlowWorld(scene, renderer, env, { halfW: 90, halfD: 64 }) : null;
+  window.__bootT.marks.glow = performance.now();
+  let zones = null;   // 4 倍海域扩展区（flora.js / wreck.js / zones.js 延迟加载后再建，不拖慢首屏）
+  window.__buildZones = function () {
+    if (zones || typeof DSF.buildZones !== 'function') return false;
+    try {
+      zones = DSF.buildZones(scene, env, { halfW: WORLD.halfW, halfD: WORLD.halfD, mobile: IS_MOBILE });
+      if (zones && zones.solids) for (const s of zones.solids) solids.push(s);
+      window.__zones = zones; window.__bootT.marks.zones = performance.now();
+      return true;
+    } catch (e) { window.__zoneErr = String(e && e.stack || e); return false; }
+  };
+
+  // ---------- 图鉴（v4.5）：真实游戏状态（遇见/吞食计数、到过的形态与分区），localStorage 持久化 ----------
+  const CODEX_KEY = 'dsf.codex.v1';
+  const ZONE_NAMES_FALLBACK = ['核心珊瑚礁', '沉船沙地', '海藻森林', '珊瑚花园', '深海岩廊'];
+  const codex = { seen: {}, eaten: {}, maxStage: 0, zones: {} };
+  try {
+    const c = JSON.parse(localStorage.getItem(CODEX_KEY) || 'null');
+    if (c && typeof c === 'object') {
+      if (c.seen && typeof c.seen === 'object') codex.seen = c.seen;
+      if (c.eaten && typeof c.eaten === 'object') codex.eaten = c.eaten;
+      if (Number.isFinite(c.maxStage)) codex.maxStage = clamp(c.maxStage | 0, 0, 999);
+      if (c.zones && typeof c.zones === 'object') codex.zones = c.zones;
+    }
+  } catch (e) { /* ignore */ }
+  let codexSaveT = 0, codexOpen = false, codexDirty = true, codexLastSig = '', codexZoneT = 0;
+  function codexSave() {
+    clearTimeout(codexSaveT);
+    codexSaveT = setTimeout(() => { try { localStorage.setItem(CODEX_KEY, JSON.stringify(codex)); } catch (e) { /* ignore */ } }, 250);
+  }
+  function codexSee(kind) {
+    if (!kind || codex.seen[kind] || !fishSys.SPECIES[kind]) return;
+    codex.seen[kind] = 1; codexDirty = true; codexSave();
+  }
+  function codexEat(kind) {
+    if (!kind) return;
+    codex.seen[kind] = 1; codex.eaten[kind] = (codex.eaten[kind] | 0) + 1;
+    codexDirty = true; codexSave();
+  }
+  function codexReach(stage) {
+    if (stage > (codex.maxStage | 0)) { codex.maxStage = stage; codexSave(); }
+    const st = STAGES[stage]; if (st) codexSee(st.kind);
+    codexDirty = true;
+  }
+  function codexTick(dt) {
+    codexZoneT -= dt; if (codexZoneT > 0) return; codexZoneT = 0.5;
+    if (!game.started || !player.alive) return;
+    const zs = (zones && zones.zones) || null;
+    if (!zs) return;
+    for (let k = 0; k < zs.length; k++) {
+      const z = zs[k], dx = player.x - z.x, dz = player.z - z.z;
+      if (dx * dx + dz * dz <= z.r * z.r && !codex.zones[z.name]) { codex.zones[z.name] = 1; codexDirty = true; codexSave(); }
+    }
+  }
+  function codexSig() {
+    const ek = Object.keys(codex.eaten).sort().map(k => k + ':' + (codex.eaten[k] | 0)).join(',');
+    const sk = Object.keys(codex.seen).sort().join(',');
+    const zk = Object.keys(codex.zones).sort().join(',');
+    return [player.stage, Math.round(player.len * 100), player.frenzyT > 0 ? 1 : 0, codex.maxStage | 0, ek, sk, zk].join('|');
+  }
+  function codexZoneList() {
+    if (zones && zones.zones && zones.zones.length) return zones.zones;
+    return ZONE_NAMES_FALLBACK.map(n => ({ name: n, r: 0 }));
+  }
+  // 图鉴「可吃 / 危险」：不按物种基准体长判定，而是按「该种在游戏里实际出没的体型区间」对比「玩家当前实际长度阈值」。
+  //   猎物池（PREY_POOL）刷鱼：target = player.len × rand(0.30, 0.86)，scale = clamp(target/base, 0.26, 1.05) → 实际体长 = clamp(target, base×0.26, base×1.05)
+  //   掠食池（PRED_POOL）刷鱼：target = player.len × rand(1.16, 1.72)，scale = clamp(target/base, 0.50, 1.70) → 实际体长 = clamp(target, base×0.50, base×1.70)
+  //   事件鲨鱼：base × 0.55~1.0（已含在掠食池区间内）；两个池都不在的鱼种（水母/河豚/金龙鱼）只以基准体长出现。
+  function speciesLenRange(kind) {
+    const s = fishSys.SPECIES[kind];
+    const base = s ? s.len : 1;
+    let lo = Infinity, hi = -Infinity;
+    const add = (a, b) => { if (a < lo) lo = a; if (b > hi) hi = b; };
+    if (PREY_POOL.indexOf(kind) >= 0) {
+      const A = base * 0.26, B = base * 1.05;
+      add(clamp(player.len * 0.30, A, B), clamp(player.len * 0.86, A, B));
+    }
+    if (PRED_POOL.indexOf(kind) >= 0) {
+      const A = base * 0.50, B = base * 1.70;
+      add(clamp(player.len * 1.16, A, B), clamp(player.len * 1.72, A, B));
+    }
+    if (kind === 'shark') add(base * 0.55, base * 1.0);
+    if (lo === Infinity) add(base, base);
+    if (hi - lo < 0.05) { const m = (hi + lo) * 0.5; lo = m; hi = m; }
+    return { min: lo, max: hi, base: base };
+  }
+  function codexVerdict(kind, eatMax, dngMin) {
+    const r = speciesLenRange(kind);
+    const edible = r.max <= eatMax;                         // 最大个体也吃得下 → 可吃
+    const danger = !edible && r.min >= dngMin;              // 最小个体也 ≥ 危险阈值 → 危险
+    const mixed = !edible && !danger && (r.min <= eatMax || r.max >= dngMin);   // 区间跨阈值 → 看个体
+    return { r: r, state: edible ? 'eat' : (danger ? 'danger' : (mixed ? 'mix' : 'no')), label: edible ? '可吃' : (danger ? '危险' : (mixed ? '看个体' : '不可吃')) };
+  }
+  function renderCodex() {
+    const body = $('codex-body'), sub = $('codex-sub');
+    if (!body) return;
+    const sp = fishSys.SPECIES;
+    const kinds = Object.keys(sp).sort((a, b) => sp[a].len - sp[b].len || String(sp[a].zh || sp[a].name).localeCompare(String(sp[b].zh || sp[b].name), 'zh'));
+    const seenN = kinds.filter(k => codex.seen[k]).length, eatenN = kinds.reduce((s, k) => s + (codex.eaten[k] | 0), 0);
+    const zl = codexZoneList(), zGot = zl.filter(z => codex.zones[z.name]).length;
+    const curStage = player.stage, maxSt = Math.min(codex.maxStage | 0, Math.max(0, STAGES.length - 1));
+    const curSt = STAGES[curStage];
+    if (sub) sub.innerHTML = '已遇见 <b>' + seenN + '</b> / ' + kinds.length + ' 种 · 累计吞下 <b>' + eatenN + '</b> 条 · 最远到达 第 ' + (maxSt + 1) + ' 形态（' + STAGES[maxSt].name + '） · 到过 ' + zGot + ' / ' + zl.length + ' 个海域分区';
+    let h = '';
+    // 1) 进化阶段（4 大阶段 × 真实鱼名）
+    h += '<div class="cx-sec"><div class="cx-h">进化阶段<small>4 大阶段 · ' + STAGE_SEQ.length + ' 个预设形态 · 第 ' + STAGE_SEQ.length + ' 形态后进入「远古·XX」无尽循环</small></div>';
+    for (let p = 0; p < EVO_PHASES.length; p++) {
+      const ph = EVO_PHASES[p]; let got = 0, chips = '';
+      for (let i = ph.from; i <= ph.to; i++) {
+        const st = STAGES[i]; if (i <= codex.maxStage) got++;
+        const cls = 'cx-chip' + (i === curStage ? ' cur' : (i <= codex.maxStage ? ' got' : ''));
+        chips += '<span class="' + cls + '">' + st.name + '<em>' + st.kind + '</em></span>';
+      }
+      h += '<div class="cx-phase' + (curSt.phase === ph.id ? ' cur' : '') + '"><div class="cx-ph"><b>' + ph.name + '</b><span>第 ' + (ph.from + 1) + '–' + (ph.to + 1) + ' 形态 · 已到达 ' + got + ' / ' + (ph.to - ph.from + 1) + '</span></div><div class="cx-chips">' + chips + '</div></div>';
+    }
+    h += '</div>';
+    // 2) 海域分区
+    h += '<div class="cx-sec"><div class="cx-h">海域分区<small>已到过 ' + zGot + ' / ' + zl.length + '（游到分区半径内即记录）</small></div><div class="cx-zones">';
+    for (let k = 0; k < zl.length; k++) { const z = zl[k], got = !!codex.zones[z.name]; h += '<span class="cx-zone' + (got ? ' got' : '') + '">' + (got ? '✓ ' : '○ ') + z.name + '</span>'; }
+    h += '</div></div>';
+    // 3) 鱼种图鉴（全部 34 种：真实名 / 可否吃·危险 / 已吞次数 / 是否遇见）
+    h += '<div class="cx-sec"><div class="cx-h">鱼种图鉴<small>按你当前实际长度 ' + player.len.toFixed(1) + 'm 的阈值（≤' + (player.len * 0.92).toFixed(1) + 'm 可吃 · ≥' + (player.len * 1.08).toFixed(1) + 'm 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6' + (player.frenzyT > 0 ? '（生效中）' : '') + '</small></div><div class="cx-fish-grid">';
+    const eatMax = preyThr(), dngMin = predThr();
+    for (let k = 0; k < kinds.length; k++) {
+      const kind = kinds[k], s = sp[kind], zh = s.zh || s.name, seen = !!codex.seen[kind];
+      const v = codexVerdict(kind, eatMax, dngMin), lr = v.r;
+      const stCls = 'st-' + v.state;
+      const sizeTxt = (lr.max - lr.min) > 0.05 ? (lr.min.toFixed(1) + '–' + lr.max.toFixed(1) + 'm') : lr.base.toFixed(1) + 'm';
+      const tip = zh + '：基准 ' + lr.base.toFixed(1) + 'm，实际出没 ' + lr.min.toFixed(1) + '–' + lr.max.toFixed(1) + 'm；你当前 ' + player.len.toFixed(1) + 'm → 可吃 ≤' + eatMax.toFixed(1) + 'm，危险 ≥' + dngMin.toFixed(1) + 'm';
+      h += '<div class="cx-fish ' + (seen ? 'seen' : 'unseen') + '" title="' + tip + '"><div class="fn"><span>' + zh + '</span>' + (seen ? '' : '<em>未遇见</em>') + '</div><div class="fm"><span class="' + stCls + '">' + v.label + '</span> · 体型 ' + sizeTxt + ' · 已吞 ' + (codex.eaten[kind] | 0) + ' 次</div></div>';
+    }
+    h += '</div><div class="cx-note">数据来自真实游戏状态：遇见 = 进入你 20m 视野内 / 吞食累计 / 到达过的形态与分区；「可吃 / 危险」按你当前实际长度阈值 × 各鱼种实际出没体型区间判定（刷鱼按你体型缩放）：可吃 = 最大个体也吃得下 / 危险 = 最小个体也 ≥ 危险阈值 / 看个体 = 区间跨阈值 / 不可吃 = 区间落在两阈值之间。</div></div>';
+    body.innerHTML = h;
+    codexDirty = false; codexLastSig = codexSig();
+  }
+  function openCodex() { const el = $('codex'); if (!el) return; codexOpen = true; el.classList.remove('hidden'); codexDirty = true; renderCodex(); }
+  function closeCodex() { const el = $('codex'); if (el) el.classList.add('hidden'); codexOpen = false; }
+  function toggleCodex() { if (codexOpen) closeCodex(); else openCodex(); }
+
+  const view = { halfW: 16, halfH: 10 };
+  // 360° 环绕镜头：yaw=水平绕玩家，pitch=俯仰，dist=距离；右键/双指拖动可转视角，鱼游动时镜头缓慢跟到鱼尾后方
+  const cam = { yaw: 0, pitch: 0.26, dist: 19, lx: 0, ly: 1.2, lz: 0, manualT: -9, mode: 'follow', foX: 0, foY: 0, foZ: 0, fitM: 0 };   // follow=鱼尾后方的第三人称视角；orbit=固定方位环绕
+  // 自适应取景（第三人称追尾）：不再用固定距离——按玩家鱼体高（glb bbox.y × scale，或程序化 parts.H × scale）/体长与当前 FOV 反解相机距离，
+  // 使鱼包围盒占屏幕高度 ≈ CAM_FIT.frac，并把注视点抬到鱼上方使包围盒整体落在屏幕下 1/3（顶边 ≥ CAM_FIT.topY 屏高），不挡画面中心。
+  const CAM_FIT = { frac: 0.25, topY: 0.68, minDist: 3.0, maxDist: 46 };
+  function fishBodyBox(f) {
+    // 返回玩家鱼的静止姿态包围盒（世界尺寸；root.scale 已乘进去）
+    let L = 2.5, H = 1.5, W = 0.6;
+    if (f) {
+      const sc = f.scale || 1, parts = f.parts || {};
+      L = (parts.len || f.len || 2.5) * sc;
+      H = (parts.H || 0.6 * L) * sc;
+      W = (parts.W || 0.25 * L) * sc;
+    }
+    return { L: L, H: H, W: W };
+  }
+  // 反解（相机后上方视角，pitch=俯角）：鱼局部盒 x∈±L/2（沿体长）、y∈±H/2（竖直），相机在鱼后上方、注视点在鱼前上方轴上。
+  // 返回 r=相机到注视点距离（= 注视点在鱼深度的轴上距离），m=注视点沿画面"上"方向抬离鱼心的距离；
+  // lift=true（第三人称追尾）：包围盒投影占屏高 frac 且顶边在 topY（整体落在下 1/3）；lift=false（orbit 居中）：占屏高 frac、垂直居中（m=0）。
+  function camFit(pitch, fovDeg, box, lift) {
+    const t = Math.tan(fovDeg * 3.141592653589793 / 360), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const topNdc = 1 - 2 * CAM_FIT.topY, frac = CAM_FIT.frac;
+    const hx = box.L * 0.5, hy = box.H * 0.5;
+    let r = box.H * cp / (2 * t * frac) + box.L * 0.5, m = 0;
+    for (let it = 0; it < 6; it++) {
+      let top = -1e9, bot = 1e9;
+      for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+        const x = a ? hx : -hx, y = b ? hy : -hy;
+        const nd = (x * sp + y * cp - m) / (t * Math.max(0.25, r + x * cp - y * sp));
+        if (nd > top) top = nd; if (nd < bot) bot = nd;
+      }
+      r *= (top - bot) * 0.5 / frac;
+      if (lift) m += ((top + bot) * 0.5 - (topNdc - frac)) * t * r;
+    }
+    return { r: Math.max(0.5, r), m: lift ? Math.max(0, m) : 0 };
+  }
+  function camPosUpdate() {
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const lx = cam.lx + cam.foX, ly = cam.ly + cam.foY, lz = cam.lz + cam.foZ;   // 注视点 = 跟随锚点 + 取景抬升
+    camera.position.set(lx + Math.sin(cam.yaw) * cp * cam.dist, ly + sp * cam.dist, lz + Math.cos(cam.yaw) * cp * cam.dist);
+    camera.lookAt(lx, ly, lz);
+  }
+  function applyCamera() {
+    const a = window.innerWidth / Math.max(1, window.innerHeight);
+    camera.aspect = a;
+    camera.fov = a < 0.8 ? 58 : 44;
+    let plen = 2, pf = null; try { plen = player.len || 2; pf = player.f; } catch (e) {}   // 初始调用时 player 还没定义
+    if (pf) {
+      const fit = camFit(cam.pitch, camera.fov, fishBodyBox(pf), cam.mode === 'follow');
+      const r = clamp(fit.r, CAM_FIT.minDist, CAM_FIT.maxDist);
+      cam.baseDist = r; cam.fitM = fit.m * (r / fit.r);
+    } else {
+      const fk = cam.mode === 'follow' ? 0.6 * clamp(0.8 + plen * 0.09, 0.8, 2.4) : 1;   // 开局前（无玩家鱼）：沿用旧取景
+      cam.baseDist = (a < 0.8 ? 17 : 19.5) * fk; cam.fitM = 0;
+    }
+    cam.foX = cam.foY = cam.foZ = 0;
+    cam.userDist = cam.userDist || 1; cam.dist = cam.baseDist * cam.userDist;
+    camera.updateProjectionMatrix();
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * cam.dist;
+    view.halfH = halfH; view.halfW = halfH * a;
+    fishSys.bounds.halfW = WORLD.halfW + 8;
+    fishSys.bounds.halfD = WORLD.halfD + 8;
+    fishSys.bounds.yMin = WORLD.yMin - 1.2;
+    fishSys.bounds.yMax = WORLD.yMax + 1.2;
+    camPosUpdate();
+  }
+  applyCamera();
+  const XMIN = () => -WORLD.halfW + 1.5, XMAX = () => WORLD.halfW - 1.5;
+  const YMIN = WORLD.yMin, YMAX = () => WORLD.yMax;
+  const covers = env.covers || [];
+  const solids = (env.solids || []).concat(glowWorld && glowWorld.solids ? glowWorld.solids : []);   // 所有礁石/船体的碰撞圆柱（zones 加载后再 push）
+  const isFinal = () => false;   // 形态无尽：永远可以继续进化
+  const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
+  const predThr = () => player.len * (isFinal() ? 999 : 1.08);
+  function coverAt(x, y, z) { const pad = Math.max(1.5, (player.len || 2) * 0.6); for (const c of covers) { const dx = x - c.x, dz = z - c.z, rr = c.r + pad; if (dx * dx + dz * dz < rr * rr && y < c.top + 0.6) return c; } return null; }   // 贴近礁石塔的一圈就算隐蔽（碰撞会把鱼推到塔边）
+
+  // ---------- 生态事件计数（NPC 互食 / 小鱼逃散；自动化验收读取） ----------
+  window.__eco = { npcEat: 0, npcHunts: 0, npcFlee: 0, badTargets: 0, npcEatKinds: {} };
+
+  // ---------- 隐蔽：地形 / 速度 → 被掠食者发现的距离倍率 ----------
+  // 隐蔽系数 terrainK：海藻（海藻森林区域 或 海带丛 6m 内）×1.8；珊瑚/礁石 ×1.4；开阔水域 ×0.9。
+  // 速度倍率 speedK：静止/低速 ×0.75、中速 ×1.0、高速 ×1.25；被探测距离倍率 detectK = min(1, speedK / terrainK)（clamp 0.2~1）
+  // → 隐蔽永远不比不隐蔽（7.2m）更容易被发现；开阔水域中/高速回到未隐蔽的 7.2m，海藻/珊瑚礁里高速仍更隐蔽（5.0 / 6.4m）。
+  function stealthTerrainAt(x, z) {
+    const zs = (zones && zones.zones) || (env && env.zones);
+    if (zs) {
+      for (let i = 0; i < zs.length; i++) {
+        const zn = zs[i];
+        if (zn.kind !== 'kelp') continue;
+        const dx = x - zn.x, dz = z - zn.z;
+        if (dx * dx + dz * dz < zn.r * zn.r) return { kind: 'kelp', k: STEALTH_TERRAIN_K.kelp };
+      }
+    }
+    const fl = zones && zones.flora;
+    if (fl) {
+      if (fl.kelp) for (let i = 0; i < fl.kelp.length; i++) {
+        const c = fl.kelp[i], dx = x - c.x, dz = z - c.z;
+        if (dx * dx + dz * dz < 6 * 6) return { kind: 'kelp', k: STEALTH_TERRAIN_K.kelp };
+      }
+      if (fl.coral) for (let i = 0; i < fl.coral.length; i++) {
+        const c = fl.coral[i], dx = x - c.x, dz = z - c.z, rr = 3.2 + (c.r || 0);
+        if (dx * dx + dz * dz < rr * rr) return { kind: 'coral', k: STEALTH_TERRAIN_K.coral };
+      }
+      if (fl.rock) for (let i = 0; i < fl.rock.length; i++) {
+        const c = fl.rock[i], dx = x - c.x, dz = z - c.z, rr = 2.6 + (c.r || 0);
+        if (dx * dx + dz * dz < rr * rr) return { kind: 'coral', k: STEALTH_TERRAIN_K.coral };
+      }
+    }
+    for (let i = 0; i < covers.length; i++) {   // 8 根前景礁石塔附近同样算礁石
+      const c = covers[i], dx = x - c.x, dz = z - c.z, rr = c.r + 6;
+      if (dx * dx + dz * dz < rr * rr) return { kind: 'coral', k: STEALTH_TERRAIN_K.coral };
+    }
+    return { kind: 'open', k: STEALTH_TERRAIN_K.open };
+  }
+  // 每次 updatePlayer（开启隐蔽时）刷新：地形最多 0.12s 查一次，速度倍率每帧算
+  function refreshStealthInfo(force) {
+    if (!player.stealth) { player.stealthDetect = 1; return 1; }
+    if (force || !player.stealthTerrain || T - (player.stealthT || -9) > 0.12) {
+      const tr = stealthTerrainAt(player.x, player.z);
+      player.stealthTerrain = tr.kind; player.stealthTerrainK = tr.k;
+      player.stealthT = T;
+    }
+    const st = STAGES[player.stage];
+    const sp = Math.hypot(player.vx, player.vy, player.vz);
+    const ratio = sp / Math.max(0.5, st.speed);
+    player.stealthSpeedK = (player.dashT > 0 || ratio >= 0.7) ? STEALTH_SPEED_HIGH : (ratio < 0.25 ? STEALTH_SPEED_LOW : 1.0);
+    player.stealthDetect = clamp(Math.min(1, player.stealthSpeedK / Math.max(0.01, player.stealthTerrainK)), 0.2, 1);   // 上限 1：隐蔽绝不比不隐蔽更易被发现
+    return player.stealthDetect;
+  }
+  function stealthSenseRadius() {
+    return STEALTH_BASE_SENSE * (player.stealth ? (player.stealthDetect || 1) : 1);
+  }
+  function setStealth(on, reason) {
+    on = !!on;
+    if (on === !!player.stealth) return false;
+    if (on) {
+      if (!game.started || !player.alive) return false;
+      if (player.stamina <= 0.5) { toast('体力不足 · 无法开启隐蔽'); audio.click(); return false; }
+      player.stealth = true; player.stealthT = 0; refreshStealthInfo(true);
+      toast(reason || '🫥 隐蔽：每秒 -10 体力 · 海藻/珊瑚礁更隐蔽 · 静止/低速最隐蔽，高速在开阔水域会暴露');
+      audio.click();
+    } else {
+      player.stealth = false; player.stealthDetect = 1;
+      if (reason) { toast(reason); audio.click(); }
+    }
+    const sb = $('btn-stealth'); if (sb) sb.classList.toggle('on', !!player.stealth);
+    hudDirty = true;
+    return true;
+  }
+
+  // ---------- 海域分级解锁：区域表 / 当前区域 / 解锁判定 / 软边界 ----------
+  function zoneList() { return (zones && zones.zones) || (env && env.zones) || null; }
+  function zoneNeed(zn) { return ZONE_STAGE[zn.kind] || 0; }
+  function zoneUnlocked(zn) { return player.stage >= zoneNeed(zn); }
+  function zoneAt(x, z) {        // 包含该点的最小圆（核心珊瑚礁 r30 优先于岩廊 r60 的边缘重叠）
+    const zs = zoneList(); if (!zs) return null;
+    let best = null;
+    for (let i = 0; i < zs.length; i++) {
+      const zn = zs[i], dx = x - zn.x, dz = z - zn.z;
+      if (dx * dx + dz * dz <= zn.r * zn.r && (!best || zn.r < best.r)) best = zn;
+    }
+    return best;
+  }
+  function takeNewZoneUnlocks() {   // 进化跨越阈值时调用：返回本次新解锁的海域名并标记已提示
+    const zs = zoneList(); if (!zs) return [];
+    const out = [];
+    for (let i = 0; i < zs.length; i++) {
+      const zn = zs[i], need = zoneNeed(zn);
+      if (need > 0 && player.stage >= need && !zoneSeen[zn.kind]) { zoneSeen[zn.kind] = true; out.push(zn.name); }
+    }
+    return out;
+  }
+  function zoneState() {
+    const zs = zoneList() || [];
+    const cur = player.alive ? zoneAt(player.x, player.z) : null;
+    return zs.map((zn) => ({
+      name: zn.name, kind: zn.kind, need: zoneNeed(zn), needForm: zoneNeed(zn) + 1, unlocked: zoneUnlocked(zn), r: zn.r,
+      dist: +Math.hypot(player.x - zn.x, player.z - zn.z).toFixed(1), current: zn === cur,
+    }));
+  }
+
+  // ---------- 状态 ----------
+  const player = {
+    f: null, stage: 0, hp: 100, maxHp: 100, len: 2.5, x: 0, y: 1.6, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, dir: 1, tilt: 0,
+    eaten: 0, xp: 0, need: STAGES[0].need, invuln: 0, dashT: 0, dashCd: 0, alive: false, score: 0, bubbleT: 0, hitFlash: 0, grow: 0, glowT: 0, hurtT: 0,
+    combo: 0, comboT: 0, bestCombo: 0, chomp: 0, shieldT: 0, frenzyT: 0, hidden: false,
+    stealth: false, stealthDetect: 1, stealthTerrain: 'open', stealthTerrainK: 0.9, stealthSpeedK: 1, stealthT: 0,
+    stamina: 100, maxStamina: 100, trailT: 0,
+  };
+  const DASH_COST = 25, DASH_MIN_STAMINA = 15, STAMINA_REGEN = 12;   // 冲刺耗 25 体力；体力 ≥15 才能冲刺；非冲刺时每秒回 12
+  // ---------- 隐蔽技能完整版：开启后持续耗体力；地形/速度决定被探测距离；冲刺/啃咬/被咬自动解除 ----------
+  const STEALTH_DRAIN = 10;                                 // 隐蔽每秒消耗体力
+  const STEALTH_BASE_SENSE = 7.2;                           // 掠食者原本的发现距离（未隐蔽）
+  const STEALTH_TERRAIN_K = { kelp: 1.8, coral: 1.4, open: 0.9 };   // 隐蔽系数：海藻 ×1.8 / 珊瑚礁石 ×1.4 / 开阔 ×0.9
+  const STEALTH_SPEED_LOW = 0.75, STEALTH_SPEED_HIGH = 1.25;  // 被探测距离倍率：静止/低速 ×0.75、中速 ×1.0、高速 ×1.25
+  // ---------- 海域分级解锁（按玩家形态 stage，0 基）：沉船沙地初始、海藻森林 stage≥3、珊瑚花园 stage≥6、深海岩廊 stage≥9 ----------
+  const ZONE_STAGE = { wreck: 0, kelp: 3, coral: 6, canyon: 9, core: 0 };
+  const ZONE_COLOR = { wreck: [222, 170, 102], kelp: [79, 208, 122], coral: [255, 127, 159], canyon: [127, 140, 255], core: [95, 224, 224] };
+  const zoneSeen = {};   // 已提示解锁的海域（每局重置）
+  const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null };
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Number.isFinite(s.best)) game.best = s.best; } catch (e) { /* ignore */ }
+
+  // ---------- 玩家鱼 ----------
+  function makePlayerFish() {
+    const st = STAGES[player.stage];
+    if (player.f) { const old = player.f; player.f = null; fishSys.remove(old); }
+    const f = fishSys.spawn(st.kind, { x: player.x, y: player.y, z: player.z, dir: player.dir, scale: st.scale });
+    f.state = 'player'; f.catchR = 999; f.root.rotation.order = 'YXZ';
+    player.f = f;
+    player.len = fishSys.SPECIES[st.kind].len * st.scale;
+    player.y = Math.max(player.y, playerMinY(player.x, player.z));   // 换体（进化/开局）：新鱼体更高 → 抬高到沙面以上
+  }
+  function resetPlayer() {
+    player.stage = 0; player.maxHp = STAGES[0].hp; player.hp = player.maxHp;
+    player.x = 0; player.y = 1.6; player.z = 0; player.vx = 0; player.vy = 0; player.vz = 0; player.yaw = 0; player.dir = 1; player.tilt = 0; target.set(0, 1.6, 0); pointer.has = false;
+    player.eaten = 0; player.xp = 0; player.need = STAGES[0].need; player.invuln = 1.4; player.dashT = 0; player.dashCd = 0;
+    player.score = 0; player.alive = true; player.hitFlash = 0; player.bubbleT = 0;
+    player.combo = 0; player.comboT = 0; player.bestCombo = 0; player.chomp = 0; player.shieldT = 0; player.frenzyT = 0; player.hidden = false;
+    player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
+    player._nearLocked = null; player._lockToastT = -99;
+    for (const k in zoneSeen) delete zoneSeen[k];
+    if (window.__eco) { window.__eco.npcEat = 0; window.__eco.npcHunts = 0; window.__eco.npcFlee = 0; window.__eco.badTargets = 0; window.__eco.npcEatKinds = {}; }
+    if ($('btn-stealth')) $('btn-stealth').classList.remove('on');
+    player.stamina = player.maxStamina = 100; player.trailT = 0;
+    makePlayerFish();
+    codexReach(player.stage);
+  }
+
+  // ---------- 刷鱼 ----------
+  function spawnFish(kind, scale, o) {
+    o = o || {};
+    let dir = Math.random() < 0.5 ? 1 : -1;
+    let x = cam.lx - dir * (view.halfW + 1.8 + rand(0, 2.2));
+    let z = o.z !== undefined ? o.z : clamp(cam.lz + rand(-view.halfW * 0.95, view.halfW * 0.95), -WORLD.halfD + 3, WORLD.halfD - 3);
+    if (Math.abs(x) > WORLD.halfW - 1) { dir = -dir; x = clamp(cam.lx - dir * (view.halfW + 1.8 + rand(0, 2.2)), -WORLD.halfW + 1, WORLD.halfW - 1); }
+    const floorY = env.seabedY(x, z) + 0.8;
+    const yMin = Math.max(floorY, cam.ly - view.halfH * 0.85), yMax = Math.min(WORLD.yMax - 0.8, cam.ly + view.halfH * 0.85);
+    const y = o.y !== undefined ? clamp(o.y, floorY, WORLD.yMax - 0.8) : rand(Math.min(yMin, Math.max(floorY, yMax - 1)), Math.max(yMin + 1, yMax));
+    for (let k = 0; k < 3; k++) {
+      let hit = null;
+      for (const s of solids) { if (y > s.top) continue; const dx = x - s.x, dz = z - s.z, rr = s.r + 3; if (dx * dx + dz * dz < rr * rr) { hit = s; break; } }
+      if (!hit) break;
+      const dx = x - hit.x, dz = z - hit.z, d = Math.hypot(dx, dz) || 0.001;
+      x = hit.x + dx / d * (hit.r + 3.5); z = hit.z + dz / d * (hit.r + 3.5);
+    }
+    const f = fishSys.spawn(kind, { x, y, z, dir, scale });
+    if (!f) return null;
+    f._spd = f.baseSpeed; f._chasing = false; f._chaseT = 0; f._restT = 0;
+    f.catchR = f.len * scale * 0.5 + 0.2;
+    f.wobF = rand(0.9, 1.9);                       // 游动更活跃：弧线游而不是直线
+    f.wobA = Math.min(f.wobA, 0.85); f.wobZ = Math.min(f.wobZ, 0.4);
+    return f;
+  }
+  const _preyCands = [];   // 复用缓冲：刷鱼时挑选鱼种不再每次新建数组
+  function spawnPrey(atY) {
+    const target = player.len * rand(0.3, 0.86);
+    const cands = _preyCands; cands.length = 0;
+    for (const k of PREY_POOL) {
+      const base = fishSys.SPECIES[k].len;
+      if (base >= target * 0.55 && base <= Math.max(4.6, player.len * 2.6)) cands.push(k);
+    }
+    const kind = cands.length ? cands[Math.floor(Math.random() * cands.length)] : 'clown';
+    const base = fishSys.SPECIES[kind].len;
+    const scale = clamp(target / base, 0.26, 1.05);
+    return spawnFish(kind, scale, { y: atY });
+  }
+  function spawnPredator() {
+    const target = player.len * rand(1.16, 1.72);
+    let best = 'orca', bestD = 99;
+    for (const k of PRED_POOL) {
+      const sc = target / fishSys.SPECIES[k].len;
+      if (sc >= 0.5 && sc <= 1.55) { const dd = Math.abs(Math.log(sc)); if (dd < bestD) { bestD = dd; best = k; } }
+    }
+    if (bestD > 90) best = target > fishSys.SPECIES.manta.len ? 'orca' : 'tuna';
+    const scale = clamp(target / fishSys.SPECIES[best].len, 0.5, 1.7);
+    return spawnFish(best, scale, { y: clamp(player.y + rand(-2.6, 2.6), fishSys.bounds.yMin + 0.8, fishSys.bounds.yMax - 0.6), pred: true });
+  }
+  // （原 preyList/predList 的 filter 每次调用都新建数组；刷鱼判断改为下方 updateSpawner 里的计数循环）
+
+  // ---------- 输入 ----------
+  const pointer = { sx: window.innerWidth * 0.5, sy: window.innerHeight * 0.42, has: false, down: false, lastMove: 0, dx0: 0, dy0: 0, t0: 0, moved: 0 };
+  let lock = null;      // 锁定的追踪目标（点一下鱼）
+  const target = new THREE.Vector3(0, 1.6, 0.6);
+  const raycaster = new THREE.Raycaster();
+  const _camDir = new THREE.Vector3(), _aimPlane = new THREE.Plane(), _pv = new THREE.Vector3(), _pv2 = new THREE.Vector3();
+  function updateTarget() {
+    if (lock) {
+      if (lock.state === 'swim' && lock.root && lock.root.parent) { target.set(lock.x, lock.y, lock.z); return; }
+      lock = null; updateLockInfo(true);
+    }
+    const active = pointer.has && (pointer.down || performance.now() - pointer.lastMove < 700);
+    if (!active) { target.set(player.x, player.y, player.z); return; }
+    // 3D 虚拟摇杆式方向：屏幕中心 = 朝镜头水平前方游（前进）；往上推 = 上浮；往左右推 = 边前进边转向；转镜头后同理。
+    const px = (pointer.sx / window.innerWidth) * 2 - 1;            // -1 左 .. +1 右
+    const py = -((pointer.sy / window.innerHeight) * 2 - 1);        // -1 下 .. +1 上
+    const cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+    const fwX = -syw, fwZ = -cyw;                                    // 镜头水平前向
+    const rtX = cyw, rtZ = -syw;                                     // 镜头右向
+    let dx = fwX + rtX * px * 1.25, dy = py * 1.25, dz = fwZ + rtZ * px * 1.25;
+    const l = Math.hypot(dx, dy, dz) || 1;
+    dx /= l; dy /= l; dz /= l;
+    target.set(player.x + dx * 6, player.y + dy * 6, player.z + dz * 6);
+  }
+  // 指针状态：swimId = 发起游动的那根指针；第二根手指按下立即转为双指转视角/缩放，不再驱动游动
+  let camDrag = null; const touches = new Map(); let pinchD = 0; let swimId = null;
+  let coastT = 0; const COAST_T = 0.9;   // 松手后的滑行惯性时长（速度缓降，不立即停）
+  const setPointer = (e) => { if (touches.size >= 2) return; pointer.sx = e.clientX; pointer.sy = e.clientY; pointer.has = true; pointer.lastMove = performance.now(); updateTarget(); };
+  function setUserDist(v) {
+    cam.userDist = clamp(v, 0.55, 1.9);
+    cam.baseDist = cam.baseDist || 19.5;
+  }
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.target !== canvas) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.button === 2 || e.shiftKey) {             // 右键 / Shift 拖动 = 转视角，不驱动游动
+      camDrag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      if (swimId === e.pointerId) swimId = null;
+      pointer.down = false; pointer.has = false;
+      return;
+    }
+    if (touches.size >= 2) {                         // 第二根手指：取消游动，进入双指手势
+      if (swimId != null) { swimId = null; pointer.down = false; pointer.has = false; updateTarget(); }
+      pinchD = 0;
+      return;
+    }
+    coastT = 0;                                      // 再次按下：结束滑行，立即接管方向
+    swimId = e.pointerId; pointer.down = true; pointer.dx0 = e.clientX; pointer.dy0 = e.clientY; pointer.t0 = performance.now(); pointer.moved = 0; setPointer(e);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (camDrag && e.pointerId === camDrag.id) {
+      cam.yaw -= (e.clientX - camDrag.x) * 0.006;
+      cam.pitch = clamp(cam.pitch + (e.clientY - camDrag.y) * 0.004, -0.25, 1.05);
+      camDrag.x = e.clientX; camDrag.y = e.clientY; cam.manualT = T;
+      return;
+    }
+    const prev = touches.get(e.pointerId);
+    if (prev) {
+      if (touches.size >= 2) {                       // 双指：拖动 = 转视角，张合 = 拉近/拉远（不驱动游动）
+        let other = null;
+        touches.forEach((t, id) => { if (id !== e.pointerId) other = t; });
+        if (other) {
+          const curD = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+          if (pinchD > 0 && curD > 4 && Math.abs(curD - pinchD) > 2) setUserDist(cam.userDist * (pinchD / curD));
+          pinchD = curD;
+        }
+        cam.yaw -= (e.clientX - prev.x) * 0.008;
+        cam.pitch = clamp(cam.pitch + (e.clientY - prev.y) * 0.005, -0.25, 1.05);
+        cam.manualT = T;
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        return;
+      }
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (e.pointerType === 'mouse' && !pointer.down && e.buttons === 0) {   // 桌面：鼠标悬停指向游动（保留旧行为）
+      if (touches.size === 0) setPointer(e);
+      return;
+    }
+    if (e.pointerId !== swimId) return;              // 只有发起游动的那根指针驱动游动
+    if (pointer.down) pointer.moved = Math.max(pointer.moved, Math.hypot(e.clientX - pointer.dx0, e.clientY - pointer.dy0));
+    if (pointer.moved > 16 && lock) { lock = null; updateLockInfo(true); }
+    setPointer(e);
+  });
+  const _endTouch = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinchD = 0; if (camDrag && camDrag.id === e.pointerId) camDrag = null; };
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); setUserDist(cam.userDist * (e.deltaY > 0 ? 1.08 : 0.926)); }, { passive: false });
+  function setCamMode(m) {
+    cam.mode = m; cam.manualT = -9;
+    cam.pitch = m === 'follow' ? 0.15 : 0.26;
+    applyCamera();
+    const b = $('btn-cam'); if (b) { b.textContent = m === 'follow' ? '🎥 跟随' : '🎥 固定'; b.classList.toggle('on', m === 'follow'); }
+    toast(m === 'follow' ? '🎥 第三人称：镜头跟在鱼尾后方' : '🎥 固定视角：镜头方位自己拖');
+  }
+  window.__setCamMode = setCamMode;
+  if ($('btn-cam')) $('btn-cam').onclick = (e) => { e.stopPropagation(); setCamMode(cam.mode === 'follow' ? 'orbit' : 'follow'); };
+  $('btn-zoom-in').onclick = (e) => { e.stopPropagation(); setUserDist(cam.userDist * 0.85); };
+  $('btn-zoom-out').onclick = (e) => { e.stopPropagation(); setUserDist(cam.userDist / 0.85); };
+  // HUD 按钮上的按下事件一律不传给画面（按钮与 canvas 互不触发）
+  ['btn-cam', 'btn-zoom-in', 'btn-zoom-out', 'btn-sound', 'btn-dash', 'btn-stealth'].forEach((id) => { const b = $(id); if (b) b.addEventListener('pointerdown', (e) => e.stopPropagation()); });
+  canvas.addEventListener('pointerup', (e) => {
+    const owns = (e.pointerId === swimId) || (swimId == null && pointer.down);
+    const wasDown = pointer.down && owns, quick = performance.now() - pointer.t0 < 320 && pointer.moved < 14;
+    if (owns) {
+      swimId = null; pointer.down = false; pointer.has = false; updateTarget();
+      if (wasDown && !quick && game.started && player.alive) coastT = COAST_T;   // 松开：保留速度惯性滑行（缓降）
+    }
+    _endTouch(e);
+    if (wasDown && quick && game.started && player.alive) {
+      coastT = 0;
+      if (lock) { lock = null; updateLockInfo(true); }            // 有锁定时的轻点 = 取消锁定
+      else if (!tryLockAt(e.clientX, e.clientY)) dash();
+    }
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    if (e.pointerId === swimId || (swimId == null && pointer.down)) { swimId = null; pointer.down = false; pointer.has = false; updateTarget(); }
+    _endTouch(e);
+  });
+  canvas.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') _endTouch(e); });
+  // 点一下屏幕上的动物 → 锁定追踪它（射线到鱼心的距离与鱼半径比较）
+  function tryLockAt(sx, sy) {
+    raycaster.setFromCamera({ x: (sx / window.innerWidth) * 2 - 1, y: -(sy / window.innerHeight) * 2 + 1 }, camera);
+    let best = null, bestT = 1e9;
+    for (const f of fishSys.list) {
+      if (f.state !== 'swim' || f === player.f) continue;
+      const rad = Math.max(1.0, f.len * (f.scale || 1) * 0.55);
+      _pv.set(f.x, f.y, f.z);
+      const t = _pv2.copy(_pv).sub(raycaster.ray.origin).dot(raycaster.ray.direction);
+      if (t < 0.5) continue;
+      const d = raycaster.ray.distanceToPoint(_pv);
+      if (d < rad && t < bestT) { bestT = t; best = f; }
+    }
+    if (best) {
+      lock = best; audio.click(); updateLockInfo(true);
+      const canEat = best.len * (best.scale || 1) <= preyThr();
+      toast('🎯 锁定追踪：' + best.sp.name + (canEat ? '' : '（它比你大，先躲开/长大后吃）') + ' · 轻点取消');
+      return true;
+    }
+    return false;
+  }
+  const keys = {};
+  const KEYMAP = { arrowleft: 'tl', a: 'tl', arrowright: 'tr', d: 'tr', arrowup: 'fw', w: 'fw', arrowdown: 'bk', s: 'bk', z: 'fw', x: 'bk', q: 'u', e: 'd' };
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (KEYMAP[k]) { keys[KEYMAP[k]] = true; if (k.startsWith('arrow')) e.preventDefault(); }
+    if (e.key === ' ') { e.preventDefault(); if (game.started) dash(); }
+    else if (k === '=' || k === '+') setUserDist(cam.userDist * 0.88);
+    else if (k === '-') setUserDist(cam.userDist / 0.88);
+    else if (k === 'c') { setCamMode(cam.mode === 'follow' ? 'orbit' : 'follow'); }
+    else if (k === 'r') { cam.pitch = clamp(cam.pitch + 0.07, -0.25, 1.05); cam.manualT = T; }
+    else if (k === 'f') { cam.pitch = clamp(cam.pitch - 0.07, -0.25, 1.05); cam.manualT = T; }
+    else if (k === 'm') toggleMute();
+    else if (k === 'h') { if (game.started) setStealth(!player.stealth); }
+  });
+  window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (KEYMAP[k]) keys[KEYMAP[k]] = false; });
+  window.addEventListener('blur', () => { keys.l = keys.r = keys.u = keys.d = keys.fw = keys.bk = keys.tl = keys.tr = false; pointer.down = false; pointer.has = false; swimId = null; touches.clear(); pinchD = 0; camDrag = null; coastT = 0; });
+  // 屏幕上的方向按钮：▲前进 ▼后退 ↺左转 ↻右转（按住生效；只改按键状态，不触发画面游动/视角/缩放）
+  [...document.querySelectorAll('#move-pad button')].forEach(b => {
+    const k = b.dataset.k;
+    const on = (e) => { e.preventDefault(); e.stopPropagation(); keys[k] = true; b.classList.add('press'); };
+    const off = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } keys[k] = false; b.classList.remove('press'); };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  let dashWarnT = -9;
+  function dash() {
+    if (!player.alive || !game.started || player.dashCd > 0) return;
+    if (player.stamina < DASH_MIN_STAMINA) {
+      if (game.time - dashWarnT > 1.2) { dashWarnT = game.time; toast('体力不足 · 等体力回到 15 再冲刺'); audio.click(); }
+      return;
+    }
+    coastT = 0;
+    if (player.stealth) setStealth(false, '🫥 冲刺攻击，隐蔽解除');   // 主动攻击（冲刺）自动解除隐蔽
+    player.stamina = Math.max(0, player.stamina - DASH_COST);
+    player.dashT = 0.3; player.dashCd = 1.8; player.invuln = Math.max(player.invuln, 0.4); player.trailT = 0.05;
+    audio.click(); audio.bubble();
+    env.bubbleBurst(player.x, player.y, player.z, 6);
+    spawnDashGhost();
+    const el = $('btn-dash'); el.classList.remove('cool'); void el.offsetWidth; el.classList.add('cool');
+    hudDirty = true;
+  }
+
+  // ---------- 冲刺残影：player.f 身后的淡青色半透明精灵，0.25s 淡出，最多 10 个 ----------
+  const ghostTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
+    x.save(); x.translate(64, 32); x.scale(1, 0.5);
+    const g = x.createRadialGradient(0, 0, 4, 0, 0, 58);
+    g.addColorStop(0, 'rgba(228, 255, 255, 0.95)'); g.addColorStop(0.45, 'rgba(126, 232, 250, 0.62)'); g.addColorStop(1, 'rgba(126, 232, 250, 0)');
+    x.fillStyle = g; x.beginPath(); x.arc(0, 0, 58, 0, TAU); x.fill(); x.restore();
+    return new THREE.CanvasTexture(c);
+  })();
+  const ghosts = [];
+  function removeGhost(i) { const g = ghosts[i]; if (!g) return; scene.remove(g.s); g.s.material.dispose(); ghosts.splice(i, 1); }
+  function spawnDashGhost() {
+    if (!player.f) return;
+    while (ghosts.length >= 10) removeGhost(0);
+    const mat = new THREE.SpriteMaterial({ map: ghostTex, color: 0x9ff3ff, transparent: true, opacity: 0.55, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    const sc = Math.max(0.9, (player.len || 2) * 0.95);
+    const hx = Math.cos(player.yaw || 0), hz = -Math.sin(player.yaw || 0);
+    const back = (player.len || 2) * 0.38;
+    sp.position.set(player.x - hx * back, player.y, player.z - hz * back);
+    sp.scale.set(sc, sc * 0.46, 1);
+    sp.renderOrder = 18;
+    scene.add(sp);
+    ghosts.push({ s: sp, t: 0, life: 0.25, sc });
+  }
+  function updateGhosts(dt) {
+    for (let i = ghosts.length - 1; i >= 0; i--) {
+      const g = ghosts[i]; g.t += dt; const k = g.t / g.life;
+      g.s.material.opacity = 0.55 * Math.max(0, 1 - k);
+      const grow = 1 + 0.16 * k;
+      g.s.scale.set(g.sc * grow, g.sc * 0.46 * grow, 1);
+      if (k >= 1) removeGhost(i);
+    }
+  }
+
+  // ---------- 进化粒子：青/金柔光精灵向外炸开（0.9s 内淡出） ----------
+  const evoTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  })();
+  const evoParts = [];
+  function evoBurst(x, y, z, n) {
+    const cnt = n || 24;
+    for (let i = 0; i < cnt && evoParts.length < 48; i++) {
+      const mat = new THREE.SpriteMaterial({ map: evoTex, color: i % 3 === 0 ? 0xffd166 : 0x8ff0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+      const sp = new THREE.Sprite(mat);
+      const a = Math.random() * TAU, cp = Math.random() * 2 - 1, sp2 = Math.sqrt(Math.max(0, 1 - cp * cp));
+      const spd = 2.2 + Math.random() * 3.2;
+      const sc = 0.35 + Math.random() * 0.75;
+      sp.position.set(x + Math.cos(a) * sp2 * 0.4, y + cp * 0.4, z + Math.sin(a) * sp2 * 0.4);
+      sp.scale.setScalar(sc); sp.renderOrder = 22; scene.add(sp);
+      evoParts.push({ s: sp, vx: Math.cos(a) * sp2 * spd, vy: cp * spd * 0.8 + 0.6, vz: Math.sin(a) * sp2 * spd, t: 0, life: 0.65 + Math.random() * 0.35, sc });
+    }
+  }
+  function updateEvoParts(dt) {
+    for (let i = evoParts.length - 1; i >= 0; i--) {
+      const p = evoParts[i]; p.t += dt; const k = p.t / p.life;
+      p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+      p.vx *= Math.pow(0.08, dt); p.vz *= Math.pow(0.08, dt); p.vy = p.vy * Math.pow(0.25, dt) + 0.5 * dt;
+      p.s.scale.setScalar(p.sc * (1 + k * 0.9));
+      p.s.material.opacity = Math.max(0, 0.92 * (1 - k * k));
+      if (k >= 1) { scene.remove(p.s); p.s.material.dispose(); evoParts.splice(i, 1); }
+    }
+  }
+
+  // ---------- 飘字 / 特效 ----------
+  const _ftV = new THREE.Vector3();   // 复用：飘字投影不再每次 new
+  function floatText(txt, x, y, z, cls) {
+    const v = _ftV.set(x, y, z).project(camera);
+    if (v.z > 1) return;
+    const el = document.createElement('div');
+    el.className = 'float' + (cls ? ' ' + cls : '');
+    el.textContent = txt;
+    el.style.left = (v.x * 0.5 + 0.5) * window.innerWidth + 'px';
+    el.style.top = (-v.y * 0.5 + 0.5) * window.innerHeight + 'px';
+    $('fx').appendChild(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+  let toastTimer = 0;
+  function toast(msg) {
+    const el = $('toast'); el.textContent = msg; el.classList.add('show');
+    // 警告条出现即收起操作提示条（手机窄屏二者共用状态卡下方同一位置，避免叠在一起）
+    const h = $('hint'); if (h && !h.classList.contains('gone')) { h.classList.add('gone'); clearTimeout(hintTimer); }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+  const rings = [];
+  const ringGeo = new THREE.TorusGeometry(1, 0.05, 6, 44);
+  function ringAt(x, y, z, color, R) { return; }
+  function ringAt_off(x, y, z, color, R) {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.position.set(x, y, z); scene.add(m); rings.push({ m, t: 0, R: R || 6 });
+  }
+  function updateRings(dt) {
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i]; r.t += dt; const k = r.t / 0.55;
+      r.m.scale.setScalar(r.R * (0.15 + 0.95 * (1 - Math.pow(1 - k, 2))));
+      r.m.material.opacity = 0.85 * Math.pow(1 - k, 1.5);
+      if (k >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); }
+    }
+  }
+
+  // 玩家鱼 y 下限：真实沙面高度(x,z) + 到体底的距离（体高一半×scale）+ 0.15 缓冲（不再用常量 WORLD.yMin）
+  function playerMinY(x, z) {
+    const f = player.f, st = STAGES[player.stage];
+    const h = (f && f.parts && f.parts.H) ? f.parts.H : player.len * 0.4;   // 完整体高（scale=1）
+    const sc = (f && f.scale) || (st && st.scale) || 1;
+    return env.seabedY(x, z) + h * 0.5 * sc + 0.15;
+  }
+  // ---------- 玩家移动 ----------
+  function updatePlayer(dt) {
+    const st = STAGES[player.stage];
+    updateTarget();
+    let ax = 0, ay = 0, az = 0, pd = 99;
+    const ky = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
+    const turnIn = (keys.tl ? 1 : 0) - (keys.tr ? 1 : 0);
+    const pActive = pointer.has && (pointer.down || performance.now() - pointer.lastMove < 700);
+    if (coastT > 0 && (pActive || keys.fw || keys.bk || keys.tl || keys.tr || keys.u || keys.d || lock)) coastT = 0;   // 有输入立即结束滑行
+    const coasting = coastT > 0;
+    if (coastT > 0) coastT = Math.max(0, coastT - dt);
+    const cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+    if (turnIn) player.yaw = (player.yaw || 0) + turnIn * 2.4 * dt;          // ↺↻ 平滑转鱼头朝向
+    const hx = Math.cos(player.yaw || 0), hz = -Math.sin(player.yaw || 0);
+    if (keys.fw || keys.bk || turnIn) {
+      // ▲▼ 沿鱼头方向前进/后退；↺↻ 转向时自动前进；同时按 Q/E 可斜升斜降
+      const fw = keys.bk && !keys.fw ? -0.65 : 1;
+      ax = hx * fw; az = hz * fw; ay = ky * 0.8;
+      const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
+    } else if (ky) {
+      ay = ky;                                                              // 只按升降 = 原地升/降
+    } else if (lock && lock.state === 'swim') {
+      // 追踪锁定目标：直线追过去（会跟着它跑，不受镜头方向影响）
+      const dx = lock.x - player.x, dy = lock.y - player.y, dz = lock.z - player.z, d = Math.hypot(dx, dy, dz);
+      pd = d;
+      if (d > 0.25) { ax = dx / d; ay = dy / d; az = dz / d; }
+    } else if (pActive) {
+      // updateTarget() 已把 target 算好（屏幕方位映射），下面走通用分支
+      const dx = target.x - player.x, dy = target.y - player.y, dz = target.z - player.z, d = Math.hypot(dx, dy, dz);
+      pd = d;
+      if (d > 0.3) { const k = Math.min(1, d / 3.0); ax = dx / d * k; ay = dy / d * k; az = dz / d * k; }
+    } else {
+      pd = 99;   // 无输入：不再朝玩家自身位置“急刹”，松手后靠惯性滑行、阻力缓降到停
+    }
+    const boost = player.dashT > 0 ? 1 : 0;
+    const acc = (30 + boost * 80) * (st.speed / 7.4);
+    player.vx += ax * acc * dt; player.vy += ay * acc * dt; player.vz += az * acc * dt;
+    const closeK = (pd < 1.8 || lock) ? Math.max(0, 1 - pd / (lock ? 2.6 : 1.8)) : 0;
+    const drag = Math.exp(-((coasting ? 1.5 : 3.0) + closeK * 9) * dt);   // 滑行中阻力更小（缓降约 0.7s 衰减到 1/3）
+    player.vx *= drag; player.vy *= drag; player.vz *= drag;
+    const maxv = st.speed * (player.dashT > 0 ? 2.15 : (player.frenzyT > 0 ? 1.18 : 1));
+    const sp = Math.hypot(player.vx, player.vy, player.vz);
+    if (sp > maxv) { const k = maxv / sp; player.vx *= k; player.vy *= k; player.vz *= k; }
+    // 立体边界：前后左右上下都是实的（海床由 seabedY 决定，海面 yMax）
+    player.x = clamp(player.x + player.vx * dt, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
+    player.z = clamp(player.z + player.vz * dt, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
+    const floor = playerMinY(player.x, player.z);
+    player.y = clamp(player.y + player.vy * dt, floor, WORLD.yMax - 0.8);
+    if (player.y <= floor + 0.01 && player.vy < 0) player.vy = 0;
+    if (player.y >= WORLD.yMax - 0.81 && player.vy > 0) player.vy = 0;
+    // 海域分级解锁：未解锁海域用软边界把玩家沿半径推出（不硬墙卡死：切掉朝区域内的速度分量，可沿边滑行）
+    {
+      const zs = zoneList();
+      player._nearLocked = null;
+      if (zs) {
+        let near = null, nd = 1e9;
+        for (let i = 0; i < zs.length; i++) {
+          const zn = zs[i], need = zoneNeed(zn);
+          if (player.stage >= need) continue;
+          const dx = player.x - zn.x, dz = player.z - zn.z, b = zn.r + 1.5, d2 = dx * dx + dz * dz;
+          if (d2 < b * b) {
+            const d = Math.sqrt(d2) || 0.001, ux = dx / d, uz = dz / d;
+            player.x = zn.x + ux * b; player.z = zn.z + uz * b;
+            const vn = player.vx * ux + player.vz * uz;
+            if (vn < 0) { player.vx -= vn * ux; player.vz -= vn * uz; }
+          }
+          const edge = Math.sqrt(d2) - zn.r;   // 到该海域圆边的距离（负 = 在边界缓冲带内）
+          if (edge < 10 && edge < nd) { nd = edge; near = zn; }
+        }
+        player._nearLocked = near;
+        if (near && game.time - (player._lockToastT || -99) > 4) {
+          player._lockToastT = game.time;
+          toast('🔒 ' + near.name + ' · 此海域需进化到第 ' + (zoneNeed(near) + 1) + ' 形态解锁');
+          audio.warn();
+        }
+      }
+    }
+    // 礁石柱：不能穿过柱芯；躲进石柱后面 → 隐蔽（大鱼看不见你）
+    for (const c of covers) {
+      if (player.y < c.top - 0.2) {
+        const dx = player.x - c.x, dz = player.z - c.z, dd = Math.hypot(dx, dz) || 0.001;
+        if (dd < c.r * 0.5) {
+          const kk = c.r * 0.5 / dd;
+          player.x = c.x + dx * kk; player.z = c.z + dz * kk;
+          if (player.vx * dx + player.vz * dz < 0) { player.vx *= 0.15; player.vz *= 0.15; }
+        }
+      }
+    }
+    // 石头实体碰撞（所有礁石/礁石丘）：不能穿进石头，会贴着石面滑开；游得比石头顶高可以直接越过去
+    {
+      const pr = Math.max(0.32, Math.min(1.05, player.len * 0.17));   // 碰撞半径按鱼体半宽而不是体长（大鱼不再被卡在石缝外）
+      for (let i = 0; i < solids.length; i++) {
+        const s = solids[i];
+        if (player.y - player.len * 0.10 > s.top - 0.15) continue;   // 身体下缘高于石顶才算越过
+        const dx = player.x - s.x, dz = player.z - s.z, rr = s.r + pr;
+        if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) {
+          const d = Math.sqrt(d2) || 0.001;
+          player.x = s.x + dx / d * rr; player.z = s.z + dz / d * rr;
+          const vn = (player.vx * dx + player.vz * dz) / d;
+          if (vn < 0) { player.vx -= vn * dx / d; player.vz -= vn * dz / d; }   // 去掉撞向石头的速度 → 贴面滑行
+        }
+      }
+    }
+    // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
+    {
+      const floor2 = playerMinY(player.x, player.z);
+      if (player.y < floor2) { player.y = floor2; if (player.vy < 0) player.vy = 0; }
+    }
+    player.hidden = !!coverAt(player.x, player.y + player.len * 0.05, player.z);   // 物理掩体（礁石塔）：大鱼完全看不见
+    if (player.stealth) refreshStealthInfo(); else player.stealthDetect = 1;      // 隐蔽技能：刷新地形/速度 → 探测距离倍率
+    if (player.comboT > 0) { player.comboT -= dt; if (player.comboT <= 0) { player.comboT = 0; player.combo = 0; } }
+    if (player.chomp > 0) player.chomp = Math.max(0, player.chomp - dt / 0.22);
+    if (player.grow > 0) player.grow = Math.max(0, player.grow - dt / 0.5);
+    if (player.glowT > 0) { player.glowT -= dt; if (player.glowT <= 0 && player.f) fishSys.setFlash(player.f, false); }
+    if (player.hurtT > 0) { player.hurtT -= dt; if (player.hurtT <= 0 && player.f) fishSys.setFlash(player.f, false); }
+    if (player.dashT > 0) {
+      player.trailT -= dt;
+      if (player.trailT <= 0) { player.trailT = 0.05; spawnDashGhost(); }
+      player.dashT -= dt;
+    } else if (player.stealth) {
+      player.stamina -= STEALTH_DRAIN * dt;                      // 隐蔽持续耗体力 10/s
+      if (player.stamina <= 0) { player.stamina = 0; setStealth(false, '🫥 体力耗尽，隐蔽解除'); }
+    } else player.stamina = Math.min(player.maxStamina, player.stamina + STAMINA_REGEN * dt);
+    if (player.dashCd > 0) player.dashCd = Math.max(0, player.dashCd - dt);
+    if (player.invuln > 0) player.invuln -= dt;
+    if (player.hitFlash > 0) player.hitFlash -= dt;
+    const horiz = Math.hypot(player.vx, player.vz);
+    if (horiz > 0.7) { player.dir = player.vx >= 0 ? 1 : -1; player.yaw = Math.atan2(-player.vz, player.vx); }
+    player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, horiz)), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);
+    const f = player.f;
+    if (f) {
+      f.x = player.x; f.y = player.y; f.z = player.z;
+      const sw = 5.2 + sp * 0.9, tp = game.time * sw;
+      const ampT = 0.34 + 0.36 * Math.min(1, sp / maxv);
+      f.root.position.set(player.x, player.y, player.z);
+      f.root.rotation.set(0, player.yaw + Math.sin(tp * 0.5 + 0.3) * 0.07, player.tilt);
+      const gs = player.grow > 0 ? 0.13 * Math.sin(player.grow * Math.PI * 2.0) : 0;     // 吃掉后轻微弹一下
+      f.root.scale.set(st.scale * (1 + 0.16 * player.chomp + gs), st.scale * (1 - 0.14 * player.chomp + gs * 0.6), st.scale * (1 + 0.16 * player.chomp + gs));
+      if (f.swim && f.swim.ampU) {
+        if (!f.swimAmpBase) f.swimAmpBase = f.swim.ampU.value;
+        f.swim.ampU.value = f.swimAmpBase * (0.55 + 0.55 * Math.min(1.05, sp / Math.max(1, maxv)));
+      }
+      if (f.parts.tail) { f.parts.tail.rotation.y = Math.sin(tp) * Math.min(0.95, ampT * 1.35); f.parts.tail.rotation.z = Math.sin(tp + 0.9) * ampT * 0.85; }
+      // glb 骨骼鱼（玩家）：同 NPC 的 S 形身体行波；玩家偏航角速度 → f.yawV，转弯时躯干向内侧弯 0.12 rad
+      if (f.glb) {
+        const _py = player.yaw, _py0 = (f._pyaw === undefined ? _py : f._pyaw);
+        let _dy = _py - _py0; while (_dy > Math.PI) _dy -= Math.PI * 2; while (_dy < -Math.PI) _dy += Math.PI * 2;
+        f._pyaw = _py; f.yawV = _dy / Math.max(0.001, dt);
+        f.flapBase = f.flapBase || 5; f.flapK = 1;
+        if (fishSys.wagGlb) fishSys.wagGlb(f, tp + f.phase, 0.55 + 0.55 * Math.min(1.05, sp / Math.max(1, maxv)), dt);
+        if (fishSys.driveJaw) fishSys.driveJaw(f, T, dt, player.dashT > 0);   // j1 玩家鱼口裂：游动微呼吸 / 冲刺张嘴 / 咬中咀嚼 / 被咬微张
+      }
+      if (f.parts.fins) { const fins = f.parts.fins; for (let k = 0; k < fins.length; k++) fins[k].rotation.z = Math.sin(game.time * sw * 0.8 + k * 1.6) * 0.2; }
+      if (f.parts.flippers) { const flp = f.parts.flippers; for (let k = 0; k < flp.length; k++) flp[k].piv.rotation.x = flp[k].side * Math.sin(game.time * 3.0 + k * 1.1) * 0.4; }
+    }
+    player.bubbleT -= dt;
+    if (sp > 3.4 && player.bubbleT <= 0) { player.bubbleT = 0.17; env.bubbleBurst(player.x - player.dir * player.len * 0.35, player.y - 0.25, player.z, 1); }
+  }
+
+  // ---------- 大鱼吃小鱼：AI 行为 + 吃 / 被咬 ----------
+  let warnT = -99;
+  let angerToastT = -99;               // 「它被激怒了！」独立 5s 节流（同 warnT 规则；不与「被盯上了」互相吞提示）
+  const _aiList = [], _sepList = [];   // 复用缓冲：避免每帧 slice/filter 分配新数组
+  // v3.3 行为状态机：只在现有 AI 条件上分层打标签，不改任何数值/碰撞/捕获逻辑
+  const AI_DWELL = 0.3;                // 最小驻留时间(s)：防抖动
+  const AI_PRI = { IDLE: 0, SCHOOLING: 1, ALERT: 2, HUNT: 2, ESCAPE: 4, FLEE: 4, ATTACK: 4, EAT: 5 };
+  function setAI(f, want) {
+    if (f.ai === undefined) { f.ai = 'IDLE'; f.aiT = 0; }
+    if (f.ai === want) return;
+    if (f.aiT < AI_DWELL && AI_PRI[want] <= AI_PRI[f.ai]) return;   // 驻留期内只允许升级到更高优先级（如 FLEE/ATTACK/ESCAPE）
+    f.ai = want; f.aiT = 0;
+  }
+  const FISH_LOD_D2 = 70 * 70;         // 远景 LOD：离玩家 > 70m 的 NPC 鱼隐藏（雾里已看不清；游回 70m 内再显示）
+  // 渲染端降 draw call（只切 visible，不改模型/行为/碰撞/捕获；玩家鱼与近景鱼完全不动）：
+  //  LOD1 中远（>16m 进，<12m 出）：只隐藏纯装饰小件（包围球半径 < 主体 12% 的 Mesh：眼珠/高光/小棘等），保轮廓；
+  //  LOD2 远（>38m 进，<30m 出）：只保留主体 Mesh + 尾，鳍/眼等全部小件隐藏（每条省 10~35 次 draw call）。
+  // 注：updateSpawner 会在水平距离 view.halfW+26 外回收 NPC 鱼（1280×800 开局约 33m；大鱼阶段镜头拉远后 ~44m），
+  //     所以 38m 档主要在大体型/宽屏生效，16m 档让常规 1280×800 鱼群也有实际收益。
+  const FISH_LOD_TINY_ON_D2 = 16 * 16, FISH_LOD_TINY_OFF_D2 = 12 * 12;
+  const FISH_LOD_FAR_ON_D2 = 38 * 38, FISH_LOD_FAR_OFF_D2 = 30 * 30;
+  const FISH_LOD_TINY_R = 0.12;
+  function fishLodInfo(f) {
+    if (f._lodInfo) return f._lodInfo;
+    // 主体：body 子树第一个 Mesh（各 builder 的主体）+ 包围球最大的 Mesh（分节/大鳍型）；尾子树全部保留
+    const body = f.parts.body || f.root;
+    let first = null, big = null, bigR = 0;
+    body.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!first) first = o;
+      const g = o.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const r = (g.boundingSphere ? g.boundingSphere.radius : 0) * Math.max(Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z));
+      if (r > bigR) { bigR = r; big = o; }
+    });
+    const keep = new Set();
+    if (first) keep.add(first);
+    if (big) keep.add(big);
+    if (f.parts.tail) f.parts.tail.traverse((o) => { if (o.isMesh) keep.add(o); });
+    const all = [], tiny = [], rest = [];
+    f.root.traverse((o) => {
+      if (!o.isMesh) return;
+      all.push(o);
+      if (keep.has(o)) return;
+      const g = o.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const r = (g.boundingSphere ? g.boundingSphere.radius : 0) * Math.max(Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z));
+      if (r < bigR * FISH_LOD_TINY_R) tiny.push(o); else rest.push(o);
+    });
+    f._lodInfo = { all, tiny, rest };
+    return f._lodInfo;
+  }
+  function applyFishLod(f, tier) {
+    const inf = fishLodInfo(f);
+    for (let i = 0; i < inf.all.length; i++) inf.all[i].visible = true;
+    if (tier >= 1) for (let i = 0; i < inf.tiny.length; i++) inf.tiny[i].visible = false;
+    if (tier >= 2) for (let i = 0; i < inf.rest.length; i++) inf.rest[i].visible = false;
+  }
+  // ---------- NPC 互食（大鱼吃小鱼）：每 0.3s 采样分桶，不在每帧做 O(n²) ----------
+  const NPC_EAT_THR = 0.92;       // 可吃 iff 目标长度 <= 掠食者长度 × 0.92（与玩家 preyThr 同规则）
+  const NPC_MIN_HUNTER = 1.2;     // 太小的鱼（虾/沙丁/幼鱼）不猎食，避免生态被清空
+  let ecoT = 0;
+  function npcVision(fl) { return clamp(6.5 + fl * 1.2, 6.5, 22); }   // visionRange：体型越大看得越远
+  function npcCanEat(pred, prey) {
+    if (!pred || !prey || pred === prey) return false;
+    if (pred.state !== 'swim' || prey.state !== 'swim') return false;
+    if (prey === player.f) return false;                         // 只吃 state==='swim' 的 NPC，绝不吃玩家
+    if (pred.kind === prey.kind) return false;
+    if (!prey.root || !prey.root.parent) return false;
+    const pfl = pred.len * (pred.scale || 1), tfl = prey.len * (prey.scale || 1);
+    if (tfl > pfl * NPC_EAT_THR) return false;
+    if (lock === prey) return false;                             // 不抢玩家锁定的猎物
+    const dx = prey.x - player.x, dy = prey.y - player.y, dz = prey.z - player.z;
+    if (dx * dx + dy * dy + dz * dz < 1.0) return false;         // 目标在玩家 1.0m 内 → 让给玩家
+    return true;
+  }
+  function _npcPosY(f) { return f.laneY !== undefined ? f.laneY : f.y; }
+  function _npcPosZ(f) { return f.laneZ !== undefined ? f.laneZ : f.z; }
+  function refreshNpcEco() {
+    const list = fishSys.list, n = list.length;
+    const sense = stealthSenseRadius();
+    for (let i = 0; i < n; i++) {
+      const a = list[i];
+      if (a.state !== 'swim' || a === player.f) { a._hunt = null; a._npcThreat = null; continue; }
+      const afl = a.len * (a.scale || 1);
+      // 1) 分桶：较大的 NPC 在 visionRange 内找最近的可吃小 NPC（_huntCd 每帧在 updateFishAI 里递减）
+      if (a._chasing || (a._counterT || 0) > 0 || afl < NPC_MIN_HUNTER) { a._hunt = null; }
+      else {
+        const ax = a.x, ay = _npcPosY(a), az = _npcPosZ(a);
+        const pdx = ax - player.x, pdy = ay - player.y, pdz = az - player.z, pd = Math.hypot(pdx, pdy, pdz);
+        const isPrey = player.alive && afl <= preyThr();
+        const isPred = player.alive && afl >= player.len * 1.08 && !isFinal();
+        if ((isPrey && pd < 3.6) || (isPred && pd < Math.max(6.5, sense + 1.3))) a._hunt = null;   // 玩家优先
+        else {
+          const vis = npcVision(afl), vis2 = vis * vis;
+          let best = null, bestD2 = vis2;
+          for (let j = 0; j < n; j++) {
+            const b = list[j];
+            if (b === a || !npcCanEat(a, b)) continue;
+            const dx = b.x - ax, dy = _npcPosY(b) - ay, dz = _npcPosZ(b) - az, d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; best = b; }
+          }
+          if (best) {
+            if (a._hunt !== best) { a._hunt = best; a._huntT = 0; window.__eco.npcHunts++; }
+          } else if (a._hunt) a._hunt = null;
+        }
+      }
+      // 2) 小鱼感知附近更大的掠食 NPC → _npcThreat（供 flee 复用）
+      let bestT = null, bestTD2 = 6.5 * 6.5;
+      if (afl < 6) {
+        const ay2 = _npcPosY(a), az2 = _npcPosZ(a);
+        for (let j = 0; j < n; j++) {
+          const p = list[j];
+          if (p === a || p === player.f || p.state !== 'swim' || !p.root || !p.root.parent) continue;
+          if (p.kind === a.kind) continue;
+          const pfl = p.len * (p.scale || 1);
+          if (afl > pfl * NPC_EAT_THR) continue;                  // p 吃不了 a，不算威胁
+          const dx = p.x - a.x, dy = _npcPosY(p) - ay2, dz = _npcPosZ(p) - az2, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < bestTD2) { bestTD2 = d2; bestT = p; }
+        }
+      }
+      a._npcThreat = bestT ? { f: bestT, d: Math.sqrt(bestTD2) } : null;
+    }
+  }
+  function npcEat(prey, pred) {
+    if (!prey || !pred || prey === player.f || prey.state !== 'swim' || !prey.root || !prey.root.parent) { window.__eco.badTargets++; return false; }
+    if (lock === prey) { lock = null; updateLockInfo(true); }
+    prey.state = 'caught'; prey.caughtT = 0; prey.speed = 1.2; prey.baseSpeed = 0; prey._eatenBy = pred;
+    pred._biteT = Math.max(pred._biteT || 0, 0.66);              // j1 掠食者咬中 → 0.92↔0.2 咀嚼（0.66s 窗口）
+    if (prey._hunt) prey._hunt = null;
+    // 掠食者微微成长（相对初始体型封顶 +18%；不改变玩家进化/经验/分数）
+    if (!pred._scale0) pred._scale0 = pred.scale || 1;
+    pred.scale = Math.min(pred._scale0 * 1.18, (pred.scale || 1) * 1.03);
+    if (!pred.kind || pred.kind !== 'puffer') pred.root.scale.setScalar(pred.scale);
+    pred._npcEats = (pred._npcEats || 0) + 1;
+    window.__eco.npcEat++;
+    const key = pred.kind + '>' + prey.kind;
+    window.__eco.npcEatKinds[key] = (window.__eco.npcEatKinds[key] || 0) + 1;
+    const pfl = pred.len * pred.scale, tfl = prey.len * (prey.scale || 1);
+    env.bubbleBurst(prey.x, prey.y, prey.z, 5);
+    bloodPuff(prey.x, prey.y, prey.z, 3, 0.35 + tfl * 0.32);
+    floatText('吞', pred.x, pred.y + pfl * 0.45, pred.z);
+    audio.capture(clamp(tfl / 1.8, 0.3, 1.2));
+    hudDirty = true;
+    return true;
+  }
+
+  function updateFishAI(dt) {
+    const list = fishSys.list;
+    ecoT -= dt;
+    if (ecoT <= 0) { ecoT = 0.3; refreshNpcEco(); }   // 0.3s 采样一次（n≤40，O(n²) 约 1600 次，可忽略）
+    // 远景/中远 LOD：只在这里控制 NPC 鱼（玩家鱼由主循环里的无敌闪烁逻辑控制，跳过）
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (f === player.f) continue;
+      const ldx = f.x - player.x, ldy = f.y - player.y, ldz = f.z - player.z;
+      const d2 = ldx * ldx + ldy * ldy + ldz * ldz;
+      const far = d2 > FISH_LOD_D2;
+      if (far !== !!f._lodFar) { f._lodFar = far; f.root.visible = !far; }
+      if (far) continue;
+      let tier = f._lodTier || 0;
+      if (f.state !== 'swim') {                       // 被吞/非游动状态：始终全显
+        if (tier !== 0) { f._lodTier = 0; applyFishLod(f, 0); }
+        continue;
+      }
+      let nxt = tier;
+      if (tier === 0) { if (d2 > FISH_LOD_FAR_ON_D2) nxt = 2; else if (d2 > FISH_LOD_TINY_ON_D2) nxt = 1; }
+      else if (tier === 1) { if (d2 > FISH_LOD_FAR_ON_D2) nxt = 2; else if (d2 < FISH_LOD_TINY_OFF_D2) nxt = 0; }
+      else if (d2 < FISH_LOD_FAR_OFF_D2) nxt = d2 > FISH_LOD_TINY_ON_D2 ? 1 : 0;
+      if (nxt !== tier) { f._lodTier = nxt; applyFishLod(f, nxt); }
+    }
+    _aiList.length = 0;
+    for (let i = 0; i < list.length; i++) _aiList.push(list[i]);
+    // 同种邻鱼探测（10m 内）→ SCHOOLING 判定用
+    for (let i = 0; i < _aiList.length; i++) {
+      const a = _aiList[i]; let nb = false;
+      for (let j = 0; j < _aiList.length; j++) {
+        if (j === i) continue;
+        const b = _aiList[j];
+        if (b.kind !== a.kind) continue;
+        const ndx = b.x - a.x, ndy = b.y - a.y, ndz = b.z - a.z;
+        if (ndx * ndx + ndy * ndy + ndz * ndz <= 100) { nb = true; break; }
+      }
+      a._nb = nb;
+    }
+    for (let ii = 0; ii < _aiList.length; ii++) {
+      const f = _aiList[ii];
+      if (f.state !== 'swim' || f === player.f) continue;
+      const fl = f.len * f.scale;
+      const dx = f.x - player.x, dy = f.y - player.y, dz = f.z - player.z, d = Math.hypot(dx, dy, dz);
+      // ---- NPC 互食：暂停进食 → 追猎更小 NPC（玩家优先；不抢玩家 1.0m 内 / 已锁定的猎物） ----
+      if (f._huntCd > 0) f._huntCd -= dt;
+      if (f._eatPause > 0) f._eatPause -= dt;
+      if (f._hunt && (f._hunt.state !== 'swim' || !f._hunt.root || !f._hunt.root.parent)) { f._hunt = null; f._huntT = 0; }
+      const senseR = STEALTH_BASE_SENSE * (player.stealth ? (player.stealthDetect || 1) : 1);   // 隐蔽时掠食者发现距离被地形/速度缩放
+      const playerThreatens = player.alive && ((fl <= preyThr() && d < 3.4) || (!player.hidden && !isFinal() && fl >= player.len * 1.08 && d < Math.max(6.5, senseR + 0.6)));
+      const hunting = !!(f._hunt && !playerThreatens && !f._chasing && !(f._counterT > 0));
+      if (f._eatPause > 0) {                         // 刚吞下 NPC 猎物：短暂停留（缓速 0.25×）
+        f.baseSpeed = f._spd * 0.25; setAI(f, 'IDLE');
+      } else if (hunting) {
+        const t = f._hunt, tfl = t.len * (t.scale || 1);
+        if (!npcCanEat(f, t)) { f._hunt = null; f._huntT = 0; }
+        else {
+          const hdx = t.x - f.x, hdy = _npcPosY(t) - f.laneY, hdz = _npcPosZ(t) - f.laneZ, hd = Math.hypot(hdx, hdy, hdz);
+          f._huntT = (f._huntT || 0) + dt;
+          if (Math.abs(hdx) > 0.2) f.dir = hdx >= 0 ? 1 : -1;   // 死区：贴脸时不再左右抖
+          f.laneY += clamp(_npcPosY(t) - f.laneY, -1, 1) * Math.min(1, dt * 3.6);
+          f.laneZ += (_npcPosZ(t) - f.laneZ) * Math.min(1, dt * 3.6);
+          if (f._burstCd > 0) f._burstCd -= dt;
+          if (hd < 4.5 && (f._burstCd || 0) <= 0) { f.dash = Math.max(f.dash || 0, 0.34); f._burstCd = 1.8; }   // 追近爆发扑咬
+          f.baseSpeed = Math.min(10, f._spd * 2.5);   // 捕猎冲刺：巡游 2.5×（封顶 10m/s）；prey 受惊逃跑 1.85× 自身巡游速，快鱼仍能逃掉
+          setAI(f, hd < 2.2 ? 'ATTACK' : 'HUNT');
+          if (hd < fl * 0.30 + tfl * 0.32 + 0.55) f._biteT = Math.max(f._biteT || 0, 0.66);   // j1 掠食者贴近猎物：张嘴啃咬（uJaw→~0.9；0.66 与 fish.js GLB_JAW_BITE_T 一致）
+          if (hd < fl * 0.30 + tfl * 0.32 + 0.32) { npcEat(t, f); f._hunt = null; f._huntT = 0; f._eatPause = 0.9; f.baseSpeed = f._spd * 0.25; }
+          else if (f._huntT > 5.0 || hd > npcVision(fl) * 1.5) { f._hunt = null; f._huntT = 0; f._huntCd = 1.2; }
+        }
+      } else if (fl <= preyThr()) {                  // 猎物：靠近就跑（玩家或更大的 NPC 谁近躲谁；NPC 威胁逃得更快）
+        if (f._counterT) f._counterT = 0;
+        const nt = f._npcThreat;
+        const npcClose = !!(nt && nt.d < 4.6 && nt.f && nt.f.state === 'swim' && nt.f.root && nt.f.root.parent);
+        if (d < 3.2 || npcClose) {
+          const fromNpc = npcClose && (d >= 3.2 || nt.d < d);
+          const fleeDir = (fromNpc ? (f.x - nt.f.x) : dx) >= 0 ? 1 : -1;   // 远离威胁的方向
+          f.dir = fleeDir; f.baseSpeed = f._spd * (fromNpc ? 1.85 : 1.55);
+          if (!f._alerted) {
+            f._alerted = true; f._juke = false;
+            // 中型猎物（> 0.6 玩家长）：30% 概率不直线逃，而是反向冲刺 0.25s 折返穿过玩家、改变逃跑方向；小鱼只逃
+            if (!fromNpc && fl > player.len * 0.6 && Math.random() < 0.3) { f._juke = true; f.dir = -fleeDir; f.dash = Math.max(f.dash || 0, 0.25); }
+            else f.dash = Math.max(f.dash || 0, fromNpc ? 0.36 : 0.28);   // 受惊瞬间窜一下（NPC 威胁更快）
+          } else if (!fromNpc && f._juke && f.dash > 0) f.dir = -fleeDir;   // 反向冲刺期间：继续朝玩家折返
+          else f._juke = false;
+          f._fleeHold = 1.5;                         // 逃离后保持 FLEE 标签 1.5s 再回 IDLE
+          setAI(f, 'FLEE');
+        } else { f.baseSpeed = f._spd; f._alerted = false; f._juke = false;
+          if (f._fleeHold > 0) { f._fleeHold -= dt; setAI(f, 'FLEE'); }
+          else if (player.alive && d < 4.5) setAI(f, 'ALERT');                  // 发现玩家：警觉短暂停留（驻留 0.3s）
+          else setAI(f, f._nb ? 'SCHOOLING' : 'IDLE');
+        }
+        if (npcClose && !f._npcFleeing) { f._npcFleeing = true; window.__eco.npcFlee++; }
+        else if (!npcClose) f._npcFleeing = false;
+        if (player.alive && player.f && d < 0.55) player.f._biteT = Math.max(player.f._biteT || 0, 0.66);   // j1 贴近可吃目标 <0.55m：玩家鱼张嘴待咬
+        if (player.alive && player.f && d < player.len * 0.44 + fl * 0.12 + 0.06 + 0.35) player.f._biteT = Math.max(player.f._biteT || 0, 0.66);   // j1 距咬中半径 0.35m 内：提前张口（0.66 与 fish.js GLB_JAW_BITE_T 一致；续期 → uJaw→~0.9）
+        if (player.alive && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);
+      } else if (!isFinal() && fl >= player.len * 1.08) {   // 掠食者：靠近才追，且追一会儿会放弃
+        if (f._restT > 0) f._restT -= dt;
+        if (f._counterCd > 0) f._counterCd -= dt;
+        const pDash = player.dashT > 0;
+        // 反击触发：正在追玩家时被玩家冲刺撞到（贴身），或被体型 ≥ 它 0.9 倍的玩家冲刺吓到 → 1.6s 掉头猛扑
+        if ((f._counterT || 0) <= 0 && (f._counterCd || 0) <= 0 && f._chasing && !f._cruise && pDash &&
+            (d < (player.len + fl) * 0.45 || player.len >= fl * 0.9)) {
+          f._counterT = 1.6; f._burstCd = 0; f._chaseT = 0; f.dash = Math.max(f.dash || 0, 0.3);
+          if (game.time - angerToastT > 5) { angerToastT = game.time; toast('它被激怒了！'); }   // 同 warnT 的 5s 节流，避免刷屏
+        }
+        if (f._counterT > 0) {                        // 反击期：不逃，转身加速扑向玩家（标 ATTACK）
+          f._counterT -= dt;
+          f.dir = dx >= 0 ? -1 : 1;
+          f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 2.1);
+          f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.5);
+          f.baseSpeed = f._spd * 1.2;
+          if (player.alive && d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
+          setAI(f, 'ATTACK');
+          if (f._restT > 0 || !f._chasing) { f._counterT = 0; f._counterCd = 2.5; }   // 反击中咬到了（bitePlayer 会置 _restT/_chasing）→ 结束反击
+          else if (f._counterT <= 0) { f._counterT = 0; f._counterCd = 2.5; f._chasing = false; f._chaseT = 0; f._restT = Math.max(f._restT, 0.8); }   // 反击结束：冷却 2.5s + 暂退 0.8s（ESCAPE）
+        } else if (f._cruise) {                       // 巡游鲨鱼：直线路过，不追人，撞上就咬
+          f.baseSpeed = f._spd;
+          if (player.alive && d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
+          setAI(f, 'IDLE');
+        } else if (player.alive && !player.hidden && !(f._restT > 0) && d < senseR) {   // 隐蔽时发现距离 = 7.2m × 地形/速度倍率
+          if (!f._chasing) {
+            f._chasing = true; f._chaseT = 0;
+            if (game.time - warnT > 5) { warnT = game.time; toast('⚠ 被' + f.sp.name + '盯上了！往远处游或冲刺甩掉它'); audio.warn(); }
+          }
+          f._chaseT += dt;
+          if (f._burstCd > 0) f._burstCd -= dt;
+          if (d < 3.6 && (f._burstCd || 0) <= 0) { f.dash = 0.32; f._burstCd = 2.4; }   // 掠食者短距爆发
+          f.dir = dx >= 0 ? -1 : 1;
+          f.laneY += clamp(player.y - f.laneY, -1, 1) * Math.min(1, dt * 2.1);
+          f.laneZ += (player.z - f.laneZ) * Math.min(1, dt * 1.5);
+          // 比玩家慢一点：一直往前游就能拉开距离，冲刺更快甩开
+          f.baseSpeed = STAGES[player.stage].speed * (d < 4.2 ? 0.88 : 0.76);
+          if (d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
+          if (f._chaseT > 4.0 || d > 10.5) { f._chasing = false; f._restT = 2.6; }
+          if (f._chasing) setAI(f, d < 3.6 ? 'ATTACK' : 'HUNT');          // 贴近 <3.6m 爆发=ATTACK，追迹中=HUNT
+          else setAI(f, f._restT > 0 ? 'ESCAPE' : 'IDLE');
+        } else {
+          if (f._chasing) { f._chasing = false; f._restT = player.hidden ? 3.2 : (player.stealth ? 1.4 : 2.2); }   // 你躲起来了/隐蔽甩开 → 它找不到你
+          f.baseSpeed = f._spd;
+          if (f._restT > 0) { f.dir = dx >= 0 ? 1 : -1; setAI(f, 'ESCAPE'); }   // 咬完/被甩掉：游开恢复，结束回 IDLE
+          else setAI(f, 'IDLE');
+        }
+      } else {
+        // 中型鱼领地意识：待在出生点附近，玩家贴脸逗留超过 1.2s 就会回头驱赶（加速冲向玩家，撞到只顶开不咬）
+        f.baseSpeed = f._spd;
+        if (f._homeX === undefined) { f._homeX = f.x; f._homeZ = f.z; f._terrT = 0; f._terrCd = 0; }
+        if (f._terrCd > 0) f._terrCd -= dt;
+        const hd = Math.hypot(player.x - f._homeX, player.z - f._homeZ);
+        if (player.alive && hd < 6.5 && d < 7 && f._terrCd <= 0) {
+          f._terrT += dt;
+          if (f._terrT > 1.2) { f._terrCd = 4.0; f._terrT = 0; f.dash = 0.45; floatText('领地!', f.x, f.y + f.len * 0.45, f.z); }
+        } else f._terrT = Math.max(0, f._terrT - dt * 0.6);
+        if (f._terrCd > 3.2) { f.dir = dx >= 0 ? -1 : 1; f.baseSpeed = f._spd * 1.35; }
+        // 状态标签：领地驱赶=ATTACK；玩家更大且贴近=潜在危险 ALERT；有同种邻鱼=SCHOOLING；否则 IDLE
+        if (f._terrCd > 3.2) setAI(f, 'ATTACK');
+        else if (player.alive && player.len > fl && d < 4.5) setAI(f, 'ALERT');
+        else setAI(f, f._nb ? 'SCHOOLING' : 'IDLE');
+      }
+      // 鱼也不能游进石头：撞到就沿石面滑开并掉头
+      if (f.state === 'swim') {
+        for (let si = 0; si < solids.length; si++) {
+          const so = solids[si];
+          if (f.y > so.top - 0.1) continue;
+          const dx = f.x - so.x, dz = f.z - so.z, rr = so.r + f.len * (f.scale || 1) * 0.3;
+          if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < rr * rr) {
+            const d = Math.sqrt(d2) || 0.001;
+            f.x = so.x + dx / d * rr;
+            f.laneZ = f.z = so.z + dz / d * rr;
+            f.dir = dx >= 0 ? 1 : -1;
+          }
+        }
+      }
+    }
+    // 鱼与鱼之间不要叠在一起/穿模：互相推开（并稍微错开高度与水深）
+    _sepList.length = 0;
+    for (let i = 0; i < list.length; i++) { const f = list[i]; if (f.state === 'swim' && f !== player.f) _sepList.push(f); }
+    const sepList = _sepList;
+    for (let i = 0; i < sepList.length; i++) {
+      const a = sepList[i], sa = a.scale || 1, ra = a.len * sa * 0.46;
+      for (let j = i + 1; j < sepList.length; j++) {
+        const b = sepList[j], sb = b.scale || 1, rb = b.len * sb * 0.46;
+        const dx = b.x - a.x, dz = (b.laneZ !== undefined ? b.laneZ : b.z) - (a.laneZ !== undefined ? a.laneZ : a.z);
+        const need = ra + rb;
+        if (Math.abs(dx) > need || Math.abs(dz) > need) continue;
+        const dy = b.laneY - a.laneY;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < need && d > 0.001) {
+          const push = Math.min(0.6, (need - d) * 0.62);
+          a.laneY -= dy / d * push * 0.7; b.laneY += dy / d * push * 0.7;
+          a.laneZ -= dz / d * push; b.laneZ += dz / d * push;
+          a.x -= dx / d * push * 0.5; b.x += dx / d * push * 0.5;
+          a.laneY = Math.max(a.laneY, fishSys.floorMinY(a, a.x, a.laneZ !== undefined ? a.laneZ : a.z));
+          b.laneY = Math.max(b.laneY, fishSys.floorMinY(b, b.x, b.laneZ !== undefined ? b.laneZ : b.z));
+        }
+      }
+      // 中立鱼也不能穿过玩家；可吃/危险鱼交给吃/咬逻辑
+      if (player.alive) {
+        const fl = a.len * sa;
+        if (fl > preyThr()) {
+          const dx = a.x - player.x, dz = (a.laneZ !== undefined ? a.laneZ : a.z) - player.z, dy = a.laneY - player.y;
+          const need = ra + player.len * 0.44, d = Math.hypot(dx, dy, dz);
+          if (d < need && d > 0.001) {
+            const push = need - d;
+            a.laneY += dy / d * push * 0.8; a.laneZ += dz / d * push; a.x += dx / d * push * 0.6;
+          }
+        }
+      }
+      // 也别钻到海床下面去：y 下限 = 沙面 + 体高一半×scale + 0.15（与 fish.js 游动 clamp 同一公式）
+      a.laneY = Math.max(a.laneY, fishSys.floorMinY(a, a.x, a.laneZ !== undefined ? a.laneZ : a.z));
+    }
+  }
+  function eatFish(f, fl) {
+    if (!isFinite(fl)) fl = f.len * (f.scale || 1);   // 兜底：自动化脚本按 README 调 __evo.eat(f) 不传 fl 时也不出 NaN
+    if (player.stealth) setStealth(false, '🫥 主动啃咬，隐蔽解除');   // 主动攻击（啃咬）自动解除隐蔽
+    f.state = 'caught'; f.caughtT = 0; f.speed = 1.2; f.baseSpeed = 0;
+    if (lock === f) { lock = null; updateLockInfo(true); }
+    player.eaten += 1; player.xp += 1;
+    codexEat(f.kind);
+    player.combo = player.comboT > 0 ? player.combo + 1 : 1;
+    player.comboT = 2.6;
+    if (player.combo > player.bestCombo) player.bestCombo = player.combo;
+    const cmult = 1 + Math.min(player.combo - 1, 15) * 0.15;
+    const gain = Math.round((Math.round(fl * 12) + 10) * cmult);
+    player.score += gain;
+    player.hp = Math.min(player.maxHp, player.hp + 1);
+    player.chomp = 1;                                          // 咬合挤压
+    if (player.f) player.f._biteT = 0.66;                     // j1 玩家鱼咬中 → 0.92↔0.2 咀嚼（0.66s 窗口）
+    player.grow = 1;                                           // 成长弹性缩放
+    player.glowT = 0.16; if (player.f) fishSys.setFlash(player.f, true);   // 吞下瞬间身体发光反馈
+    // 吃鱼不再抖屏/推镜头：只保留咬合特效（张嘴 + 水环 + 加分）
+    chompFx(player.x + Math.cos(player.yaw) * player.len * 0.4, player.y + player.len * 0.02, player.dir, player.len * 0.52);
+    env.bubbleBurst(f.x, f.y, f.z, 6);
+    bloodPuff(f.x, f.y, f.z, 3, 0.45 + fl * 0.5);
+    if (fl > 0.55) meatChunks(f.x, f.y, f.z, 3, Math.min(1.7, 0.55 + fl * 0.45));
+    ringAt(f.x, f.y, f.z, 0xaef4ff, 1.6 + fl * 0.55);
+    floatText('+' + gain, f.x, f.y + 0.5, f.z, fl > player.len * 0.55 ? 'big' : '');
+    floatText('+1 经验 ' + Math.min(player.xp, player.need) + '/' + player.need, f.x, f.y + 0.02, f.z, 'xp');   // 经验飘字（真实 xp 进度）
+    audio.capture(clamp(fl / 1.6, 0.35, 1.8));
+    if (player.combo >= 2) { audio.combo(player.combo); showComboTag(); }
+    if (player.xp >= player.need) evolve();
+    hudDirty = true;
+  }
+  function evolve() {
+    player.stage += 1;
+    while (player.stage >= STAGES.length) STAGES.push(makeStage(STAGES.length));
+    const st = STAGES[player.stage];
+    player.xp = 0; player.need = st.need; player.maxHp = st.hp;
+    player.hp = Math.min(player.maxHp, player.hp + Math.round(st.hp * 0.35));
+    player.invuln = Math.max(player.invuln, 1.4);
+    player.score += 200;
+    makePlayerFish();
+    codexReach(player.stage);
+    const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    const ev = $('evolve');
+    const evNext = stageAt(player.stage + 1);
+    $('ev-name').textContent = st.name;
+    $('ev-sub').textContent = st.phaseName + ' · 体型 ' + stageLen(st).toFixed(1) + 'm · 生命 ' + st.hp + ' · 速度 ' + st.speed.toFixed(1) + ' · 下一形态：' + evNext.name;
+    ev.classList.remove('hidden'); void ev.offsetWidth;
+    ev.style.animation = 'none'; void ev.offsetWidth; ev.style.animation = '';
+    clearTimeout(evolveTimer); evolveTimer = setTimeout(() => ev.classList.add('hidden'), 1900);
+    $('hint').classList.add('gone');
+    audio.jackpot();
+    env.bubbleBurst(player.x, player.y, player.z, 48);
+    evoBurst(player.x, player.y, player.z, 28);
+    if (game.evoZoomBase == null) game.evoZoomBase = cam.userDist;
+    game.evoZoomT = 1.0;
+    ringAt(player.x, player.y, player.z, (player.stage + 1) % STAGE_SEQ.length === 0 ? 0xffd166 : 0x7ff0ff, 7);
+    const newZones = takeNewZoneUnlocks();
+    toast('进化！你现在是 ' + st.name + ' · 下一形态：' + evNext.name + (newZones.length ? ' · 🌊 解锁海域：' + newZones.join('、') : ''));
+    if (newZones.length) audio.jackpot();
+    if (player.stage === STAGE_SEQ.length - 1) {         // 走完 20 形态食物链（虎鲸）：清场庆祝；之后是「远古·XX」继续变大的无尽阶段
+      for (const f of fishSys.list.slice()) {
+        if (f.state === 'swim' && f.len * f.scale >= player.len * 1.0) { env.bubbleBurst(f.x, f.y, f.z, 10); fishSys.remove(f); }
+      }
+      toast('👑 海洋食物链顶端！再进化 → 远古形态');
+    }
+    hudDirty = true;
+  }
+  let evolveTimer = 0;
+  function bitePlayer(f, fl) {
+    if (player.invuln > 0 || !player.alive) return;
+    if (player.stealth) setStealth(false, '🫥 受到攻击，隐蔽解除');   // 被咬/受击自动解除隐蔽
+    if (player.shieldT > 0) {                       // 护盾挡一次
+      player.shieldT = Math.max(0, player.shieldT - 1.5); player.invuln = 0.9;
+      const dx = player.x - f.x, dy = player.y - f.y, dz = player.z - f.z, d = Math.hypot(dx, dy, dz) || 1;
+      player.vx = dx / d * 12; player.vy = dy / d * 9; player.vz = dz / d * 12;
+      game.shake = 0.12;
+    player.hurtT = 0.22; if (player.f) fishSys.setFlash(player.f, true); ringAt(player.x, player.y, player.z, 0x7ff0ff, 3.5);
+      audio.warn(); floatText('护盾!', player.x, player.y + player.len * 0.35, player.z);
+      hudDirty = true;
+      return;
+    }
+    const dmg = clamp(Math.round(fl * 3.0), 6, 30);
+    player.hp -= dmg; player.invuln = 1.1; player.hitFlash = 1.1;
+    const dx = player.x - f.x, dy = player.y - f.y, dz = player.z - f.z, d = Math.hypot(dx, dy, dz) || 1;
+    player.vx = dx / d * 17; player.vy = dy / d * 13; player.vz = dz / d * 17;
+    // 咬完把掠食者推到玩家身体之外并暂时放弃（避免它穿过玩家身体、也避免连续咬导致一直抖）
+    const rr = (player.len + fl) * 0.58;
+    f.x = player.x - dx / d * rr; f.laneY = f.y = player.y - dy / d * rr; f.laneZ = f.z = player.z - dz / d * rr;
+    f.dir = dx >= 0 ? -1 : 1; f._restT = 1.6; f._chasing = false; f.dash = 0; f._burstCd = 1.2;
+    f._biteT = Math.max(f._biteT || 0, 0.66);                 // j1 掠食者咬中 → 咀嚼
+    if (player.f) player.f._jawSoft = Math.max(player.f._jawSoft || 0, 0.40);   // j1 玩家被咬 → 微张嘴
+    game.shake = 0.16;
+    const hurt = $('hurt'); hurt.classList.remove('on'); void hurt.offsetWidth; hurt.classList.add('on');
+    audio.hit(); audio.warn();
+    floatText('-' + dmg + '  HP ' + Math.max(0, player.hp), player.x, player.y + player.len * 0.35, player.z, 'red');
+    bloodPuff(player.x, player.y, player.z, 4, 0.9 + player.len * 0.18);
+    if (player.hp <= 0) { bloodPuff(player.x, player.y, player.z, 5, 1.4); meatChunks(player.x, player.y, player.z, 5, 1.3); }
+    env.bubbleBurst(player.x, player.y, player.z, 8);
+    hudDirty = true;
+    if (player.hp <= 0) die();
+  }
+  function die() {
+    player.alive = false; player.hp = 0;
+    if (player.f) { player.f.state = 'caught'; player.f.caughtT = 0; player.f.speed = 0.6; player.f.baseSpeed = 0; }
+    player.f = null;
+    game.overT = 0.8; game.shake = 0.45;
+    audio.bomb();
+    hudDirty = true;
+  }
+
+  // ---------- 咬合特效（张嘴咬） ----------
+  const chompTex = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(120,20,34,0.94)';
+    x.beginPath(); x.moveTo(8, 64); x.quadraticCurveTo(62, 12, 122, 28); x.quadraticCurveTo(74, 64, 122, 100); x.quadraticCurveTo(62, 116, 8, 64); x.fill();
+    x.fillStyle = '#fff8e8';
+    for (let i = 0; i < 5; i++) {
+      const t = i / 4, tx = 36 + t * 74, ty = 32 + Math.pow(t, 1.5) * 24;
+      x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx + 14, ty + 4); x.lineTo(tx + 4, ty + 17); x.closePath(); x.fill();
+      const bx = 36 + t * 74, by = 96 - Math.pow(t, 1.5) * 24;
+      x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + 14, by - 4); x.lineTo(bx + 4, by - 17); x.closePath(); x.fill();
+    }
+    x.strokeStyle = 'rgba(255,242,205,0.9)'; x.lineWidth = 4;
+    x.beginPath(); x.moveTo(8, 64); x.quadraticCurveTo(62, 12, 122, 28); x.stroke();
+    x.beginPath(); x.moveTo(8, 64); x.quadraticCurveTo(62, 116, 122, 100); x.stroke();
+    return new THREE.CanvasTexture(c);
+  })();
+  const chomps = [];
+  function chompFx(x, y, dir, size) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: chompTex, transparent: true, opacity: 1, depthWrite: false, depthTest: false }));
+    s.position.set(x, y, player.z + 0.15); s.renderOrder = 33;
+    if (dir < 0) s.material.rotation = Math.PI;
+    s.scale.setScalar(size * 0.5);
+    scene.add(s); chomps.push({ s, t: 0, size });
+  }
+  function updateChomps(dt) {
+    for (let i = chomps.length - 1; i >= 0; i--) {
+      const c = chomps[i]; c.t += dt; const k = c.t / 0.2;
+      const sc = c.size * (0.55 + 0.75 * Math.min(1, k * 2.4));
+      c.s.scale.setScalar(sc);
+      c.s.material.opacity = k < 0.45 ? 1 : Math.max(0, 1 - (k - 0.45) / 0.55);
+      if (k >= 1) { scene.remove(c.s); c.s.material.dispose(); chomps.splice(i, 1); }
+    }
+  }
+
+  // ---------- 血雾 & 肉块（捕食 / 被咬） ----------
+  const bloodTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(190,30,36,0.95)'); g.addColorStop(0.45, 'rgba(150,22,28,0.55)'); g.addColorStop(1, 'rgba(120,18,22,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 10; i++) { x.fillStyle = 'rgba(205,45,45,' + (0.25 + Math.random() * 0.35) + ')'; x.beginPath(); x.arc(12 + Math.random() * 40, 12 + Math.random() * 40, 2 + Math.random() * 5, 0, 6.28); x.fill(); }
+    return new THREE.CanvasTexture(c);
+  })();
+  const bloods = [], chunks = [];
+  const chunkGeo = new THREE.DodecahedronGeometry(1, 0);
+  const chunkMat = new THREE.MeshStandardMaterial({ color: 0xb23c38, roughness: 0.72, metalness: 0.0 });
+  function bloodPuff(x, y, z, n, size) {
+    for (let i = 0; i < n && bloods.length < 30; i++) {
+      const mat = new THREE.SpriteMaterial({ map: bloodTex, transparent: true, opacity: 0.85, depthWrite: false });
+      const sp = new THREE.Sprite(mat);
+      const sc = size * (0.35 + Math.random() * 0.4);
+      sp.position.set(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.4, z + (Math.random() - 0.5) * 0.5);
+      sp.scale.setScalar(sc); sp.renderOrder = 20; scene.add(sp);
+      bloods.push({ s: sp, vx: (Math.random() - 0.5) * 1.6, vy: 0.4 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 1.6, t: 0, life: 0.75 + Math.random() * 0.45, sc });
+    }
+  }
+  function meatChunks(x, y, z, n, k) {
+    for (let i = 0; i < n && chunks.length < 22; i++) {
+      const mesh = new THREE.Mesh(chunkGeo, chunkMat);
+      const s = k * (0.09 + Math.random() * 0.1);
+      mesh.scale.set(s, s * (0.6 + Math.random() * 0.5), s * (0.7 + Math.random() * 0.5));
+      mesh.position.set(x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.4);
+      scene.add(mesh);
+      chunks.push({ m: mesh, vx: (Math.random() - 0.5) * 3.2, vy: 1.2 + Math.random() * 1.8, vz: (Math.random() - 0.5) * 3.2, rx: (Math.random() - 0.5) * 9, rz: (Math.random() - 0.5) * 9, t: 0, life: 1.8 + Math.random() * 0.7 });
+    }
+  }
+  function updateFx(dt) {
+    for (let i = bloods.length - 1; i >= 0; i--) {
+      const b = bloods[i]; b.t += dt;
+      const k = b.t / b.life;
+      b.s.position.x += b.vx * dt; b.s.position.y += b.vy * dt; b.s.position.z += b.vz * dt;
+      b.vx *= Math.pow(0.12, dt); b.vz *= Math.pow(0.12, dt); b.vy *= Math.pow(0.3, dt);
+      b.s.scale.setScalar(b.sc * (0.6 + k * 1.5));
+      b.s.material.opacity = Math.max(0, 0.85 * (1 - k * k));
+      if (k >= 1) { scene.remove(b.s); b.s.material.dispose(); bloods.splice(i, 1); }
+    }
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const c = chunks[i]; c.t += dt;
+      c.vy -= 5.5 * dt;
+      c.m.position.x += c.vx * dt; c.m.position.y += c.vy * dt; c.m.position.z += c.vz * dt;
+      const fl = env.seabedY(c.m.position.x, c.m.position.z) + 0.06;
+      if (c.m.position.y < fl) { c.m.position.y = fl; c.vy = -c.vy * 0.28; c.vx *= 0.55; c.vz *= 0.55; c.rx *= 0.4; c.rz *= 0.4; }
+      c.m.rotation.x += c.rx * dt; c.m.rotation.z += c.rz * dt;
+      if (c.t > c.life - 0.45) c.m.scale.multiplyScalar(Math.max(0.01, 1 - dt * 3.2));
+      if (c.t > c.life) { scene.remove(c.m); chunks.splice(i, 1); }
+    }
+  }
+
+  // ---------- 道具：护盾 / 狂暴 / 珍珠 ----------
+  const PICKUPS = {
+    shield: { icon: '🛡', color: 0x6fe6ff },
+    frenzy: { icon: '⚡', color: 0xffd166 },
+    pearl: { icon: '❤', color: 0xff8fb0 },
+  };
+  function pickupTexture(type) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    const col = PICKUPS[type].color;
+    const g = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255,255,255,0.98)'); g.addColorStop(0.42, 'rgba(' + ((col >> 16) & 255) + ',' + ((col >> 8) & 255) + ',' + (col & 255) + ',0.62)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(64, 64, 62, 0, TAU); x.fill();
+    x.font = '62px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#ffffff'; x.fillText(PICKUPS[type].icon, 64, 70);
+    return new THREE.CanvasTexture(c);
+  }
+  Object.keys(PICKUPS).forEach(k => { PICKUPS[k].tex = pickupTexture(k); });
+  const pickups = [];
+  const PICKUP_TYPES = ['shield', 'frenzy', 'pearl'];
+  function spawnPickup(type) {
+    type = type || PICKUP_TYPES[Math.floor(Math.random() * PICKUP_TYPES.length)];
+    const def = PICKUPS[type];
+    const x = clamp(cam.lx + rand(-view.halfW * 0.6, view.halfW * 0.6), -WORLD.halfW + 3, WORLD.halfW - 3);
+    const z = clamp(cam.lz + rand(-view.halfW * 0.5, view.halfW * 0.5), -WORLD.halfD + 3, WORLD.halfD - 3);
+    const y = clamp(cam.ly + rand(-view.halfH * 0.42, view.halfH * 0.42), env.seabedY(x, z) + 2.0, WORLD.yMax - 1.5);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: def.tex, transparent: true, depthWrite: false, opacity: 0.95 }));
+    sp.scale.setScalar(1.9); sp.position.set(x, y, z); sp.renderOrder = 12; scene.add(sp);
+    const ring = { position: new THREE.Vector3(), rotation: { x: 0, z: 0 }, scale: { setScalar() {} }, material: { opacity: 1, dispose() {} }, geometry: { dispose() {} }, remove() {} };   // 不再画光环
+    for (const s of solids) { if (y > s.top) continue; const dx = x - s.x, dz = z - s.z, rr = s.r + 1.5; if (dx * dx + dz * dz < rr * rr) { const d = Math.hypot(dx, dz) || 0.001; sp.position.set(s.x + dx / d * rr, y, s.z + dz / d * rr); ring.position.copy(sp.position); } }
+    const p = { type, sp, ring, x: sp.position.x, y, z: sp.position.z, t: 0, ph: Math.random() * 6.28 };
+    pickups.push(p); return p;
+  }
+  function applyPickup(p) {
+    const def = PICKUPS[p.type];
+    if (p.type === 'shield') { player.shieldT = 6; toast('🛡 护盾 6 秒：大鱼咬你不掉血'); }
+    else if (p.type === 'frenzy') { player.frenzyT = 6; toast('⚡ 狂暴 6 秒：能吃比自己大一圈的鱼，游得更快'); }
+    else { player.hp = Math.min(player.maxHp, player.hp + 40); toast('❤ 珍珠：生命 +40'); floatText('+40', player.x, player.y + player.len * 0.4, 0.6, 'big'); }
+    audio.jackpot(); env.bubbleBurst(p.x, p.y, p.z, 10); ringAt(p.x, p.y, p.z, def.color, 3.6);
+    hudDirty = true;
+  }
+  function updatePickups(dt) {
+    if (game.started && player.alive) {
+      game.pickupT -= dt;
+      if (game.pickupT <= 0) { game.pickupT = rand(8, 13); if (pickups.length < 2) spawnPickup(); }
+    }
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const p = pickups[i]; p.t += dt;
+      p.sp.position.y = p.y + Math.sin(p.t * 2.2 + p.ph) * 0.28;
+      p.ring.position.y = p.sp.position.y;
+      p.ring.rotation.z = p.t * 1.4;
+      p.ring.scale.setScalar(1.1 + 0.14 * Math.sin(p.t * 3 + p.ph));
+      p.sp.material.opacity = 0.82 + 0.14 * Math.sin(p.t * 4 + p.ph);
+      const d = Math.hypot(player.x - p.x, player.y - p.sp.position.y, player.z - p.z);
+      if (game.started && player.alive && d < player.len * 0.42 + 1.15) {
+        applyPickup(p);
+        scene.remove(p.sp); scene.remove(p.ring); p.sp.material.dispose(); p.ring.geometry.dispose(); p.ring.material.dispose();
+        pickups.splice(i, 1); continue;
+      }
+      if (p.t > 18) { scene.remove(p.sp); scene.remove(p.ring); pickups.splice(i, 1); }
+    }
+    if (player.shieldT > 0) player.shieldT = Math.max(0, player.shieldT - dt);
+    if (player.frenzyT > 0) player.frenzyT = Math.max(0, player.frenzyT - dt);
+  }
+  // 玩家投在海床上的影子
+  const shadowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0, 'rgba(0,0,0,0.6)'); g.addColorStop(0.55, 'rgba(0,0,0,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  })();
+  const playerShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.8 }));
+  playerShadow.rotation.x = -Math.PI / 2; playerShadow.visible = false; scene.add(playerShadow);
+  // 护盾光环
+  const shieldRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 6, 40), new THREE.MeshBasicMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  shieldRing.visible = false; scene.add(shieldRing);
+
+  // ---------- 随机事件：鱼群迁徙 / 鲨鱼巡游 ----------
+  function updateEvents(dt) {
+    if (!(game.started && player.alive)) return;
+    game.eventT -= dt;
+    if (game.eventT > 0) return;
+    game.eventT = rand(13, 20);
+    if (Math.random() < 0.55) {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const y0 = clamp(cam.ly + rand(-view.halfH * 0.3, view.halfH * 0.28), WORLD.yMin + 2, WORLD.yMax - 2.5);
+      const x0 = cam.lx - dir * (view.halfW + 2.2);
+      const n = 7 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) {
+        const f = spawnPrey(clamp(y0 + rand(-1.5, 1.5), WORLD.yMin + 0.8, WORLD.yMax - 0.8));
+        if (f) { f.x = x0 - dir * i * rand(1.0, 1.6); f.laneY = clamp(y0 + rand(-1.5, 1.5), WORLD.yMin + 0.8, WORLD.yMax - 0.8); f.y = f.laneY; f.dir = dir; }
+      }
+      toast('🐟 鱼群来啦！快吃'); audio.bubble();
+    } else if (!isFinal() && player.stage >= 1) {
+      const scale = clamp(player.len * 1.85 / fishSys.SPECIES.shark.len, 0.55, 1.0);
+      const f = spawnFish('shark', scale, { y: clamp(cam.ly + rand(-2, 2), WORLD.yMin + 1.6, WORLD.yMax - 1.6) });
+      if (f) { f._cruise = true; toast('🦈 鲨鱼巡游！别撞上它'); audio.shark(); }
+    } else game.eventT = 6;
+  }
+
+  // ---------- 连吃提示 ----------
+  let comboTimer = 0;
+  function showComboTag() {
+    const el = $('combo-tag');
+    el.innerHTML = '连吃 ×' + player.combo + '<small>得分 ×' + (1 + Math.min(player.combo - 1, 15) * 0.15).toFixed(2) + '</small>';
+    el.classList.add('show'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    clearTimeout(comboTimer); comboTimer = setTimeout(() => el.classList.remove('show'), 2000);
+  }
+
+  // ---------- HUD ----------
+  let hudDirty = true, hudT = 0;
+  // 顶部状态卡底边 → CSS 变量 --tl-b：窄屏下 toast / hint / hidden-tag / lock-info 依次排在状态卡下方，不再遮挡 HP 条/体力条/徽章
+  const hudTlEl = $('hud-tl');
+  let hudTlB = -1;
+  function syncHudTop() {
+    if (!hudTlEl) return;
+    const b = Math.round(hudTlEl.getBoundingClientRect().bottom);
+    if (b > 0 && b !== hudTlB) { hudTlB = b; document.documentElement.style.setProperty('--tl-b', b + 'px'); }
+  }
+  window.addEventListener('resize', syncHudTop);
+  if (window.ResizeObserver) { try { new ResizeObserver(syncHudTop).observe(hudTlEl); } catch (e) {} }
+  const HINT_NARROW = '(max-width: 860px)';
+  function hintMs() { return (window.matchMedia && window.matchMedia(HINT_NARROW).matches) ? 2600 : 8000; }   // 手机窄屏：操作说明 2.6s 后自动淡出
+  // 顶部真实鱼名路线：当前 → 下一 → … → 顶级（虎鲸）；虎鲸之后显示 远古循环
+  let chainCache = '';
+  function chainHtml() {
+    const fin = STAGE_SEQ.length - 1;
+    const cur = STAGES[player.stage], nxt = stageAt(player.stage + 1);
+    if (player.stage >= fin) return '<span class="cur">' + cur.name + '</span><i>→</i><span>' + nxt.name + '</span><i>→</i><span class="gold">∞ 远古</span>';
+    let h = '<span class="cur">' + cur.name + '</span><i>→</i>';
+    if (player.stage + 1 < fin) h += '<span>' + nxt.name + '</span><i>→</i><i>…</i><i>→</i>';
+    h += '<span class="gold">' + STAGES[fin].name + '</span>';
+    return h;
+  }
+  function updateHUD() {
+    const st = STAGES[player.stage];
+    const nxt = stageAt(player.stage + 1);
+    const curLen = stageLen(st), nxtLen = stageLen(nxt);
+    const curPh = evoPhase(Math.min(player.stage, STAGE_SEQ.length - 1));
+    const nxtPh = evoPhase(Math.min(player.stage + 1, STAGE_SEQ.length - 1));
+    $('p-stage').textContent = st.name;
+    $('p-stage').title = st.kind + ' · ' + st.name;
+    $('p-form').textContent = '阶段' + curPh.id + ' · ' + curPh.short;
+    $('hpfill').style.width = clamp(player.hp / player.maxHp * 100, 0, 100) + '%';
+    $('hptext').textContent = Math.max(0, Math.round(player.hp));
+    const sta = clamp(player.stamina, 0, player.maxStamina);
+    $('stfill').style.width = (sta / player.maxStamina * 100) + '%';
+    $('stfill').classList.toggle('low', sta < DASH_MIN_STAMINA);
+    $('sttext').textContent = String(Math.round(sta));
+    $('xp-label').textContent = '进化 ' + player.xp + ' / ' + player.need;
+    $('xp-next').textContent = '下一形态：' + nxt.name;
+    $('xpfill').style.width = clamp(player.xp / player.need * 100, 0, 100) + '%';
+    const left = Math.max(0, player.need - player.xp);
+    const hintEl = $('xp-hint');
+    if (hintEl) hintEl.textContent = left <= 0 ? '已攒满经验，再吞 1 条即进化' : '还差 ' + left + ' 次捕食（' + left + ' 经验）可进化';
+    const unlockEl = $('xp-unlock');
+    if (unlockEl) {
+      const isPhaseUp = nxtPh.id !== curPh.id && player.stage < STAGE_SEQ.length;
+      const dLen = Math.round((nxtLen / curLen - 1) * 100);
+      unlockEl.textContent = (isPhaseUp ? '▲ 进阶 ' + nxtPh.name + ' · ' : '') + '解锁能力：体型 ' + curLen.toFixed(1) + '→' + nxtLen.toFixed(1) + 'm (' + (dLen > 0 ? '+' + dLen + '%' : '持平') + ') · 生命上限 ' + nxt.hp + ' · 速度 ' + nxt.speed.toFixed(1) + ' · 可吞食 ≤' + (nxtLen * 0.92).toFixed(1) + 'm';
+      unlockEl.classList.toggle('phase', isPhaseUp);
+    }
+    $('buffs').innerHTML = (player.shieldT > 0 ? '<span class="buff">🛡 ' + player.shieldT.toFixed(1) + 's</span>' : '') + (player.frenzyT > 0 ? '<span class="buff">⚡ ' + player.frenzyT.toFixed(1) + 's</span>' : '');
+    $('hidden-tag').classList.toggle('show', !!(player.stealth || player.hidden) && game.started && player.alive);
+    if (game.started && player.alive) {
+      const ht = $('hidden-tag');
+      if (player.stealth) {
+        const tn = player.stealthTerrain === 'kelp' ? '海藻' : (player.stealthTerrain === 'coral' ? '珊瑚/礁石' : '开阔水域');
+        const tK = player.stealthTerrainK || 0.9;
+        const dR = STEALTH_BASE_SENSE * (player.stealthDetect || 1);
+        ht.textContent = '🫥 隐蔽中 · 体力 -10/s · 约 ' + Math.max(0, Math.ceil(player.stamina / STEALTH_DRAIN)) + 's · ' + tn + ' ×' + tK.toFixed(1) + ' · 被察觉约 ' + dR.toFixed(1) + 'm';
+      } else if (player.hidden) ht.textContent = '🫥 掩体中 · 大鱼看不见你';
+    }
+    const zc = $('zone-cur');
+    if (zc) {
+      const curZ = zoneAt(player.x, player.z);
+      zc.innerHTML = '🌊 当前海域：<b>' + (curZ ? curZ.name : '开阔海域') + '</b>';
+    }
+    const zl = $('zone-lock'), nearL = player._nearLocked;
+    if (zl) {
+      if (nearL && game.started && player.alive) { zl.textContent = '🔒 ' + nearL.name + ' · 此海域需进化到第 ' + (zoneNeed(nearL) + 1) + ' 形态解锁'; zl.classList.add('show'); }
+      else zl.classList.remove('show');
+    }
+    const sbtn = $('btn-stealth');
+    if (sbtn) { sbtn.classList.toggle('on', !!player.stealth); sbtn.classList.toggle('low', player.stamina < STEALTH_DRAIN); }
+    $('eaten').textContent = String(player.eaten);
+    $('score').textContent = Math.round(player.score).toLocaleString('en-US');
+    const hChain = chainHtml();
+    if (hChain !== chainCache) { chainCache = hChain; $('chain').innerHTML = hChain; }
+    const db = $('btn-dash');
+    db.classList.toggle('ready', player.dashCd <= 0 && player.stamina >= DASH_MIN_STAMINA);
+    db.style.opacity = player.dashCd > 0 ? String(0.5 + 0.5 * (1 - player.dashCd / 1.8)) : (player.stamina >= DASH_MIN_STAMINA ? '1' : '0.55');
+    syncHudTop();
+  }
+
+  // ---------- 锁定目标信息标签：🎯 名称 · 距离 m · 可吃/危险（锁定变化时立即刷新 + 每 0.2s 刷新） ----------
+  let lockSig = '', lockInfoT = 0;
+  function updateLockInfo(force) {
+    const el = $('lock-info'); if (!el) return;
+    let text = '', cls = '';
+    if (lock && lock.state === 'swim' && lock.root && lock.root.parent && game.started && player.alive) {
+      const fl = lock.len * (lock.scale || 1);
+      const dist = Math.hypot(lock.x - player.x, lock.y - player.y, lock.z - player.z);
+      const edible = fl <= preyThr();
+      const danger = !edible && !isFinal() && fl >= player.len * 1.08;
+      text = '🎯 ' + lock.sp.name + ' · ' + dist.toFixed(1) + 'm · ' + (edible ? '可吃' : (danger ? '危险' : '不可吃'));
+      cls = edible ? 'eat' : (danger ? 'danger' : '');
+    }
+    const sig = cls + '|' + text;
+    if (!force && sig === lockSig) return;
+    lockSig = sig;
+    el.textContent = text;
+    el.className = text ? ('show' + (cls ? ' ' + cls : '')) : '';
+  }
+  function toggleMute() {
+    audio.setMuted(!audio.isMuted());
+    const off = audio.isMuted();
+    $('btn-sound').textContent = off ? '🔇' : '🔊';
+    $('btn-sound').classList.toggle('off', off);
+  }
+
+  // ---------- 开始 / 结束 ----------
+  function startGame() {
+    for (const f of fishSys.list.slice()) fishSys.remove(f);
+    resetPlayer();
+    for (const p of pickups.splice(0)) { scene.remove(p.sp); scene.remove(p.ring); }
+    game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 3.4; game.shake = 0;
+    game.punch = 0; game.evoZoomT = 0; game.evoZoomBase = null; cam.evoK = 1; game.eventT = rand(11, 15); game.pickupT = 5;
+    $('start').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
+    $('evolve').classList.add('hidden');
+    $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs());
+    audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
+    // 开场：几条能在眼前吃的鱼
+    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.24; cam.userDist = 1; cam.manualT = -9; lock = null; updateLockInfo(true);
+    for (let i = 0; i < 6; i++) {
+      const f = spawnPrey(clamp(player.y + rand(-2.2, 2.6), -2, 5));
+      if (f) { f.x = cam.lx + rand(-view.halfW * 0.7, view.halfW * 0.7); f.laneY = f.y; }
+    }
+    hudDirty = true; updateHUD();
+  }
+  let hintTimer = 0;
+  function showOver() {
+    game.started = false;
+    $('o-eaten').textContent = String(player.eaten);
+    $('o-form').textContent = STAGES[player.stage].name;
+    $('o-score').textContent = Math.round(player.score).toLocaleString('en-US');
+    if (player.score > game.best) {
+      game.best = Math.round(player.score);
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ best: game.best })); } catch (e) { /* ignore */ }
+    }
+    $('o-best').textContent = Math.round(game.best).toLocaleString('en-US');
+    $('over').classList.remove('hidden');
+  }
+
+  // ---------- 刷鱼节奏 ----------
+  function updateSpawner(dt) {
+    game.time += dt;
+    // 离镜头太远的鱼回收，世界不会越积越多
+    for (let i = fishSys.list.length - 1; i >= 0; i--) {
+      const f = fishSys.list[i];
+      if (f.state === 'swim' && (Math.hypot(f.x - player.x, f.z - player.z) > view.halfW + 26 || f.y > WORLD.yMax + 3 || f.y < env.seabedY(f.x, f.z) - 4)) fishSys.remove(f);
+    }
+    const R = view.halfW + 9;
+    game.spawnT -= dt;
+    if (game.spawnT <= 0) {
+      game.spawnT = rand(0.4, 0.85);
+      let preyNear = 0;
+      const thr = preyThr(), R2 = R * R;
+      for (let i = 0; i < fishSys.list.length; i++) {
+        const f = fishSys.list[i];
+        if (f.state !== 'swim' || f.len * f.scale > thr) continue;
+        const fx = f.x - player.x, fz = f.z - player.z;
+        if (fx * fx + fz * fz < R2) preyNear++;
+      }
+      if (preyNear < 9) spawnPrey();
+    }
+    game.predT -= dt;
+    if (game.predT <= 0) {
+      game.predT = rand(5.5, 8.5);
+      let preds = 0;   // 计数代替 predList().filter() 的临时数组
+      const pthr = predThr();
+      for (let i = 0; i < fishSys.list.length; i++) {
+        const f = fishSys.list[i];
+        if (f.state === 'swim' && f.len * f.scale >= pthr) preds++;
+      }
+      if (preds < 2) {
+        const p = spawnPredator();
+        if (p && (p.kind === 'shark' || p.kind === 'manta')) toast('⚠ ' + p.sp.name + ' 正在附近游弋');
+      }
+    }
+  }
+
+  // ---------- 海域地图（小地图） ----------
+  const mm = $('minimap'), mctx = mm.getContext('2d');
+  let mmT = 0;
+  const _mm = { W: 0, H: 0, s: 1 };   // 小地图投影复用（MX/MY 提到 drawMinimap 外，避免每次新建闭包）
+  const MX = (x) => _mm.W / 2 + x * _mm.s, MY = (z) => _mm.H / 2 + z * _mm.s;
+  function drawMinimap() {
+    const W = mm.width, H = mm.height;
+    const wx = WORLD.halfW, wz = WORLD.halfD;
+    const s = _mm.s = Math.min((W - 8) / (wx * 2), (H - 8) / (wz * 2));
+    _mm.W = W; _mm.H = H;
+    mctx.clearRect(0, 0, W, H);
+    const g = mctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(18,86,124,0.55)'); g.addColorStop(1, 'rgba(4,24,40,0.78)');
+    mctx.fillStyle = g; mctx.fillRect(0, 0, W, H);
+    // 海域边界（俯视：横向 x，纵向 z）
+    mctx.strokeStyle = 'rgba(150,215,235,0.4)'; mctx.lineWidth = 1.5;
+    mctx.strokeRect(MX(-wx), MY(-wz), wx * 2 * s, wz * 2 * s);
+    // 海域分区：已解锁 = 各自颜色 + 名称（当前所在区加亮描边）；未解锁 = 灰色虚线 + 🔒 第 N 形态解锁
+    {
+      const zs = zoneList();
+      const curZ = player.alive ? zoneAt(player.x, player.z) : null;
+      if (zs) for (let zi = 0; zi < zs.length; zi++) {
+        const zn = zs[zi], cx = MX(zn.x), cy = MY(zn.z), rr = zn.r * s;
+        if (cx + rr < 0 || cx - rr > W || cy + rr < 0 || cy - rr > H) continue;
+        const col = ZONE_COLOR[zn.kind] || [160, 200, 220], unlocked = zoneUnlocked(zn), isCur = zn === curZ;
+        mctx.beginPath(); mctx.arc(cx, cy, rr, 0, TAU);
+        if (unlocked) {
+          mctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 0.28 : 0.15) + ')'; mctx.fill();
+          mctx.strokeStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 0.98 : 0.62) + ')'; mctx.lineWidth = isCur ? 2.6 : 1.4; mctx.stroke();
+        } else {
+          mctx.fillStyle = 'rgba(8,14,22,0.5)'; mctx.fill();
+          mctx.setLineDash([5, 4]); mctx.strokeStyle = 'rgba(175,195,210,0.6)'; mctx.lineWidth = 1.4; mctx.stroke(); mctx.setLineDash([]);
+        }
+        mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+        if (unlocked) {
+          mctx.font = 'bold 15px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+          mctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 1 : 0.85) + ')';
+          mctx.fillText(zn.name, cx, cy - (isCur ? 6 : 0));
+          if (isCur) { mctx.font = 'bold 11px -apple-system, "PingFang SC", sans-serif'; mctx.fillStyle = 'rgba(255,238,180,0.95)'; mctx.fillText('● 当前', cx, cy + 10); }
+        } else {
+          mctx.font = 'bold 13px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+          mctx.fillStyle = 'rgba(205,216,226,0.82)';
+          mctx.fillText('🔒' + zn.name, cx, cy - 6);
+          mctx.font = '11px -apple-system, "PingFang SC", sans-serif';
+          mctx.fillText('第' + (zoneNeed(zn) + 1) + '形态解锁', cx, cy + 10);
+        }
+      }
+    }
+    // 礁石柱
+    for (const c of covers) {
+      mctx.fillStyle = 'rgba(20,60,80,0.95)'; mctx.beginPath(); mctx.arc(MX(c.x), MY(c.z), Math.max(3.5, c.r * s * 0.95), 0, TAU); mctx.fill();
+      mctx.strokeStyle = 'rgba(126,200,230,0.4)'; mctx.stroke();
+    }
+    // 道具
+    for (const p of pickups) { mctx.fillStyle = '#b6ffb0'; mctx.beginPath(); mctx.arc(MX(p.x), MY(p.z), 3.2, 0, TAU); mctx.fill(); }
+    // 鱼点
+    for (const f of fishSys.list) {
+      if (f.state !== 'swim') continue;
+      const fl = f.len * f.scale, px = MX(f.x), py = MY(f.z);
+      if (fl <= preyThr()) {
+        mctx.fillStyle = 'rgba(150,238,255,0.85)'; mctx.beginPath(); mctx.arc(px, py, 2.4, 0, TAU); mctx.fill();
+      } else if (!isFinal() && fl >= player.len * 1.08) {
+        const pulse = f._chasing ? (0.65 + 0.35 * Math.sin(game.time * 9)) : 0.8;
+        mctx.fillStyle = 'rgba(255,92,108,' + pulse.toFixed(2) + ')';
+        mctx.beginPath(); mctx.arc(px, py, 5, 0, TAU); mctx.fill();
+        mctx.strokeStyle = 'rgba(255,150,160,0.6)'; mctx.lineWidth = 1.4; mctx.beginPath(); mctx.arc(px, py, 8, 0, TAU); mctx.stroke();
+      } else { mctx.fillStyle = 'rgba(210,225,232,0.55)'; mctx.beginPath(); mctx.arc(px, py, 3, 0, TAU); mctx.fill(); }
+    }
+    // 玩家：位置 + 朝向箭头 + 镜头朝向
+    if (player.alive) {
+      const px = MX(player.x), py = MY(player.z);
+      const hx = Math.cos(player.yaw || 0), hz = -Math.sin(player.yaw || 0);
+      mctx.strokeStyle = 'rgba(180,240,255,0.45)'; mctx.lineWidth = 1.4; mctx.beginPath(); mctx.moveTo(px, py);
+      mctx.lineTo(px - Math.sin(cam.yaw) * 24, py - Math.cos(cam.yaw) * 24); mctx.stroke();
+      mctx.strokeStyle = '#ffd166'; mctx.lineWidth = 2.6; mctx.beginPath(); mctx.moveTo(px, py); mctx.lineTo(px + hx * 15, py + hz * 15); mctx.stroke();
+      mctx.fillStyle = '#ffd166'; mctx.beginPath(); mctx.arc(px, py, 5, 0, TAU); mctx.fill();
+      mctx.strokeStyle = 'rgba(255,255,255,0.95)'; mctx.lineWidth = 1.8; mctx.beginPath(); mctx.arc(px, py, 7.6, 0, TAU); mctx.stroke();
+    }
+  }
+
+  // ---------- 主循环 ----------
+  let last = performance.now(), T = 0;
+  const _mv = new THREE.Vector3();
+  // ---------- 帧率监视（自动降级用） ----------
+  const PERF = { acc: 0, frames: 0, win: 60, lowT: 0 };
+  function measureFps(ms) {
+    ms = Math.max(300, ms || 1500);
+    return new Promise((resolve) => {
+      let n = 0; const t0 = performance.now();
+      const tick = () => { n++; const el = performance.now() - t0; if (el >= ms) resolve(Math.round(n * 10000 / el) / 10); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  // ---------- 每种动物头顶的名字标签 ----------
+  const labelPool = [], labelLayer = $('labels'), _lv = new THREE.Vector3(), meEl = $('me');
+  // 标签计算的复用缓冲（避免每帧新建数组/对象/闭包）
+  const _lblItems = [], _lblVis = [], _lblPlacedX = [], _lblPlacedY = [];
+  const _lblCls = [];   // 类名查表：避免每帧给每个可见标签拼新字符串
+  for (let k = 0; k < 16; k++) _lblCls.push('fl-label' + ((k & 1) ? ' pred' : ((k & 2) ? ' prey' : '')) + ((k & 4) ? ' far' : '') + ((k & 8) ? ' lock' : ''));
+  let _lblHintCache = null, _lblHb = 0, _lblHbT = -9;
+  function _lblCmp(a, b) { const A = _lblItems[a], B = _lblItems[b]; return (A.far ? 1 : 0) - (B.far ? 1 : 0) || A.y - B.y; }
+  function ensureLabels(n) {
+    while (labelPool.length < n) {
+      const d = document.createElement('div'); d.className = 'fl-label'; d.style.display = 'none';
+      labelLayer.appendChild(d); labelPool.push(d);
+    }
+  }
+  function updateLabels() {
+    if (!labelLayer) return;
+    const list = fishSys.list;
+    if (list.length + 2 > labelPool.length) ensureLabels(list.length + 2);
+    let ni = 0;
+    const W = window.innerWidth, H = window.innerHeight;
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (f.state !== 'swim' || f === player.f) continue;
+      const sc = f.scale || 1;
+      _lv.set(f.x, f.y + Math.max(0.45, f.len * sc * 0.46), f.z).project(camera);
+      if (_lv.z > 1 || _lv.x < -1.05 || _lv.x > 1.05 || _lv.y < -1.05 || _lv.y > 1.05) continue;
+      const ddx = f.x - player.x, ddy = f.y - player.y, ddz = f.z - player.z;
+      const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+      if (dist > 20) continue;
+      codexSee(f.kind);   // 图鉴：进入 20m 视野即记为「已遇见」
+      let it = _lblItems[ni];
+      if (!it) { it = { x: 0, y: 0, name: '', lock: false, big: false, small: false, far: false }; _lblItems[ni] = it; }
+      ni++;
+      it.x = (_lv.x * 0.5 + 0.5) * W; it.y = (-_lv.y * 0.5 + 0.5) * H;
+      // 同一段文字只拼一次（距离按米取整变化 / 锁定状态变化时才重建），避免每帧给每条鱼新建字符串
+      const dm = dist <= 16 ? Math.max(1, Math.round(dist)) : 0, lk = f === lock;
+      if (f._lblDm !== dm || f._lblLk !== lk) {
+        f._lblDm = dm; f._lblLk = lk;
+        f._lblName = (lk ? '🎯 ' : '') + f.sp.name + (dm ? ' ' + dm + 'm' : '');
+      }
+      it.name = f._lblName;
+      it.lock = lk; it.big = f.len * sc > player.len * 1.12; it.small = f.len * sc < player.len * 0.9; it.far = dist > 15;
+    }
+    // 同屏标签过多时做简单的避让：竖向错开 + 只保留离玩家最近的 6 个（先按 far / y 排）
+    // 只保留不在 HUD 安全带里的标签（避开顶部信息栏与底部小地图/按钮）；hint 位置 0.5s 采样一次，避免每帧强制回流
+    if (!_lblHintCache) _lblHintCache = $('hint');
+    if (T - _lblHbT > 0.5) { _lblHbT = T; _lblHb = _lblHintCache ? _lblHintCache.getBoundingClientRect().bottom : 0; }
+    const hb = _lblHb;
+    const topSafe = Math.max(W < 800 ? 176 : 92, hb + 8), botSafe = H - 100;
+    _lblVis.length = 0;
+    const liEl = $('lock-info'); const liR = (liEl && liEl.classList.contains('show')) ? liEl.getBoundingClientRect() : null;
+    for (let i = 0; i < ni; i++) { const it = _lblItems[i]; if (it.y > topSafe && it.y < botSafe && !(liR && it.x > liR.left - 12 && it.x < liR.right + 12 && it.y > liR.top - 12 && it.y < liR.bottom + 16)) { it.x = clamp(it.x, 56, W - 56); _lblVis.push(i); } }
+    _lblVis.sort(_lblCmp);
+    if (_lblVis.length > 6) _lblVis.length = 6;
+    let np = 0, k = 0;
+    for (let vi = 0; vi < _lblVis.length; vi++) {
+      const it = _lblItems[_lblVis[vi]];
+      let y = it.y;
+      for (let guard = 0; guard < 12; guard++) {
+        let hit = false;
+        for (let p = 0; p < np; p++) { if (Math.abs(_lblPlacedX[p] - it.x) < 64 && Math.abs(_lblPlacedY[p] - y) < 17) { y = _lblPlacedY[p] - 18; hit = true; break; } }
+        if (!hit) break;
+      }
+      _lblPlacedX[np] = it.x; _lblPlacedY[np] = y; np++;
+      const d = labelPool[k++];
+      if (d.style.display !== 'block') d.style.display = 'block';
+      d.style.left = it.x.toFixed(1) + 'px';
+      d.style.top = y.toFixed(1) + 'px';
+      if (d.textContent !== it.name) d.textContent = it.name;
+      const cls = _lblCls[(it.big ? 1 : 0) | (it.small ? 2 : 0) | (it.far ? 4 : 0) | (it.lock ? 8 : 0)];
+      if (d.className !== cls) d.className = cls;
+    }
+    for (; k < labelPool.length; k++) if (labelPool[k].style.display !== 'none') labelPool[k].style.display = 'none';
+  }
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const rawDt = (now - last) / 1000;
+    const dt = Math.min(0.05, Math.max(0.0005, rawDt)); last = now; T += dt;
+    // 性能自动降级：0.5s 窗口统计帧率；fps 连续 4s < 28 → 切低画质（只执行一次）
+    if (rawDt > 0.5) { PERF.acc = 0; PERF.frames = 0; PERF.lowT = 0; }           // 切后台 / 窗口被遮挡被节流 / 长停顿：重新计时
+    else if (rawDt > 0) {
+      PERF.acc += rawDt; PERF.frames++;
+      if (PERF.acc >= 0.5) {
+        PERF.win = Math.round(PERF.frames * 10 / PERF.acc) / 10;
+        if (QUALITY.source === 'auto' && !document.hidden) {
+          if (PERF.win < 28) { PERF.lowT += PERF.acc; if (PERF.lowT >= 4.0) applyQuality('low', 'auto-fallback'); }
+          else PERF.lowT = 0;
+        }
+        PERF.acc = 0; PERF.frames = 0;
+      }
+    }
+    if (game.started && player.alive) {
+      updatePlayer(dt);
+      updateSpawner(dt);
+      updateFishAI(dt);
+    }
+    codexTick(dt);
+    if (game.overT > 0) { game.overT -= dt; if (game.overT <= 0) showOver(); }
+    // 360° 环绕相机：平滑跟随玩家；鱼游动时（3 秒没手动转视角）镜头缓慢绕到鱼尾后方
+    {
+      const k = Math.min(1, dt * 4.5);
+      const tx = player.x, ty = player.y, tz = player.z;   // 锚点=鱼心（取景抬升由 cam.fo* 负责；刷鱼/视口换算仍用锚点）
+      cam.lx += (tx - cam.lx) * k; cam.ly += (ty - cam.ly) * k; cam.lz += (tz - cam.lz) * k;
+      if (cam.mode === 'follow' && game.started && player.alive && T - cam.manualT > 1.2) {
+        const want = (player.yaw || 0) - Math.PI / 2;          // 镜头摆在鱼尾正后方，看向鱼头方向
+        let d = want - cam.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+        cam.yaw += d * Math.min(1, dt * 3.2);
+      }
+      if (game.evoZoomT > 0) {
+        // 进化短促拉近：1 秒内按 sin 脉冲只缩 cam.userDist（不改 FOV、不抖屏、不扭曲），结束原样回弹
+        game.evoZoomT = Math.max(0, game.evoZoomT - dt);
+        if (game.evoZoomBase == null) game.evoZoomBase = cam.userDist;
+        const ek = clamp(1 - game.evoZoomT, 0, 1);
+        cam.evoK = 1 - 0.22 * Math.sin(ek * Math.PI);
+        cam.userDist = clamp(game.evoZoomBase * cam.evoK, 0.55, 1.9);
+        if (game.evoZoomT <= 0) { cam.userDist = game.evoZoomBase; game.evoZoomBase = null; cam.evoK = 1; }
+      }
+      // 自适应取景：每帧按当前玩家鱼体高/体长、FOV、pitch 反解距离与注视点抬升（换形态/转视角/缩放立即跟上）
+      const pf = player.f;
+      let fitR = 0, fitM = 0;
+      if (pf) {
+        const fit = camFit(cam.pitch, camera.fov, fishBodyBox(pf), cam.mode === 'follow');
+        fitR = clamp(fit.r, CAM_FIT.minDist, CAM_FIT.maxDist); fitM = fit.m * (fitR / fit.r);
+        cam.baseDist = fitR;
+      }
+      cam.dist += ((cam.baseDist || cam.dist) * cam.userDist - cam.dist) * Math.min(1, dt * 8);
+      let sx = 0, sy = 0;
+      if (game.shake > 0) {
+        game.shake = Math.max(0, game.shake - dt * 3.4);
+        const s = 0;   // 不抖镜头
+        sx = Math.sin(T * 64) * s; sy = Math.sin(T * 73) * s;
+      }
+      if (game.punch > 0) game.punch = Math.max(0, game.punch - dt * 3.4);
+      // 追尾取景抬升（预置）：注视点抬到鱼上方 m，鱼在画面里落到下 1/3；orbit 不抬（鱼居中）
+      const foP = Math.sin(cam.pitch), foC = Math.cos(cam.pitch);
+      const fwx = Math.cos(player.yaw || 0), fwz = -Math.sin(player.yaw || 0);
+      const liftOn = !!(pf && fitR > 0 && cam.mode === 'follow');
+      const mPre = liftOn ? fitM * (cam.dist / fitR) : 0;
+      cam.foX = fwx * mPre * foP; cam.foY = mPre * foC; cam.foZ = fwz * mPre * foP;
+      // 镜头避障：沿"注视点 → 相机"方向采样，碰到礁石/海床就把镜头拉近，避免被石头挡住看不到鱼
+      let effDist = cam.dist * (1 + ((player && player.dashT > 0) ? 0.09 : 0) - ((player && player.chomp > 0) ? 0.035 * player.chomp : 0));
+      if (game.started) {
+        const cpp = Math.cos(cam.pitch), spp = Math.sin(cam.pitch);
+        const ux = Math.sin(cam.yaw) * cpp, uy = spp, uz = Math.cos(cam.yaw) * cpp;
+        const steps = 10, stepD = cam.dist / steps;
+        for (let i = 1; i <= steps; i++) {
+          const dd = cam.dist * i / steps;
+          const px = cam.lx + cam.foX + ux * dd, py = cam.ly + cam.foY + uy * dd, pz = cam.lz + cam.foZ + uz * dd;
+          let hit = py < env.seabedY(px, pz) + 0.45;
+          if (!hit) { for (let k = 0; k < solids.length; k++) { const so = solids[k]; const dx = px - so.x, dz = pz - so.z, rr = so.r + 0.9; if (dx * dx + dz * dz < rr * rr && py < so.top + 0.6) { hit = true; break; } } }
+          if (hit) { effDist = Math.min(effDist, dd - stepD); break; }
+        }
+        effDist = Math.max(2.2, effDist);
+      }
+      const d0 = cam.dist; cam.dist = effDist;
+      // 抬升随实际（缩放/避障/冲刺后）距离同比缩放：鱼始终停在屏幕下 1/3 同一位置，缩放只改变鱼的大小
+      const mFin = liftOn ? fitM * (effDist / fitR) : 0;
+      cam.foX = fwx * mFin * foP; cam.foY = mFin * foC; cam.foZ = fwz * mFin * foP;
+      const thF = Math.tan(camera.fov * Math.PI / 360);
+      view.halfH = thF * effDist; view.halfW = view.halfH * (window.innerWidth / Math.max(1, window.innerHeight));
+      camPosUpdate();
+      cam.dist = d0;
+      camera.position.x += sx; camera.position.y += sy;
+    }
+    updatePickups(dt);
+    updateEvents(dt);
+    updateChomps(dt);
+    updateGhosts(dt);
+    updateEvoParts(dt);
+    updateFx(dt);
+    playerShadow.visible = !!(game.started && player.alive);
+    if (playerShadow.visible) {
+      const ss = player.len * 1.15;
+      playerShadow.position.set(player.x, env.seabedY(player.x, player.z) + 0.12, player.z);
+      playerShadow.scale.set(ss, ss * 0.45, 1);
+      playerShadow.material.opacity = 0.5 + 0.2 * player.hidden - (player.stealth ? 0.14 : 0);
+    }
+    shieldRing.visible = false;   // 去掉护盾光圈（HUD 里已有 🛡 计时）
+    if (shieldRing.visible) {
+      shieldRing.position.set(player.x, player.y, player.z);
+      shieldRing.scale.setScalar(player.len * 0.62);
+      shieldRing.rotation.set(Math.PI / 2 * 0.6, T * 1.2, T * 1.8);
+      shieldRing.material.opacity = 0.42 + 0.28 * Math.sin(T * 6);
+    }
+    fishSys.update(T, dt);
+    // 被吞的鱼贴到嘴边并收缩：不再从玩家身体里穿过去
+    for (let ci = 0; ci < fishSys.list.length; ci++) {
+      const cf = fishSys.list[ci];
+      if (cf.state !== 'caught') continue;
+      if (cf._eatenBy) continue;   // 被 NPC 吞掉的鱼：走 fishSys 自己的 caught 动画，不贴到玩家嘴边
+      const ck = Math.min(1, cf.caughtT / 0.34);
+      const md = player.len * 0.46 * (1 - ck * 0.55);
+      cf.root.position.set(player.x + Math.cos(player.yaw || 0) * md, player.y - player.len * 0.02, player.z - Math.sin(player.yaw || 0) * md);
+      cf.root.scale.setScalar(Math.max(0.02, (cf.scale || 1) * (1 - ck * ck)));
+    }
+    updateRings(dt);
+    env.update(T, dt);
+    if (glowWorld) glowWorld.update(T, dt);
+    if (window.__zones && window.__zones.update) window.__zones.update(T, dt, camera);
+    if (reefWater) reefWater.update(T, camera);
+    if (player.f && player.f.state === 'player') player.f.root.visible = !(player.invuln > 0 && player.hitFlash > 0 && Math.floor(T * 16) % 2 === 0);
+    updateLabels();
+    // 玩家头顶的小箭头
+    if (game.started && player.alive) {
+      _mv.set(player.x, player.y + player.len * 0.52, player.z).project(camera);
+      meEl.classList.remove('off');
+      meEl.style.left = (_mv.x * 0.5 + 0.5) * window.innerWidth + 'px';
+      meEl.style.top = (-_mv.y * 0.5 + 0.5) * window.innerHeight + 'px';
+    } else meEl.classList.add('off');
+    lockInfoT -= dt;
+    if (lockInfoT <= 0) { lockInfoT = 0.2; updateLockInfo(); }
+    hudT -= dt;
+    if (hudDirty || hudT <= 0) { hudDirty = false; hudT = 0.1; updateHUD(); }
+    if (codexOpen && (codexDirty || codexSig() !== codexLastSig)) renderCodex();
+    mmT -= dt;
+    if (mmT <= 0) { mmT = 0.12; drawMinimap(); }
+    updateDepthEnv(player.y);   // 深度环境色：浅处偏青亮、深处偏深蓝暗
+    renderer.setRenderTarget(post.rt);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    post.mat.uniforms.uTime.value = T;
+    post.mat.uniforms.uWobble.value = 1;   // 不抖屏
+    var pu = post.mat.uniforms;
+    pu.uNear.value = camera.near; pu.uFar.value = camera.far;
+    pu.uProjInv.value.copy(camera.projectionMatrixInverse); pu.uCamWorld.value.copy(camera.matrixWorld);
+    _sunV.copy(camera.position).addScaledVector(_reefSun, 220); _sunV.project(camera);
+    pu.uSunUv.value.set(_sunV.x * 0.5 + 0.5, _sunV.y * 0.5 + 0.5);
+    pu.uSunVis.value = (_sunV.z < 1.0 && _sunV.z > -1.0) ? 1.0 : 0.0;
+    renderer.render(post.scene2, post.cam2);
+  }
+
+  // ---------- 事件绑定 ----------
+  $('btn-start').onclick = startGame;
+  $('btn-again').onclick = startGame;
+  $('btn-sound').onclick = toggleMute;
+  $('btn-dash').onclick = (e) => { e.stopPropagation(); dash(); };
+  if ($('btn-codex')) $('btn-codex').onclick = (e) => { e.stopPropagation(); toggleCodex(); };
+  if ($('codex-close')) $('codex-close').onclick = (e) => { e.stopPropagation(); closeCodex(); };
+  if ($('codex')) $('codex').addEventListener('click', (e) => { if (e.target === $('codex')) closeCodex(); });
+  window.addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.key === 'c' || e.key === 'C') && codexOpen) closeCodex(); });
+  if ($('btn-stealth')) $('btn-stealth').onclick = (e) => { e.stopPropagation(); setStealth(!player.stealth); };
+  window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); resizePost(); applyCamera(); });
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  resizePost();
+  updateHUD();
+  collectEnvParticles();                                        // 收集海洋雪 / 发光浮游微粒（画质档位裁剪用）
+  if (Q_PARAM) applyQuality(Q_PARAM, 'url');                    // ?q=low|medium|high
+  else applyQuality(IS_MOBILE ? 'medium' : 'high', 'auto');     // 默认 auto：手机 medium / 桌面 high
+  if (/[?&]lowfx=1(&|$)/.test(location.search)) applyQuality('low', 'url-lowfx');   // 旧参数兼容：?lowfx=1 等价 ?q=low
+  requestAnimationFrame(loop);
+  const startBtn = $('btn-start');
+  if (startBtn) { startBtn.disabled = false; startBtn.textContent = '开 始 进 化'; }
+  { const eb = $('err'); if (eb && !eb.classList.contains('err')) { eb.style.display = 'none'; eb.textContent = ''; } }
+
+  // ---------- 性能诊断：遍历 scene 统计可见 Mesh/InstancedMesh 数（近似 draw calls；不改正式渲染） ----------
+  const _ccFrustum = new THREE.Frustum(), _ccMat = new THREE.Matrix4(), _ccSph = new THREE.Sphere();
+  function countCalls() {
+    camera.updateMatrixWorld();
+    _ccMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _ccFrustum.setFromProjectionMatrix(_ccMat);
+    scene.updateMatrixWorld(true);
+    let meshes = 0, calls = 0, tris = 0;
+    scene.traverseVisible((o) => {           // traverseVisible：跳过 visible=false 的整棵子树（含远鱼 LOD 隐藏的）
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+      if (o.isMesh && o.frustumCulled !== false) {   // 与渲染器一致的视锥剔除判断
+        let bs;
+        if (o.boundingSphere !== undefined) {        // InstancedMesh 自带包围球
+          if (o.boundingSphere === null) o.computeBoundingSphere();
+          bs = o.boundingSphere;
+        } else {
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          bs = o.geometry.boundingSphere;
+        }
+        _ccSph.copy(bs).applyMatrix4(o.matrixWorld);
+        if (!_ccFrustum.intersectsSphere(_ccSph)) return;
+      }
+      if (o.isMesh) {
+        meshes++;
+        const g = o.geometry;
+        if (g) {
+          let t3 = (g.index ? g.index.count : (g.attributes && g.attributes.position ? g.attributes.position.count : 0)) / 3 | 0;
+          if (o.isInstancedMesh) t3 *= o.count;
+          tris += t3;
+        }
+        const mat = o.material;
+        if (Array.isArray(mat)) calls += mat.length;
+        else if (mat && mat.transparent === true && mat.side === THREE.DoubleSide && mat.forceSinglePass !== true) calls += 2;   // 透明双面：Three 分两趟画
+        else calls += 1;
+      } else calls += 1;
+    });
+    return { meshes, callsApprox: calls + 1, trisApprox: tris };   // +1：后期处理全屏 quad；trisApprox=可见网格近似三角数
+  }
+
+  // ---------- 调试 / 自动化句柄 ----------
+  function evoAudit(full) {
+    const sp = fishSys.SPECIES;
+    const glbKinds = (window.DSF && DSF.glbFish && DSF.glbFish.kinds) || [];
+    const rows = STAGES.map((st, i) => {
+      const s = sp[st.kind];
+      const zh = s ? (s.zh || s.name) : null;
+      const nameOk = !!s && (st.name === zh || st.name === '远古·' + zh);
+      const hasZh = !!s && !!s.zh;
+      const glb = glbKinds.indexOf(st.kind) >= 0;
+      return { i, kind: st.kind, name: st.name, zh, speciesExists: !!s, zhField: hasZh, nameOk, glb, phase: st.phase, form: st.form };
+    });
+    const presets = rows.filter(r => r.i < STAGE_SEQ.length);
+    const ok = rows.filter(r => r.speciesExists && r.zhField && r.nameOk).length;
+    const presetOk = presets.filter(r => r.speciesExists && r.zhField && r.nameOk && r.glb).length;
+    const mismatches = rows.filter(r => !(r.speciesExists && r.zhField && r.nameOk && r.glb)).map(r => r.i + ':' + r.kind);
+    const nxt = stageAt(player.stage + 1);
+    const ui = {
+      pStage: $('p-stage').textContent, pForm: $('p-form').textContent, chain: $('chain').textContent,
+      xpLabel: $('xp-label').textContent, xpNext: $('xp-next').textContent,
+      xpHint: $('xp-hint') ? $('xp-hint').textContent : '', xpUnlock: $('xp-unlock') ? $('xp-unlock').textContent : '',
+      playerStage: player.stage, playerStageName: STAGES[player.stage].name, playerModelKind: player.f ? player.f.kind : null,
+      nextName: nxt.name, nextKind: nxt.kind,
+      uiNameMatchesStage: $('p-stage').textContent === STAGES[player.stage].name,
+      uiModelMatchesStage: !!player.f && player.f.kind === STAGES[player.stage].kind,
+      uiNextMatchesNext: $('xp-next').textContent === '下一形态：' + nxt.name,
+      noQuestionMarks: ($('chain').textContent + $('xp-next').textContent + $('chain').innerHTML + document.getElementById('start-chain').textContent).indexOf('？') < 0,
+    };
+    const base = {
+      preset: STAGE_SEQ.length, total: STAGES.length, ok, allOk: ok === STAGES.length,
+      presetOk, presetAllOk: presetOk === STAGE_SEQ.length,
+      phases: EVO_PHASES.map(p => ({ id: p.id, name: p.name, from: p.from, to: p.to, count: p.to - p.from + 1, stages: STAGE_SEQ.slice(p.from, p.to + 1).map(k => sp[k] ? (sp[k].zh || sp[k].name) : k) })),
+      mismatches, ui,
+    };
+    if (full) base.rows = rows;
+    return base;
+  }
+  window.__evoAudit = evoAudit;
+  window.__evo = {
+    player, game, fishSys, STAGES, camera, scene, renderer, env, zones, startGame, dash, WORLD, cam, view, post, reefWater,
+    playerMinY: (x, z) => playerMinY(x === undefined ? player.x : x, z === undefined ? player.z : z),
+    spawnAt: (kind, scale, x, y, dir, z) => {
+      const f = fishSys.spawn(kind, { x, y, z: z === undefined ? player.z : z, dir: dir || 1, scale: scale || 1 });
+      if (f) { f._spd = f.baseSpeed; f._chasing = false; f._chaseT = 0; f._restT = 0; f.catchR = f.len * (scale || 1) * 0.5 + 0.2; f.wobA = 0.05; f.wobZ = 0.05; f.wobF = 0.2; }
+      return f;
+    },
+    setTarget: (x, y, z) => {
+      pointer.has = true; pointer.down = true; pointer.lastMove = performance.now();
+      const zz = z === undefined ? player.z : z;
+      const v = new THREE.Vector3(x, y, zz).project(camera);
+      pointer.sx = (v.x * 0.5 + 0.5) * window.innerWidth; pointer.sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      target.set(x, y, zz);
+    },
+    eat: eatFish, bite: bitePlayer, evolve, pickups, covers, solids, spawnPickup, applyPickup, chompFx, coverAt,
+    getLock: () => lock, setLock: (f) => { lock = f || null; updateLockInfo(true); },
+    ghosts, evoParts, updateLockInfo, spawnDashGhost, evoBurst,
+    aliveFish: () => fishSys.list.filter(f => f.state === 'swim').length,
+    preyThr: () => preyThr(),
+    // 隐蔽技能（完整版）：开关 / 状态 / 纯函数地形判定
+    setStealth: (on, reason) => setStealth(on, reason),
+    toggleStealth: () => setStealth(!player.stealth),
+    hideInfo: () => {
+      const on = !!player.stealth, dk = on ? (player.stealthDetect || 1) : 1;
+      return {
+        on: on, inCover: !!player.hidden, active: on || !!player.hidden,
+        terrain: player.stealthTerrain || 'open', terrainK: player.stealthTerrainK || 0.9, speedK: player.stealthSpeedK || 1,
+        speed: +Math.hypot(player.vx, player.vy, player.vz).toFixed(2), stageSpeed: STAGES[player.stage].speed,
+        detectK: +dk.toFixed(3), detectR: +(STEALTH_BASE_SENSE * dk).toFixed(2),
+        stamina: +player.stamina.toFixed(2), drain: STEALTH_DRAIN, remain: +(player.stamina / STEALTH_DRAIN).toFixed(2),
+      };
+    },
+    stealthTerrainAt: (x, z) => stealthTerrainAt(x === undefined ? player.x : x, z === undefined ? player.z : z),
+    refreshStealthInfo: (force) => refreshStealthInfo(force),
+    // 海域分级解锁
+    zoneList: () => zoneList(), zoneAt: (x, z) => zoneAt(x, z), zoneUnlocked: (zn) => zoneUnlocked(zn), zoneNeed: (zn) => zoneNeed(zn),
+    zoneState: () => zoneState(), takeNewZoneUnlocks: () => takeNewZoneUnlocks(), ZONE_STAGE: ZONE_STAGE,
+    // NPC 互食调试
+    npcEat: (prey, pred) => npcEat(prey, pred), npcCanEat: (pred, prey) => npcCanEat(pred, prey), npcVision: (fl) => npcVision(fl), refreshNpcEco: () => refreshNpcEco(), npcEatInfo: () => window.__eco,
+    // 画质三档 / 低画质兼容开关 / 帧率 / 深度环境色状态（自动化与手机端可用）
+    setQuality: (tier, source) => applyQuality(tier, source || 'manual'),
+    qualityInfo,
+    setLowFx: (on) => { if (on === false) return QUALITY.tier === 'low'; applyLowFx('manual'); return true; },
+    lowFxInfo, measureFps,
+    pointerState: () => ({ down: pointer.down, has: pointer.has, sx: pointer.sx, sy: pointer.sy, swimId, touches: touches.size, coastT: +coastT.toFixed(3) }),
+    fps: () => PERF.win,
+    perf: () => ({ win: PERF.win, acc: PERF.acc, frames: PERF.frames, lowT: PERF.lowT, hidden: document.hidden, vis: document.visibilityState }),
+    countCalls,
+    get info() { return countCalls(); },   // __evo.info → { meshes, callsApprox, trisApprox }
+    codex, openCodex, closeCodex, toggleCodex, renderCodex, isCodexOpen: () => codexOpen, audit: evoAudit, evoPhases: EVO_PHASES,
+    depthEnv: () => ({ y: player.y, fogHex: '#' + scene.fog.color.getHexString(), fogDensity: scene.fog.density, uFogCol: post.mat.uniforms.uFogCol.value.toArray(), exposure: renderer.toneMappingExposure, sun: env.lights ? env.lights.sun.intensity : 0 }),
+  };
+})();

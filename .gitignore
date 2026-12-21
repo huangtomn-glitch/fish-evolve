@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+__pycache__/
+
+shots2/
+assets/**/*.png
+assets/*.png
