@@ -2,24 +2,26 @@
 """make_env_lite.py —— 生成手机用的精简版环境 GLB（assets/env_m/<kind>.glb），纯标准库 + Pillow。
 
 复用 tools/make_lite_glb.py 的 GLB 解析/紧凑重排/写出（read_glb / write_glb / rebuild_bin / _view_bytes）：
-只动内嵌贴图 —— 用 LANCZOS 缩到目标尺寸（wreck 2048→1024，6 种珊瑚/礁石 1024→512）后重新编码为 JPEG
+只动内嵌贴图 —— 用 LANCZOS 缩到目标尺寸（wreck 2048→1024，6 种珊瑚/礁石 + 4 种高模活石 reef_rock_a..d 1024→512）后重新编码为 JPEG
 （glTF 核心支持的 image/jpeg；gltf_loader.js 走 Blob + mimeType 解码，与 PNG 同一路径），
 几何 / 材质 / accessors / 骨骼 / 非贴图 bufferView 字节完全不变，只更新 bufferViews 的 offset/length、
 images[].mimeType 和 buffers[0].byteLength。输出到 assets/env_m/<kind>.glb。
 
-为什么用 JPEG 而不是 PNG：同尺寸下 PNG 重编码后 wreck 1024² 三张共 ~2.5MB、6 种珊瑚 512² 共 ~4.5MB，
+为什么用 JPEG 而不是 PNG：同尺寸下 PNG 重编码后 wreck 1024² 三张共 ~2.5MB、珊瑚 512² 共 ~4.5MB，
 加上几何（wreck 1.77MB + 珊瑚 ~0.55MB）总计 9.25MB，压不进 <8MB 目标；JPEG（法线 4:4:4 q90，
-basecolor/roughness 4:2:0 q88）总计约 ~5MB，贴图尺寸不变、观感在 390px 手机屏上足够。
+basecolor/roughness 4:2:0 q88）总计约 ~5MB，贴图尺寸不变、观感在 390px 手机屏上足够；
+加入 4 种高模活石（每个 ~0.30MB）后 env_m 合计 ~6.0MB，仍 < 8MB。
 （`--encode png` 可退回全 PNG 输出，仅作对照，不满足 <8MB。）
 
 用法（仓库根目录或任意目录均可）:
-  ~/venvs/agent-stack/bin/python tools/make_env_lite.py                # 生成全部 7 个并校验
+  ~/venvs/agent-stack/bin/python tools/make_env_lite.py                # 生成全部 11 个并校验
   ~/venvs/agent-stack/bin/python tools/make_env_lite.py --kind wreck
+  ~/venvs/agent-stack/bin/python tools/make_env_lite.py --kind reef_rock_a reef_rock_b reef_rock_c reef_rock_d
   ~/venvs/agent-stack/bin/python tools/make_env_lite.py --check        # 只校验已有 env_m 输出
 
 每次生成后自动校验：JSON 除贴图 bufferView 的 offset/length、images[].mimeType、buffers[0].byteLength 外
 与原版完全一致；非贴图 bufferView 字节 sha256 一致；每张贴图可完整解码且尺寸 == 目标、编码与 mimeType 一致；
-输出比原版小；全 7 个 < 8MB。校验通过才原子替换。
+输出比原版小；全 11 个 < 8MB。校验通过才原子替换。
 """
 import argparse
 import copy
@@ -41,8 +43,10 @@ REPO_ROOT = HERE.parent
 SIZES = {
     "wreck": 1024,
     "staghorn": 512, "brain": 512, "seafan": 512, "table": 512, "rock_a": 512, "rock_b": 512,
+    "reef_rock_a": 512, "reef_rock_b": 512, "reef_rock_c": 512, "reef_rock_d": 512,
 }
-KINDS = ["wreck", "staghorn", "brain", "seafan", "table", "rock_a", "rock_b"]
+KINDS = ["wreck", "staghorn", "brain", "seafan", "table", "rock_a", "rock_b",
+         "reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d"]
 EXPECTED_TOTAL_BYTES = 8_000_000
 ALIGN = 4
 _LANCZOS = Image.Resampling.LANCZOS
