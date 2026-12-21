@@ -1,0 +1,3293 @@
+{
+ "meta": {
+  "when": "2026-12-22 00:16:58",
+  "commit": "caddb0e",
+  "base": "http://127.0.0.1:8811/index.html"
+ },
+ "results": {
+  "desktop": {
+   "viewport": [
+    1280,
+    800
+   ],
+   "query": "q=high",
+   "tag": "desk",
+   "bootWaitS": 3.3,
+   "boot": {
+    "glbReady": 34,
+    "glbFailed": 0,
+    "lite": false,
+    "glbBase": "assets/fish/",
+    "env": {
+     "ready": 7,
+     "failed": 0,
+     "total": 7,
+     "state": {
+      "wreck": "ok",
+      "staghorn": "ok",
+      "brain": "ok",
+      "seafan": "ok",
+      "table": "ok",
+      "rock_a": "ok",
+      "rock_b": "ok"
+     },
+     "base": "env",
+     "lite": false,
+     "fallback": 0,
+     "instances": 43,
+     "wreckOk": true
+    },
+    "zones": true,
+    "zoneN": 5,
+    "q": {
+     "tier": "high",
+     "source": "url",
+     "pr": 1,
+     "db": [
+      1280,
+      800
+     ],
+     "water": {
+      "tier": "high",
+      "grid": 96,
+      "micro": 3,
+      "cloud": 3,
+      "vertices": 9409,
+      "plane": 560,
+      "mobile": false
+     },
+     "rays": 0.86,
+     "dof": 1,
+     "shafts": 20,
+     "shv": 20,
+     "particles": 340,
+     "pd": 340,
+     "viewport": [
+      1280,
+      800
+     ]
+    },
+    "audit": {
+     "preset": 20,
+     "total": 20,
+     "ok": 20,
+     "allOk": true,
+     "presetOk": 20,
+     "presetAllOk": true,
+     "mismatches": [],
+     "uiValid": true
+    },
+    "qm": 0,
+    "viewport": [
+     1280,
+     800
+    ],
+    "aspect": 1.6,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/"
+   },
+   "start": {
+    "started": true,
+    "alive": true,
+    "stage": 0,
+    "len": 1.6,
+    "pStage": "沙丁鱼",
+    "auditUi": {
+     "stage": 0,
+     "name": "沙丁鱼",
+     "kind": "sardine",
+     "nameOk": true,
+     "modelOk": true,
+     "nextOk": true,
+     "noQm": true,
+     "pForm": "阶段1 · 小型鱼",
+     "xpLabel": "进化 0 / 4",
+     "xpNext": "下一形态：小丑鱼",
+     "chain": "沙丁鱼→小丑鱼→…→虎鲸"
+    },
+    "qm": 0,
+    "hudVisible": true,
+    "startHidden": true,
+    "hint": "▲▼前进后退 ↺↻转向 升降 · 拖动画面也可游 · 点鱼锁定追踪 · 点空白冲刺 · H 隐蔽 · 🎥 切视角拖动画",
+    "fishN": 8,
+    "player": {
+     "glb": true,
+     "jaw": true,
+     "skin": "sardine"
+    }
+   },
+   "quality": [
+    {
+     "want": "low",
+     "tier": "low",
+     "source": "manual",
+     "pr": 0.6,
+     "db": [
+      768,
+      480
+     ],
+     "rays": 0,
+     "dof": 0.35,
+     "shafts": 20,
+     "shv": 7,
+     "particles": 340,
+     "pd": 102,
+     "rt": [
+      768,
+      480
+     ],
+     "water": {
+      "tier": "low",
+      "grid": 48,
+      "micro": 1,
+      "cloud": 1,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": false
+     }
+    },
+    {
+     "want": "medium",
+     "tier": "medium",
+     "source": "manual",
+     "pr": 0.8,
+     "db": [
+      1024,
+      640
+     ],
+     "rays": 0.38,
+     "dof": 0.6,
+     "shafts": 20,
+     "shv": 12,
+     "particles": 340,
+     "pd": 204,
+     "rt": [
+      1024,
+      640
+     ],
+     "water": {
+      "tier": "medium",
+      "grid": 64,
+      "micro": 2,
+      "cloud": 2,
+      "vertices": 4225,
+      "plane": 560,
+      "mobile": false
+     }
+    },
+    {
+     "want": "high",
+     "tier": "high",
+     "source": "manual",
+     "pr": 1,
+     "db": [
+      1280,
+      800
+     ],
+     "rays": 0.86,
+     "dof": 1,
+     "shafts": 20,
+     "shv": 20,
+     "particles": 340,
+     "pd": 340,
+     "rt": [
+      1280,
+      800
+     ],
+     "water": {
+      "tier": "high",
+      "grid": 96,
+      "micro": 3,
+      "cloud": 3,
+      "vertices": 9409,
+      "plane": 560,
+      "mobile": false
+     }
+    }
+   ],
+   "evolve": [
+    {
+     "stage": 0,
+     "kind": "sardine",
+     "zh": "沙丁鱼",
+     "name": "沙丁鱼",
+     "expName": "沙丁鱼",
+     "len": 1.6,
+     "stageLen": 1.6,
+     "uiStage": "沙丁鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "sardine",
+     "nextName": "小丑鱼",
+     "xpNext": "下一形态：小丑鱼",
+     "noQm": true,
+     "chain": "沙丁鱼→小丑鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 1,
+     "kind": "clown",
+     "zh": "小丑鱼",
+     "name": "小丑鱼",
+     "expName": "小丑鱼",
+     "len": 1.811,
+     "stageLen": 1.811,
+     "uiStage": "小丑鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "clown",
+     "nextName": "鞍斑蝴蝶鱼",
+     "xpNext": "下一形态：鞍斑蝴蝶鱼",
+     "noQm": true,
+     "chain": "小丑鱼→鞍斑蝴蝶鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 2,
+     "kind": "butterfly",
+     "zh": "鞍斑蝴蝶鱼",
+     "name": "鞍斑蝴蝶鱼",
+     "expName": "鞍斑蝴蝶鱼",
+     "len": 2.05,
+     "stageLen": 2.05,
+     "uiStage": "鞍斑蝴蝶鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "butterfly",
+     "nextName": "蓝唐王鱼",
+     "xpNext": "下一形态：蓝唐王鱼",
+     "noQm": true,
+     "chain": "鞍斑蝴蝶鱼→蓝唐王鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 3,
+     "kind": "tang",
+     "zh": "蓝唐王鱼",
+     "name": "蓝唐王鱼",
+     "expName": "蓝唐王鱼",
+     "len": 2.321,
+     "stageLen": 2.321,
+     "uiStage": "蓝唐王鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "tang",
+     "nextName": "新月锦鱼",
+     "xpNext": "下一形态：新月锦鱼",
+     "noQm": true,
+     "chain": "蓝唐王鱼→新月锦鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 4,
+     "kind": "wrasse",
+     "zh": "新月锦鱼",
+     "name": "新月锦鱼",
+     "expName": "新月锦鱼",
+     "len": 2.627,
+     "stageLen": 2.627,
+     "uiStage": "新月锦鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "wrasse",
+     "nextName": "黄尾笛鲷",
+     "xpNext": "下一形态：黄尾笛鲷",
+     "noQm": true,
+     "chain": "新月锦鱼→黄尾笛鲷→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 5,
+     "kind": "yellowtail",
+     "zh": "黄尾笛鲷",
+     "name": "黄尾笛鲷",
+     "expName": "黄尾笛鲷",
+     "len": 2.974,
+     "stageLen": 2.974,
+     "uiStage": "黄尾笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "yellowtail",
+     "nextName": "红笛鲷",
+     "xpNext": "下一形态：红笛鲷",
+     "noQm": true,
+     "chain": "黄尾笛鲷→红笛鲷→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 6,
+     "kind": "snapper",
+     "zh": "红笛鲷",
+     "name": "红笛鲷",
+     "expName": "红笛鲷",
+     "len": 3.367,
+     "stageLen": 3.367,
+     "uiStage": "红笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "snapper",
+     "nextName": "花斑拟鳞鲀",
+     "xpNext": "下一形态：花斑拟鳞鲀",
+     "noQm": true,
+     "chain": "红笛鲷→花斑拟鳞鲀→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 7,
+     "kind": "triggerfish",
+     "zh": "花斑拟鳞鲀",
+     "name": "花斑拟鳞鲀",
+     "expName": "花斑拟鳞鲀",
+     "len": 3.811,
+     "stageLen": 3.811,
+     "uiStage": "花斑拟鳞鲀",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "triggerfish",
+     "nextName": "青点鹦嘴鱼",
+     "xpNext": "下一形态：青点鹦嘴鱼",
+     "noQm": true,
+     "chain": "花斑拟鳞鲀→青点鹦嘴鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 8,
+     "kind": "parrot",
+     "zh": "青点鹦嘴鱼",
+     "name": "青点鹦嘴鱼",
+     "expName": "青点鹦嘴鱼",
+     "len": 4.314,
+     "stageLen": 4.314,
+     "uiStage": "青点鹦嘴鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "parrot",
+     "nextName": "翱翔蓑鲉",
+     "xpNext": "下一形态：翱翔蓑鲉",
+     "noQm": true,
+     "chain": "青点鹦嘴鱼→翱翔蓑鲉→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 9,
+     "kind": "lionfish",
+     "zh": "翱翔蓑鲉",
+     "name": "翱翔蓑鲉",
+     "expName": "翱翔蓑鲉",
+     "len": 4.884,
+     "stageLen": 4.884,
+     "uiStage": "翱翔蓑鲉",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "lionfish",
+     "nextName": "龙胆石斑鱼",
+     "xpNext": "下一形态：龙胆石斑鱼",
+     "noQm": true,
+     "chain": "翱翔蓑鲉→龙胆石斑鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 10,
+     "kind": "grouper",
+     "zh": "龙胆石斑鱼",
+     "name": "龙胆石斑鱼",
+     "expName": "龙胆石斑鱼",
+     "len": 5.528,
+     "stageLen": 5.528,
+     "uiStage": "龙胆石斑鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "grouper",
+     "nextName": "鲯鳅",
+     "xpNext": "下一形态：鲯鳅",
+     "noQm": true,
+     "chain": "龙胆石斑鱼→鲯鳅→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 11,
+     "kind": "mahi",
+     "zh": "鲯鳅",
+     "name": "鲯鳅",
+     "expName": "鲯鳅",
+     "len": 6.258,
+     "stageLen": 6.258,
+     "uiStage": "鲯鳅",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "mahi",
+     "nextName": "大魣",
+     "xpNext": "下一形态：大魣",
+     "noQm": true,
+     "chain": "鲯鳅→大魣→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 12,
+     "kind": "barracuda",
+     "zh": "大魣",
+     "name": "大魣",
+     "expName": "大魣",
+     "len": 7.084,
+     "stageLen": 7.084,
+     "uiStage": "大魣",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "barracuda",
+     "nextName": "蓝鳍金枪鱼",
+     "xpNext": "下一形态：蓝鳍金枪鱼",
+     "noQm": true,
+     "chain": "大魣→蓝鳍金枪鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 13,
+     "kind": "tuna",
+     "zh": "蓝鳍金枪鱼",
+     "name": "蓝鳍金枪鱼",
+     "expName": "蓝鳍金枪鱼",
+     "len": 8.019,
+     "stageLen": 8.019,
+     "uiStage": "蓝鳍金枪鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "tuna",
+     "nextName": "翻车鲀",
+     "xpNext": "下一形态：翻车鲀",
+     "noQm": true,
+     "chain": "蓝鳍金枪鱼→翻车鲀→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 14,
+     "kind": "sunfish",
+     "zh": "翻车鲀",
+     "name": "翻车鲀",
+     "expName": "翻车鲀",
+     "len": 9.078,
+     "stageLen": 9.078,
+     "uiStage": "翻车鲀",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "sunfish",
+     "nextName": "双吻前口蝠鲼",
+     "xpNext": "下一形态：双吻前口蝠鲼",
+     "noQm": true,
+     "chain": "翻车鲀→双吻前口蝠鲼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 15,
+     "kind": "manta",
+     "zh": "双吻前口蝠鲼",
+     "name": "双吻前口蝠鲼",
+     "expName": "双吻前口蝠鲼",
+     "len": 9.52,
+     "stageLen": 9.52,
+     "uiStage": "双吻前口蝠鲼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "manta",
+     "nextName": "无沟双髻鲨",
+     "xpNext": "下一形态：无沟双髻鲨",
+     "noQm": true,
+     "chain": "双吻前口蝠鲼→无沟双髻鲨→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 16,
+     "kind": "hammerhead",
+     "zh": "无沟双髻鲨",
+     "name": "无沟双髻鲨",
+     "expName": "无沟双髻鲨",
+     "len": 9.64,
+     "stageLen": 9.64,
+     "uiStage": "无沟双髻鲨",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "hammerhead",
+     "nextName": "鲸鲨",
+     "xpNext": "下一形态：鲸鲨",
+     "noQm": true,
+     "chain": "无沟双髻鲨→鲸鲨→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 17,
+     "kind": "whaleshark",
+     "zh": "鲸鲨",
+     "name": "鲸鲨",
+     "expName": "鲸鲨",
+     "len": 9.76,
+     "stageLen": 9.76,
+     "uiStage": "鲸鲨",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "whaleshark",
+     "nextName": "大白鲨",
+     "xpNext": "下一形态：大白鲨",
+     "noQm": true,
+     "chain": "鲸鲨→大白鲨→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 18,
+     "kind": "shark",
+     "zh": "大白鲨",
+     "name": "大白鲨",
+     "expName": "大白鲨",
+     "len": 9.88,
+     "stageLen": 9.88,
+     "uiStage": "大白鲨",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "shark",
+     "nextName": "虎鲸",
+     "xpNext": "下一形态：虎鲸",
+     "noQm": true,
+     "chain": "大白鲨→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 19,
+     "kind": "orca",
+     "zh": "虎鲸",
+     "name": "虎鲸",
+     "expName": "虎鲸",
+     "len": 10,
+     "stageLen": 10,
+     "uiStage": "虎鲸",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "orca",
+     "nextName": "远古·沙丁鱼",
+     "xpNext": "下一形态：远古·沙丁鱼",
+     "noQm": true,
+     "chain": "虎鲸→远古·沙丁鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 20,
+     "kind": "sardine",
+     "zh": "沙丁鱼",
+     "name": "远古·沙丁鱼",
+     "expName": "远古·沙丁鱼",
+     "len": 10.12,
+     "stageLen": 10.12,
+     "uiStage": "远古·沙丁鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "sardine",
+     "nextName": "远古·小丑鱼",
+     "xpNext": "下一形态：远古·小丑鱼",
+     "noQm": true,
+     "chain": "远古·沙丁鱼→远古·小丑鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 21,
+     "kind": "clown",
+     "zh": "小丑鱼",
+     "name": "远古·小丑鱼",
+     "expName": "远古·小丑鱼",
+     "len": 10.24,
+     "stageLen": 10.24,
+     "uiStage": "远古·小丑鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "clown",
+     "nextName": "远古·鞍斑蝴蝶鱼",
+     "xpNext": "下一形态：远古·鞍斑蝴蝶鱼",
+     "noQm": true,
+     "chain": "远古·小丑鱼→远古·鞍斑蝴蝶鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 22,
+     "kind": "butterfly",
+     "zh": "鞍斑蝴蝶鱼",
+     "name": "远古·鞍斑蝴蝶鱼",
+     "expName": "远古·鞍斑蝴蝶鱼",
+     "len": 10.36,
+     "stageLen": 10.36,
+     "uiStage": "远古·鞍斑蝴蝶鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "butterfly",
+     "nextName": "远古·蓝唐王鱼",
+     "xpNext": "下一形态：远古·蓝唐王鱼",
+     "noQm": true,
+     "chain": "远古·鞍斑蝴蝶鱼→远古·蓝唐王鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 23,
+     "kind": "tang",
+     "zh": "蓝唐王鱼",
+     "name": "远古·蓝唐王鱼",
+     "expName": "远古·蓝唐王鱼",
+     "len": 10.48,
+     "stageLen": 10.48,
+     "uiStage": "远古·蓝唐王鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "tang",
+     "nextName": "远古·新月锦鱼",
+     "xpNext": "下一形态：远古·新月锦鱼",
+     "noQm": true,
+     "chain": "远古·蓝唐王鱼→远古·新月锦鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 24,
+     "kind": "wrasse",
+     "zh": "新月锦鱼",
+     "name": "远古·新月锦鱼",
+     "expName": "远古·新月锦鱼",
+     "len": 10.6,
+     "stageLen": 10.6,
+     "uiStage": "远古·新月锦鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "wrasse",
+     "nextName": "远古·黄尾笛鲷",
+     "xpNext": "下一形态：远古·黄尾笛鲷",
+     "noQm": true,
+     "chain": "远古·新月锦鱼→远古·黄尾笛鲷→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 25,
+     "kind": "yellowtail",
+     "zh": "黄尾笛鲷",
+     "name": "远古·黄尾笛鲷",
+     "expName": "远古·黄尾笛鲷",
+     "len": 10.72,
+     "stageLen": 10.72,
+     "uiStage": "远古·黄尾笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "yellowtail",
+     "nextName": "远古·红笛鲷",
+     "xpNext": "下一形态：远古·红笛鲷",
+     "noQm": true,
+     "chain": "远古·黄尾笛鲷→远古·红笛鲷→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 26,
+     "kind": "snapper",
+     "zh": "红笛鲷",
+     "name": "远古·红笛鲷",
+     "expName": "远古·红笛鲷",
+     "len": 10.84,
+     "stageLen": 10.84,
+     "uiStage": "远古·红笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "snapper",
+     "nextName": "远古·花斑拟鳞鲀",
+     "xpNext": "下一形态：远古·花斑拟鳞鲀",
+     "noQm": true,
+     "chain": "远古·红笛鲷→远古·花斑拟鳞鲀→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    }
+   ],
+   "jaw": {
+    "jaw0": 0.009,
+    "before": {
+     "eaten": 0,
+     "xp": 0,
+     "score": 0,
+     "need": 4,
+     "len": 1.6
+    },
+    "justAfter": {
+     "biteT": 0.66,
+     "eaten": 1,
+     "xp": 1,
+     "score": 21
+    },
+    "playerJawSamples": [
+     0.007,
+     0.007,
+     0.338,
+     0.338,
+     0.601,
+     0.601,
+     0.79,
+     0.79,
+     0.79,
+     0.837,
+     0.726,
+     0.612,
+     0.508,
+     0.553
+    ],
+    "playerJawMax": 0.837,
+    "playerJawMin": 0.007,
+    "predJaw0": 0.033,
+    "predBiteT0": 0,
+    "afterBite": {
+     "hp": 78,
+     "hp0": 100,
+     "jawSoft": 0.4,
+     "predBiteT": 0.66,
+     "predJawUniform": true,
+     "invuln": 1.1
+    },
+    "predJawSamples": [
+     0.033,
+     0.354,
+     0.354,
+     0.559,
+     0.69,
+     0.773,
+     0.819
+    ],
+    "predJawMax": 0.819,
+    "playerJawSoftSamples": [
+     0.268,
+     0.263,
+     0.25,
+     0.232,
+     0.167
+    ],
+    "playerJawSoftMax": 0.268,
+    "wasStealth": false
+   },
+   "stealth": {
+    "spots": {
+     "kelp": {
+      "x": 3,
+      "z": 0,
+      "terrainK": 1.8
+     },
+     "coral": {
+      "x": -0.95,
+      "z": -4.4,
+      "terrainK": 1.4
+     },
+     "open": {
+      "x": 1.7,
+      "z": -5.75,
+      "terrainK": 0.9
+     }
+    },
+    "onRet": true,
+    "matrix": {
+     "open": {
+      "low": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "open",
+       "terrainK": 0.9,
+       "speedK": 0.75,
+       "speed": 0,
+       "stageSpeed": 7.2,
+       "detectK": 0.833,
+       "detectR": 6,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "mid": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "open",
+       "terrainK": 0.9,
+       "speedK": 1,
+       "speed": 3.6,
+       "stageSpeed": 7.2,
+       "detectK": 1,
+       "detectR": 7.2,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "high": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "open",
+       "terrainK": 0.9,
+       "speedK": 1.25,
+       "speed": 5.76,
+       "stageSpeed": 7.2,
+       "detectK": 1,
+       "detectR": 7.2,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      }
+     },
+     "coral": {
+      "low": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "coral",
+       "terrainK": 1.4,
+       "speedK": 0.75,
+       "speed": 0,
+       "stageSpeed": 7.2,
+       "detectK": 0.536,
+       "detectR": 3.86,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "mid": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "coral",
+       "terrainK": 1.4,
+       "speedK": 1,
+       "speed": 3.6,
+       "stageSpeed": 7.2,
+       "detectK": 0.714,
+       "detectR": 5.14,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "high": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "coral",
+       "terrainK": 1.4,
+       "speedK": 1.25,
+       "speed": 5.76,
+       "stageSpeed": 7.2,
+       "detectK": 0.893,
+       "detectR": 6.43,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      }
+     },
+     "kelp": {
+      "low": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "kelp",
+       "terrainK": 1.8,
+       "speedK": 0.75,
+       "speed": 0,
+       "stageSpeed": 7.2,
+       "detectK": 0.417,
+       "detectR": 3,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "mid": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "kelp",
+       "terrainK": 1.8,
+       "speedK": 1,
+       "speed": 3.6,
+       "stageSpeed": 7.2,
+       "detectK": 0.556,
+       "detectR": 4,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "high": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "kelp",
+       "terrainK": 1.8,
+       "speedK": 1.25,
+       "speed": 5.76,
+       "stageSpeed": 7.2,
+       "detectK": 0.694,
+       "detectR": 5,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      }
+     }
+    },
+    "tag": {
+     "text": "🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m",
+     "show": true,
+     "btnOn": true
+    },
+    "drain": {
+     "dStamina": 7,
+     "dT": 0.7,
+     "rate": 10,
+     "stillOn": true
+    },
+    "afterBite": {
+     "on": false,
+     "hp": 78,
+     "hp0": 100,
+     "btnOn": false,
+     "detectK": 1
+    },
+    "afterEat": {
+     "on2": true,
+     "on": false
+    },
+    "offRet": false,
+    "off": {
+     "on": false,
+     "detectK": 1
+    }
+   },
+   "zones": {
+    "kelpBlocked": {
+     "stage": 1,
+     "dist": 51.5,
+     "r": 50,
+     "needForm": 4,
+     "inside": false,
+     "nearLocked": "海藻森林",
+     "lockText": "🔒 海藻森林 · 此海域需进化到第 4 形态解锁",
+     "lockShow": true,
+     "cur": "🌊 当前海域：开阔海域",
+     "unlocked": false,
+     "alive": true,
+     "zoneAt": null,
+     "pushDist": 54.04,
+     "pushAlive": true,
+     "pushInside": false,
+     "pushLockShow": true
+    },
+    "canyon": {
+     "stage": 10,
+     "dist": 9.78,
+     "r": 60,
+     "inside": true,
+     "cur": "🌊 当前海域：深海岩廊",
+     "lockShow": false,
+     "zoneAt": "深海岩廊",
+     "unlocked": [
+      {
+       "n": "沉船沙地",
+       "u": true,
+       "needForm": 1
+      },
+      {
+       "n": "海藻森林",
+       "u": true,
+       "needForm": 4
+      },
+      {
+       "n": "珊瑚花园",
+       "u": true,
+       "needForm": 7
+      },
+      {
+       "n": "深海岩廊",
+       "u": true,
+       "needForm": 10
+      },
+      {
+       "n": "核心珊瑚礁",
+       "u": true,
+       "needForm": 1
+      }
+     ],
+     "alive": true
+    }
+   },
+   "npc": {
+    "waitedGameS": 10.15,
+    "wallS": 21.4,
+    "eco": {
+     "npcEat": 3,
+     "npcHunts": 14,
+     "npcFlee": 27,
+     "badTargets": 0,
+     "npcEatKinds": {
+      "lionfish>tang": 1,
+      "lionfish>shrimp": 1,
+      "lionfish>octopus": 1
+     }
+    },
+    "playerAlive": true,
+    "playerState": "player",
+    "playerStage": 0,
+    "fishN": 17,
+    "guardRet": false,
+    "guardBadDelta": 1,
+    "playerStateAfter": "player",
+    "playerAliveAfter": true
+   },
+   "codex": {
+    "open1": {
+     "isOpen": true,
+     "hidden": false
+    },
+    "closed": {
+     "isOpen": false,
+     "hidden": true
+    },
+    "reopened": true,
+    "closed2": true,
+    "s1": {
+     "cards": 34,
+     "labels": {
+      "可吃": 11,
+      "看个体": 11,
+      "危险": 12
+     },
+     "sample": {
+      "沙丁鱼": {
+       "label": "可吃",
+       "fm": "可吃 · 体型 0.5–1.4m · 已吞 0 次",
+       "title": "沙丁鱼：基准 1.3m，实际出没 0.5–1.4m；你当前 1.6m → 可吃 ≤1.5m，危险 ≥1.7m",
+       "cls": "st-eat"
+      },
+      "小丑鱼": {
+       "label": "可吃",
+       "fm": "可吃 · 体型 0.6–1.4m · 已吞 0 次",
+       "title": "小丑鱼：基准 2.3m，实际出没 0.6–1.4m；你当前 1.6m → 可吃 ≤1.5m，危险 ≥1.7m",
+       "cls": "st-eat"
+      },
+      "虎鲸": {
+       "label": "危险",
+       "fm": "危险 · 体型 8.2m · 已吞 0 次",
+       "title": "虎鲸：基准 8.2m，实际出没 4.1–4.1m；你当前 1.6m → 可吃 ≤1.5m，危险 ≥1.7m",
+       "cls": "st-danger"
+      }
+     },
+     "chips": 20,
+     "zones": 5,
+     "overflowX": 0,
+     "scroll": [
+      1089,
+      610
+     ],
+     "panel": [
+      280,
+      48,
+      1000,
+      752
+     ],
+     "close": [
+      943,
+      63,
+      983,
+      103
+     ],
+     "closeInView": true,
+     "panelInView": true,
+     "cols": 4,
+     "header": "4 大阶段 · 20 个预设形态 · 第 20 形态后进入「远古·XX」无尽循环 || 已到过 2 / 5（游到分区半径内即记录） || 按你当前实际长度 1.6m 的阈值（≤1.5m 可吃 · ≥1.7m 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6",
+     "sub": "已遇见 27 / 34 种 · 累计吞下 5 条 · 最远到达 第 28 形态（远古·花斑拟鳞鲀） · 到过 2 / 5 个海域分区",
+     "note": "数据来自真实游戏状态：遇见 = 进入你 20m 视野内 / 吞食累计 / 到达过的形态与分区；「可吃 / 危险」按你当前实际长度阈值 × 各鱼种实际出没体型区间判定（刷鱼按你体型缩放）：可吃 = 最大个体也吃得下 / 危险 = 最小个体也 ≥ 危险阈值 / 看个体 = 区间跨阈值 / 不可吃 = 区间落在两阈值之间。",
+     "qm": 0,
+     "bodyQm": 0,
+     "len": 1.6
+    },
+    "grown": {
+     "stage": 8,
+     "len": 4.31,
+     "s2": {
+      "cards": 34,
+      "labels": {
+       "可吃": 15,
+       "看个体": 10,
+       "危险": 8,
+       "不可吃": 1
+      },
+      "sample": {
+       "沙丁鱼": {
+        "label": "可吃",
+        "fm": "可吃 · 体型 1.3–1.4m · 已吞 0 次",
+        "title": "沙丁鱼：基准 1.3m，实际出没 1.3–1.4m；你当前 4.3m → 可吃 ≤4.0m，危险 ≥4.7m",
+        "cls": "st-eat"
+       },
+       "小丑鱼": {
+        "label": "可吃",
+        "fm": "可吃 · 体型 1.3–2.4m · 已吞 0 次",
+        "title": "小丑鱼：基准 2.3m，实际出没 1.3–2.4m；你当前 4.3m → 可吃 ≤4.0m，危险 ≥4.7m",
+        "cls": "st-eat"
+       },
+       "虎鲸": {
+        "label": "危险",
+        "fm": "危险 · 体型 5.0–7.4m · 已吞 0 次",
+        "title": "虎鲸：基准 8.2m，实际出没 5.0–7.4m；你当前 4.3m → 可吃 ≤4.0m，危险 ≥4.7m",
+        "cls": "st-danger"
+       }
+      },
+      "chips": 20,
+      "zones": 5,
+      "overflowX": 0,
+      "scroll": [
+       1089,
+       610
+      ],
+      "panel": [
+       280,
+       48,
+       1000,
+       752
+      ],
+      "close": [
+       943,
+       63,
+       983,
+       103
+      ],
+      "closeInView": true,
+      "panelInView": true,
+      "cols": 4,
+      "header": "4 大阶段 · 20 个预设形态 · 第 20 形态后进入「远古·XX」无尽循环 || 已到过 2 / 5（游到分区半径内即记录） || 按你当前实际长度 4.3m 的阈值（≤4.0m 可吃 · ≥4.7m 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6",
+      "sub": "已遇见 27 / 34 种 · 累计吞下 5 条 · 最远到达 第 28 形态（远古·花斑拟鳞鲀） · 到过 2 / 5 个海域分区",
+      "note": "数据来自真实游戏状态：遇见 = 进入你 20m 视野内 / 吞食累计 / 到达过的形态与分区；「可吃 / 危险」按你当前实际长度阈值 × 各鱼种实际出没体型区间判定（刷鱼按你体型缩放）：可吃 = 最大个体也吃得下 / 危险 = 最小个体也 ≥ 危险阈值 / 看个体 = 区间跨阈值 / 不可吃 = 区间落在两阈值之间。",
+      "qm": 0,
+      "bodyQm": 0,
+      "len": 4.31
+     }
+    }
+   },
+   "errors": {
+    "cdp": [],
+    "consoleErrors": [],
+    "consoleWarnings": [
+     "Scripts \"build/three.js\" and \"build/three.min.js\" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation",
+     "sigmaRadians, 0.05, is too large and will clip, as it requested 25 samples when the maximum is set to 20"
+    ],
+    "pageErrors": []
+   },
+   "judge": {
+    "A_boot": [
+     [
+      true,
+      "启动等待 3.3s"
+     ],
+     [
+      true,
+      "__glbReady=34 failed=0 base=assets/fish/ lite=False"
+     ],
+     [
+      true,
+      "__envGlb 7/7 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok'}"
+     ],
+     [
+      true,
+      "zones=5"
+     ],
+     [
+      true,
+      "audit ok=20/20 presetOk=20/20 mismatches=[] uiValid=True"
+     ],
+     [
+      true,
+      "页面文本问号 0"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "A_start": [
+     [
+      true,
+      "started=True alive=True stage=0 pStage=沙丁鱼"
+     ],
+     [
+      true,
+      "ui nameOk=True modelOk=True nextOk=True noQm=True next=下一形态：小丑鱼"
+     ],
+     [
+      true,
+      "页面文本问号 0"
+     ],
+     [
+      true,
+      "hud=True startHidden=True"
+     ],
+     [
+      true,
+      "玩家 glb={'glb': True, 'jaw': True, 'skin': 'sardine'}"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "B_quality": [
+     [
+      true,
+      "low: tier=low pr=0.6 db=[768, 480] rays=0 dof=0.35 shafts=7/20 water=48/1/1 exp=(48, 1, 1)"
+     ],
+     [
+      true,
+      "medium: tier=medium pr=0.8 db=[1024, 640] rays=0.38 dof=0.6 shafts=12/20 water=64/2/2 exp=(64, 2, 2)"
+     ],
+     [
+      true,
+      "high: tier=high pr=1 db=[1280, 800] rays=0.86 dof=1 shafts=20/20 water=96/3/3 exp=(96, 3, 3)"
+     ],
+     [
+      true,
+      "三档切换 3/3"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "C_evolve_chain": [
+     [
+      true,
+      "stage 0→26 共 27 行"
+     ],
+     [
+      true,
+      "kind 与 STAGE_SEQ 一致（bad=[]）"
+     ],
+     [
+      true,
+      "HUD 当前形态名=STAGES 名（bad=[]）"
+     ],
+     [
+      true,
+      "HUD 下一形态名一致（bad=[]）"
+     ],
+     [
+      true,
+      "模型 kind=UI 名 kind（bad=[]）"
+     ],
+     [
+      true,
+      "player.len=STAGES.len（bad=[]）"
+     ],
+     [
+      true,
+      "无「？」（bad=[]）"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "D_eat_bite_jaw": [
+     [
+      true,
+      "eat: eaten 0→1 xp 0→1 score +21"
+     ],
+     [
+      true,
+      "eat 后 _biteT=0.66"
+     ],
+     [
+      true,
+      "进食 uJaw: 静息 0.009 → max 0.837 → min 0.007（张口→咬合）"
+     ],
+     [
+      true,
+      "bite: hp 100→78 invuln=1.1"
+     ],
+     [
+      true,
+      "bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True"
+     ],
+     [
+      true,
+      "掠食者 uJaw: 0.033 → max 0.819"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "E_stealth": [
+     [
+      true,
+      "setStealth(true) → True"
+     ],
+     [
+      true,
+      "系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25"
+     ],
+     [
+      true,
+      "低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）"
+     ],
+     [
+      true,
+      "全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1"
+     ],
+     [
+      true,
+      "开阔 detectR low/mid/high=6/7.2/7.2 m"
+     ],
+     [
+      true,
+      "海藻 detectR=3/4/5 m"
+     ],
+     [
+      true,
+      "珊瑚 detectR=3.86/5.14/6.43 m"
+     ],
+     [
+      true,
+      "体力 drain: {'dStamina': 7, 'dT': 0.7, 'rate': 10, 'stillOn': True}"
+     ],
+     [
+      true,
+      "HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m"
+     ],
+     [
+      true,
+      "被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}"
+     ],
+     [
+      true,
+      "啃咬自动解除: {'on2': True, 'on': False}"
+     ],
+     [
+      true,
+      "关闭恢复 detectK=1: {'on': False, 'detectK': 1}"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "F_zone_unlock": [
+     [
+      true,
+      "stage1 放入海藻森林 → dist=51.5 r=50 inside=False"
+     ],
+     [
+      true,
+      "提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林"
+     ],
+     [
+      true,
+      "unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None"
+     ],
+     [
+      true,
+      "向圆心游 1.4s 仍被挡: pushDist=54.04 pushInside=False pushAlive=True pushLockShow=True"
+     ],
+     [
+      true,
+      "stage10 深海岩廊: stage=10 dist=9.78 r=60 inside=True"
+     ],
+     [
+      true,
+      "cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊"
+     ],
+     [
+      true,
+      "5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "G_npc_eco": [
+     [
+      true,
+      "npcEat=3 (游戏内 10.15s / 墙钟 21.4s) kinds={'lionfish>tang': 1, 'lionfish>shrimp': 1, 'lionfish>octopus': 1}"
+     ],
+     [
+      true,
+      "badTargets=0 npcHunts=14 npcFlee=27"
+     ],
+     [
+      true,
+      "玩家未被误吞: alive=True state=player stage=0 fishN=17"
+     ],
+     [
+      true,
+      "npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "H_codex": [
+     [
+      true,
+      "打开: {'isOpen': True, 'hidden': False}"
+     ],
+     [
+      true,
+      "34 卡: cards=34 labels={'可吃': 11, '看个体': 11, '危险': 12}"
+     ],
+     [
+      false,
+      "判定(stage0, 1.6m): 沙丁鱼=可吃; 小丑鱼=可吃; 虎鲸=危险"
+     ],
+     [
+      true,
+      "阶段 chips=20 分区=5"
+     ],
+     [
+      true,
+      "布局: overflowX=0 panel=[280, 48, 1000, 752] close=[943, 63, 983, 103] inView=True/True cols=4"
+     ],
+     [
+      true,
+      "列数 cols=4 viewport=[1280, 800]"
+     ],
+     [
+      true,
+      "问号 codex=0 body=0"
+     ],
+     [
+      true,
+      "关/再开/再关: closed={'isOpen': False, 'hidden': True} reopened=True closed2=True"
+     ],
+     [
+      false,
+      "成长后按玩家实际长度阈值翻转: stage=8 len=4.31 水母 None→None 鲨鱼→None 沙丁鱼→可吃"
+     ],
+     [
+      true,
+      "零报错/零着色器警告 cdp=[] consoleErrors=0 pageErrors=[] warnings=2 badWarnings=[]"
+     ]
+    ]
+   },
+   "elapsedS": 47.0
+  },
+  "mobile": {
+   "viewport": [
+    390,
+    844
+   ],
+   "query": "q=medium",
+   "tag": "mob",
+   "bootWaitS": 2.78,
+   "boot": {
+    "glbReady": 34,
+    "glbFailed": 0,
+    "lite": true,
+    "glbBase": "assets/fish_m/",
+    "env": {
+     "ready": 7,
+     "failed": 0,
+     "total": 7,
+     "state": {
+      "wreck": "ok",
+      "staghorn": "ok",
+      "brain": "ok",
+      "seafan": "ok",
+      "table": "ok",
+      "rock_a": "ok",
+      "rock_b": "ok"
+     },
+     "base": "env_m",
+     "lite": true,
+     "fallback": 0,
+     "instances": 22,
+     "wreckOk": true
+    },
+    "zones": true,
+    "zoneN": 5,
+    "q": {
+     "tier": "medium",
+     "source": "url",
+     "pr": 0.8,
+     "db": [
+      312,
+      675
+     ],
+     "water": {
+      "tier": "medium",
+      "grid": 48,
+      "micro": 2,
+      "cloud": 2,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": true
+     },
+     "rays": 0.38,
+     "dof": 0.6,
+     "shafts": 9,
+     "shv": 5,
+     "particles": 180,
+     "pd": 108,
+     "viewport": [
+      390,
+      844
+     ]
+    },
+    "audit": {
+     "preset": 20,
+     "total": 20,
+     "ok": 20,
+     "allOk": true,
+     "presetOk": 20,
+     "presetAllOk": true,
+     "mismatches": [],
+     "uiValid": true
+    },
+    "qm": 0,
+    "viewport": [
+     390,
+     844
+    ],
+    "aspect": 0.462,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/"
+   },
+   "start": {
+    "started": true,
+    "alive": true,
+    "stage": 0,
+    "len": 1.6,
+    "pStage": "沙丁鱼",
+    "auditUi": {
+     "stage": 0,
+     "name": "沙丁鱼",
+     "kind": "sardine",
+     "nameOk": true,
+     "modelOk": true,
+     "nextOk": true,
+     "noQm": true,
+     "pForm": "阶段1 · 小型鱼",
+     "xpLabel": "进化 2 / 4",
+     "xpNext": "下一形态：小丑鱼",
+     "chain": "沙丁鱼→小丑鱼→…→虎鲸"
+    },
+    "qm": 0,
+    "hudVisible": true,
+    "startHidden": true,
+    "hint": "▲▼前进后退 ↺↻转向 升降 · 拖动画面也可游 · 点鱼锁定追踪 · 点空白冲刺 · H 隐蔽 · 🎥 切视角拖动画",
+    "fishN": 7,
+    "player": {
+     "glb": true,
+     "jaw": true,
+     "skin": "sardine"
+    }
+   },
+   "quality": [
+    {
+     "want": "low",
+     "tier": "low",
+     "source": "manual",
+     "pr": 0.6,
+     "db": [
+      234,
+      506
+     ],
+     "rays": 0,
+     "dof": 0.35,
+     "shafts": 9,
+     "shv": 3,
+     "particles": 180,
+     "pd": 54,
+     "rt": [
+      234,
+      506
+     ],
+     "water": {
+      "tier": "low",
+      "grid": 48,
+      "micro": 1,
+      "cloud": 1,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": true
+     }
+    },
+    {
+     "want": "medium",
+     "tier": "medium",
+     "source": "manual",
+     "pr": 0.8,
+     "db": [
+      312,
+      675
+     ],
+     "rays": 0.38,
+     "dof": 0.6,
+     "shafts": 9,
+     "shv": 5,
+     "particles": 180,
+     "pd": 108,
+     "rt": [
+      312,
+      675
+     ],
+     "water": {
+      "tier": "medium",
+      "grid": 48,
+      "micro": 2,
+      "cloud": 2,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": true
+     }
+    },
+    {
+     "want": "high",
+     "tier": "high",
+     "source": "manual",
+     "pr": 1,
+     "db": [
+      390,
+      844
+     ],
+     "rays": 0.86,
+     "dof": 1,
+     "shafts": 9,
+     "shv": 9,
+     "particles": 180,
+     "pd": 180,
+     "rt": [
+      390,
+      844
+     ],
+     "water": {
+      "tier": "high",
+      "grid": 48,
+      "micro": 2,
+      "cloud": 2,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": true
+     }
+    }
+   ],
+   "evolve": [
+    {
+     "stage": 0,
+     "kind": "sardine",
+     "zh": "沙丁鱼",
+     "name": "沙丁鱼",
+     "expName": "沙丁鱼",
+     "len": 1.6,
+     "stageLen": 1.6,
+     "uiStage": "沙丁鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "sardine",
+     "nextName": "小丑鱼",
+     "xpNext": "下一形态：小丑鱼",
+     "noQm": true,
+     "chain": "沙丁鱼→小丑鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 1,
+     "kind": "clown",
+     "zh": "小丑鱼",
+     "name": "小丑鱼",
+     "expName": "小丑鱼",
+     "len": 1.811,
+     "stageLen": 1.811,
+     "uiStage": "小丑鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "clown",
+     "nextName": "鞍斑蝴蝶鱼",
+     "xpNext": "下一形态：鞍斑蝴蝶鱼",
+     "noQm": true,
+     "chain": "小丑鱼→鞍斑蝴蝶鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 2,
+     "kind": "butterfly",
+     "zh": "鞍斑蝴蝶鱼",
+     "name": "鞍斑蝴蝶鱼",
+     "expName": "鞍斑蝴蝶鱼",
+     "len": 2.05,
+     "stageLen": 2.05,
+     "uiStage": "鞍斑蝴蝶鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "butterfly",
+     "nextName": "蓝唐王鱼",
+     "xpNext": "下一形态：蓝唐王鱼",
+     "noQm": true,
+     "chain": "鞍斑蝴蝶鱼→蓝唐王鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 3,
+     "kind": "tang",
+     "zh": "蓝唐王鱼",
+     "name": "蓝唐王鱼",
+     "expName": "蓝唐王鱼",
+     "len": 2.321,
+     "stageLen": 2.321,
+     "uiStage": "蓝唐王鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "tang",
+     "nextName": "新月锦鱼",
+     "xpNext": "下一形态：新月锦鱼",
+     "noQm": true,
+     "chain": "蓝唐王鱼→新月锦鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 4,
+     "kind": "wrasse",
+     "zh": "新月锦鱼",
+     "name": "新月锦鱼",
+     "expName": "新月锦鱼",
+     "len": 2.627,
+     "stageLen": 2.627,
+     "uiStage": "新月锦鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "wrasse",
+     "nextName": "黄尾笛鲷",
+     "xpNext": "下一形态：黄尾笛鲷",
+     "noQm": true,
+     "chain": "新月锦鱼→黄尾笛鲷→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 5,
+     "kind": "yellowtail",
+     "zh": "黄尾笛鲷",
+     "name": "黄尾笛鲷",
+     "expName": "黄尾笛鲷",
+     "len": 2.974,
+     "stageLen": 2.974,
+     "uiStage": "黄尾笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "yellowtail",
+     "nextName": "红笛鲷",
+     "xpNext": "下一形态：红笛鲷",
+     "noQm": true,
+     "chain": "黄尾笛鲷→红笛鲷→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 6,
+     "kind": "snapper",
+     "zh": "红笛鲷",
+     "name": "红笛鲷",
+     "expName": "红笛鲷",
+     "len": 3.367,
+     "stageLen": 3.367,
+     "uiStage": "红笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "snapper",
+     "nextName": "花斑拟鳞鲀",
+     "xpNext": "下一形态：花斑拟鳞鲀",
+     "noQm": true,
+     "chain": "红笛鲷→花斑拟鳞鲀→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 7,
+     "kind": "triggerfish",
+     "zh": "花斑拟鳞鲀",
+     "name": "花斑拟鳞鲀",
+     "expName": "花斑拟鳞鲀",
+     "len": 3.811,
+     "stageLen": 3.811,
+     "uiStage": "花斑拟鳞鲀",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "triggerfish",
+     "nextName": "青点鹦嘴鱼",
+     "xpNext": "下一形态：青点鹦嘴鱼",
+     "noQm": true,
+     "chain": "花斑拟鳞鲀→青点鹦嘴鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 8,
+     "kind": "parrot",
+     "zh": "青点鹦嘴鱼",
+     "name": "青点鹦嘴鱼",
+     "expName": "青点鹦嘴鱼",
+     "len": 4.314,
+     "stageLen": 4.314,
+     "uiStage": "青点鹦嘴鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "parrot",
+     "nextName": "翱翔蓑鲉",
+     "xpNext": "下一形态：翱翔蓑鲉",
+     "noQm": true,
+     "chain": "青点鹦嘴鱼→翱翔蓑鲉→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 9,
+     "kind": "lionfish",
+     "zh": "翱翔蓑鲉",
+     "name": "翱翔蓑鲉",
+     "expName": "翱翔蓑鲉",
+     "len": 4.884,
+     "stageLen": 4.884,
+     "uiStage": "翱翔蓑鲉",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "lionfish",
+     "nextName": "龙胆石斑鱼",
+     "xpNext": "下一形态：龙胆石斑鱼",
+     "noQm": true,
+     "chain": "翱翔蓑鲉→龙胆石斑鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 10,
+     "kind": "grouper",
+     "zh": "龙胆石斑鱼",
+     "name": "龙胆石斑鱼",
+     "expName": "龙胆石斑鱼",
+     "len": 5.528,
+     "stageLen": 5.528,
+     "uiStage": "龙胆石斑鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "grouper",
+     "nextName": "鲯鳅",
+     "xpNext": "下一形态：鲯鳅",
+     "noQm": true,
+     "chain": "龙胆石斑鱼→鲯鳅→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 11,
+     "kind": "mahi",
+     "zh": "鲯鳅",
+     "name": "鲯鳅",
+     "expName": "鲯鳅",
+     "len": 6.258,
+     "stageLen": 6.258,
+     "uiStage": "鲯鳅",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "mahi",
+     "nextName": "大魣",
+     "xpNext": "下一形态：大魣",
+     "noQm": true,
+     "chain": "鲯鳅→大魣→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 12,
+     "kind": "barracuda",
+     "zh": "大魣",
+     "name": "大魣",
+     "expName": "大魣",
+     "len": 7.084,
+     "stageLen": 7.084,
+     "uiStage": "大魣",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "barracuda",
+     "nextName": "蓝鳍金枪鱼",
+     "xpNext": "下一形态：蓝鳍金枪鱼",
+     "noQm": true,
+     "chain": "大魣→蓝鳍金枪鱼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 13,
+     "kind": "tuna",
+     "zh": "蓝鳍金枪鱼",
+     "name": "蓝鳍金枪鱼",
+     "expName": "蓝鳍金枪鱼",
+     "len": 8.019,
+     "stageLen": 8.019,
+     "uiStage": "蓝鳍金枪鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "tuna",
+     "nextName": "翻车鲀",
+     "xpNext": "下一形态：翻车鲀",
+     "noQm": true,
+     "chain": "蓝鳍金枪鱼→翻车鲀→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 14,
+     "kind": "sunfish",
+     "zh": "翻车鲀",
+     "name": "翻车鲀",
+     "expName": "翻车鲀",
+     "len": 9.078,
+     "stageLen": 9.078,
+     "uiStage": "翻车鲀",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "sunfish",
+     "nextName": "双吻前口蝠鲼",
+     "xpNext": "下一形态：双吻前口蝠鲼",
+     "noQm": true,
+     "chain": "翻车鲀→双吻前口蝠鲼→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 15,
+     "kind": "manta",
+     "zh": "双吻前口蝠鲼",
+     "name": "双吻前口蝠鲼",
+     "expName": "双吻前口蝠鲼",
+     "len": 9.52,
+     "stageLen": 9.52,
+     "uiStage": "双吻前口蝠鲼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "manta",
+     "nextName": "无沟双髻鲨",
+     "xpNext": "下一形态：无沟双髻鲨",
+     "noQm": true,
+     "chain": "双吻前口蝠鲼→无沟双髻鲨→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 16,
+     "kind": "hammerhead",
+     "zh": "无沟双髻鲨",
+     "name": "无沟双髻鲨",
+     "expName": "无沟双髻鲨",
+     "len": 9.64,
+     "stageLen": 9.64,
+     "uiStage": "无沟双髻鲨",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "hammerhead",
+     "nextName": "鲸鲨",
+     "xpNext": "下一形态：鲸鲨",
+     "noQm": true,
+     "chain": "无沟双髻鲨→鲸鲨→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 17,
+     "kind": "whaleshark",
+     "zh": "鲸鲨",
+     "name": "鲸鲨",
+     "expName": "鲸鲨",
+     "len": 9.76,
+     "stageLen": 9.76,
+     "uiStage": "鲸鲨",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "whaleshark",
+     "nextName": "大白鲨",
+     "xpNext": "下一形态：大白鲨",
+     "noQm": true,
+     "chain": "鲸鲨→大白鲨→…→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 18,
+     "kind": "shark",
+     "zh": "大白鲨",
+     "name": "大白鲨",
+     "expName": "大白鲨",
+     "len": 9.88,
+     "stageLen": 9.88,
+     "uiStage": "大白鲨",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "shark",
+     "nextName": "虎鲸",
+     "xpNext": "下一形态：虎鲸",
+     "noQm": true,
+     "chain": "大白鲨→虎鲸",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 19,
+     "kind": "orca",
+     "zh": "虎鲸",
+     "name": "虎鲸",
+     "expName": "虎鲸",
+     "len": 10,
+     "stageLen": 10,
+     "uiStage": "虎鲸",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "orca",
+     "nextName": "远古·沙丁鱼",
+     "xpNext": "下一形态：远古·沙丁鱼",
+     "noQm": true,
+     "chain": "虎鲸→远古·沙丁鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 20,
+     "kind": "sardine",
+     "zh": "沙丁鱼",
+     "name": "远古·沙丁鱼",
+     "expName": "远古·沙丁鱼",
+     "len": 10.12,
+     "stageLen": 10.12,
+     "uiStage": "远古·沙丁鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "sardine",
+     "nextName": "远古·小丑鱼",
+     "xpNext": "下一形态：远古·小丑鱼",
+     "noQm": true,
+     "chain": "远古·沙丁鱼→远古·小丑鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 21,
+     "kind": "clown",
+     "zh": "小丑鱼",
+     "name": "远古·小丑鱼",
+     "expName": "远古·小丑鱼",
+     "len": 10.24,
+     "stageLen": 10.24,
+     "uiStage": "远古·小丑鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "clown",
+     "nextName": "远古·鞍斑蝴蝶鱼",
+     "xpNext": "下一形态：远古·鞍斑蝴蝶鱼",
+     "noQm": true,
+     "chain": "远古·小丑鱼→远古·鞍斑蝴蝶鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 22,
+     "kind": "butterfly",
+     "zh": "鞍斑蝴蝶鱼",
+     "name": "远古·鞍斑蝴蝶鱼",
+     "expName": "远古·鞍斑蝴蝶鱼",
+     "len": 10.36,
+     "stageLen": 10.36,
+     "uiStage": "远古·鞍斑蝴蝶鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "butterfly",
+     "nextName": "远古·蓝唐王鱼",
+     "xpNext": "下一形态：远古·蓝唐王鱼",
+     "noQm": true,
+     "chain": "远古·鞍斑蝴蝶鱼→远古·蓝唐王鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 23,
+     "kind": "tang",
+     "zh": "蓝唐王鱼",
+     "name": "远古·蓝唐王鱼",
+     "expName": "远古·蓝唐王鱼",
+     "len": 10.48,
+     "stageLen": 10.48,
+     "uiStage": "远古·蓝唐王鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "tang",
+     "nextName": "远古·新月锦鱼",
+     "xpNext": "下一形态：远古·新月锦鱼",
+     "noQm": true,
+     "chain": "远古·蓝唐王鱼→远古·新月锦鱼→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 24,
+     "kind": "wrasse",
+     "zh": "新月锦鱼",
+     "name": "远古·新月锦鱼",
+     "expName": "远古·新月锦鱼",
+     "len": 10.6,
+     "stageLen": 10.6,
+     "uiStage": "远古·新月锦鱼",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "wrasse",
+     "nextName": "远古·黄尾笛鲷",
+     "xpNext": "下一形态：远古·黄尾笛鲷",
+     "noQm": true,
+     "chain": "远古·新月锦鱼→远古·黄尾笛鲷→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 25,
+     "kind": "yellowtail",
+     "zh": "黄尾笛鲷",
+     "name": "远古·黄尾笛鲷",
+     "expName": "远古·黄尾笛鲷",
+     "len": 10.72,
+     "stageLen": 10.72,
+     "uiStage": "远古·黄尾笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "yellowtail",
+     "nextName": "远古·红笛鲷",
+     "xpNext": "下一形态：远古·红笛鲷",
+     "noQm": true,
+     "chain": "远古·黄尾笛鲷→远古·红笛鲷→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    },
+    {
+     "stage": 26,
+     "kind": "snapper",
+     "zh": "红笛鲷",
+     "name": "远古·红笛鲷",
+     "expName": "远古·红笛鲷",
+     "len": 10.84,
+     "stageLen": 10.84,
+     "uiStage": "远古·红笛鲷",
+     "uiNameOk": true,
+     "uiModelOk": true,
+     "uiNextOk": true,
+     "modelKind": "snapper",
+     "nextName": "远古·花斑拟鳞鲀",
+     "xpNext": "下一形态：远古·花斑拟鳞鲀",
+     "noQm": true,
+     "chain": "远古·红笛鲷→远古·花斑拟鳞鲀→∞ 远古",
+     "bodyQm": 0,
+     "modelGlb": true,
+     "modelState": "player"
+    }
+   ],
+   "jaw": {
+    "jaw0": 0.148,
+    "before": {
+     "eaten": 0,
+     "xp": 0,
+     "score": 0,
+     "need": 4,
+     "len": 1.6
+    },
+    "justAfter": {
+     "biteT": 0.66,
+     "eaten": 1,
+     "xp": 1,
+     "score": 21
+    },
+    "playerJawSamples": [
+     0.121,
+     0.411,
+     0.595,
+     0.595,
+     0.713,
+     0.788,
+     0.788,
+     0.788,
+     0.836,
+     0.795,
+     0.651,
+     0.651,
+     0.532
+    ],
+    "playerJawMax": 0.836,
+    "playerJawMin": 0.121,
+    "predJaw0": 0.029,
+    "predBiteT0": 0,
+    "afterBite": {
+     "hp": 78,
+     "hp0": 100,
+     "jawSoft": 0.4,
+     "predBiteT": 0.66,
+     "predJawUniform": true,
+     "invuln": 1.1
+    },
+    "predJawSamples": [
+     0.029,
+     0.352,
+     0.558,
+     0.689,
+     0.773,
+     0.773,
+     0.826
+    ],
+    "predJawMax": 0.826,
+    "playerJawSoftSamples": [
+     0.281,
+     0.242,
+     0.242,
+     0.242,
+     0.223,
+     0.223,
+     0.223
+    ],
+    "playerJawSoftMax": 0.281,
+    "wasStealth": false
+   },
+   "stealth": {
+    "spots": {
+     "coral": {
+      "x": 3,
+      "z": 0,
+      "terrainK": 1.4
+     },
+     "kelp": {
+      "x": -1.25,
+      "z": 2.73,
+      "terrainK": 1.8
+     },
+     "open": {
+      "x": 0.85,
+      "z": -2.88,
+      "terrainK": 0.9
+     }
+    },
+    "onRet": true,
+    "matrix": {
+     "open": {
+      "low": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "open",
+       "terrainK": 0.9,
+       "speedK": 0.75,
+       "speed": 0,
+       "stageSpeed": 7.2,
+       "detectK": 0.833,
+       "detectR": 6,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "mid": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "open",
+       "terrainK": 0.9,
+       "speedK": 1,
+       "speed": 3.6,
+       "stageSpeed": 7.2,
+       "detectK": 1,
+       "detectR": 7.2,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "high": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "open",
+       "terrainK": 0.9,
+       "speedK": 1.25,
+       "speed": 5.76,
+       "stageSpeed": 7.2,
+       "detectK": 1,
+       "detectR": 7.2,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      }
+     },
+     "coral": {
+      "low": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "coral",
+       "terrainK": 1.4,
+       "speedK": 0.75,
+       "speed": 0,
+       "stageSpeed": 7.2,
+       "detectK": 0.536,
+       "detectR": 3.86,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "mid": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "coral",
+       "terrainK": 1.4,
+       "speedK": 1,
+       "speed": 3.6,
+       "stageSpeed": 7.2,
+       "detectK": 0.714,
+       "detectR": 5.14,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "high": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "coral",
+       "terrainK": 1.4,
+       "speedK": 1.25,
+       "speed": 5.76,
+       "stageSpeed": 7.2,
+       "detectK": 0.893,
+       "detectR": 6.43,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      }
+     },
+     "kelp": {
+      "low": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "kelp",
+       "terrainK": 1.8,
+       "speedK": 0.75,
+       "speed": 0,
+       "stageSpeed": 7.2,
+       "detectK": 0.417,
+       "detectR": 3,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "mid": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "kelp",
+       "terrainK": 1.8,
+       "speedK": 1,
+       "speed": 3.6,
+       "stageSpeed": 7.2,
+       "detectK": 0.556,
+       "detectR": 4,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      },
+      "high": {
+       "on": true,
+       "inCover": false,
+       "active": true,
+       "terrain": "kelp",
+       "terrainK": 1.8,
+       "speedK": 1.25,
+       "speed": 5.76,
+       "stageSpeed": 7.2,
+       "detectK": 0.694,
+       "detectR": 5,
+       "stamina": 99.5,
+       "drain": 10,
+       "remain": 9.95
+      }
+     }
+    },
+    "tag": {
+     "text": "🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m",
+     "show": true,
+     "btnOn": true
+    },
+    "drain": {
+     "dStamina": 7.17,
+     "dT": 0.717,
+     "rate": 10,
+     "stillOn": true
+    },
+    "afterBite": {
+     "on": false,
+     "hp": 78,
+     "hp0": 100,
+     "btnOn": false,
+     "detectK": 1
+    },
+    "afterEat": {
+     "on2": true,
+     "on": false
+    },
+    "offRet": false,
+    "off": {
+     "on": false,
+     "detectK": 1
+    }
+   },
+   "zones": {
+    "kelpBlocked": {
+     "stage": 1,
+     "dist": 51.5,
+     "r": 50,
+     "needForm": 4,
+     "inside": false,
+     "nearLocked": "海藻森林",
+     "lockText": "🔒 海藻森林 · 此海域需进化到第 4 形态解锁",
+     "lockShow": true,
+     "cur": "🌊 当前海域：开阔海域",
+     "unlocked": false,
+     "alive": true,
+     "zoneAt": null,
+     "pushDist": 52.07,
+     "pushAlive": true,
+     "pushInside": false,
+     "pushLockShow": true
+    },
+    "canyon": {
+     "stage": 10,
+     "dist": 0,
+     "r": 60,
+     "inside": true,
+     "cur": "🌊 当前海域：深海岩廊",
+     "lockShow": false,
+     "zoneAt": "深海岩廊",
+     "unlocked": [
+      {
+       "n": "沉船沙地",
+       "u": true,
+       "needForm": 1
+      },
+      {
+       "n": "海藻森林",
+       "u": true,
+       "needForm": 4
+      },
+      {
+       "n": "珊瑚花园",
+       "u": true,
+       "needForm": 7
+      },
+      {
+       "n": "深海岩廊",
+       "u": true,
+       "needForm": 10
+      },
+      {
+       "n": "核心珊瑚礁",
+       "u": true,
+       "needForm": 1
+      }
+     ],
+     "alive": true
+    }
+   },
+   "npc": {
+    "waitedGameS": 10.2,
+    "wallS": 20.3,
+    "eco": {
+     "npcEat": 5,
+     "npcHunts": 15,
+     "npcFlee": 33,
+     "badTargets": 0,
+     "npcEatKinds": {
+      "angel>clown": 1,
+      "angel>parrot": 1,
+      "angel>squid": 1,
+      "angel>yellowtail": 1,
+      "angel>tuna": 1
+     }
+    },
+    "playerAlive": true,
+    "playerState": "player",
+    "playerStage": 0,
+    "fishN": 14,
+    "guardRet": false,
+    "guardBadDelta": 1,
+    "playerStateAfter": "player",
+    "playerAliveAfter": true
+   },
+   "codex": {
+    "open1": {
+     "isOpen": true,
+     "hidden": false
+    },
+    "closed": {
+     "isOpen": false,
+     "hidden": true
+    },
+    "reopened": true,
+    "closed2": true,
+    "s1": {
+     "cards": 34,
+     "labels": {
+      "可吃": 11,
+      "看个体": 11,
+      "危险": 12
+     },
+     "sample": {
+      "沙丁鱼": {
+       "label": "可吃",
+       "fm": "可吃 · 体型 0.5–1.4m · 已吞 0 次",
+       "title": "沙丁鱼：基准 1.3m，实际出没 0.5–1.4m；你当前 1.6m → 可吃 ≤1.5m，危险 ≥1.7m",
+       "cls": "st-eat"
+      },
+      "小丑鱼": {
+       "label": "可吃",
+       "fm": "可吃 · 体型 0.6–1.4m · 已吞 0 次",
+       "title": "小丑鱼：基准 2.3m，实际出没 0.6–1.4m；你当前 1.6m → 可吃 ≤1.5m，危险 ≥1.7m",
+       "cls": "st-eat"
+      },
+      "虎鲸": {
+       "label": "危险",
+       "fm": "危险 · 体型 8.2m · 已吞 0 次",
+       "title": "虎鲸：基准 8.2m，实际出没 4.1–4.1m；你当前 1.6m → 可吃 ≤1.5m，危险 ≥1.7m",
+       "cls": "st-danger"
+      }
+     },
+     "chips": 20,
+     "zones": 5,
+     "overflowX": 0,
+     "scroll": [
+      1899,
+      593
+     ],
+     "panel": [
+      12,
+      42,
+      378,
+      802
+     ],
+     "close": [
+      307,
+      79,
+      347,
+      119
+     ],
+     "closeInView": true,
+     "panelInView": true,
+     "cols": 2,
+     "header": "4 大阶段 · 20 个预设形态 · 第 20 形态后进入「远古·XX」无尽循环 || 已到过 1 / 5（游到分区半径内即记录） || 按你当前实际长度 1.6m 的阈值（≤1.5m 可吃 · ≥1.7m 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6",
+     "sub": "已遇见 27 / 34 种 · 累计吞下 13 条 · 最远到达 第 28 形态（远古·花斑拟鳞鲀） · 到过 1 / 5 个海域分区",
+     "note": "数据来自真实游戏状态：遇见 = 进入你 20m 视野内 / 吞食累计 / 到达过的形态与分区；「可吃 / 危险」按你当前实际长度阈值 × 各鱼种实际出没体型区间判定（刷鱼按你体型缩放）：可吃 = 最大个体也吃得下 / 危险 = 最小个体也 ≥ 危险阈值 / 看个体 = 区间跨阈值 / 不可吃 = 区间落在两阈值之间。",
+     "qm": 0,
+     "bodyQm": 0,
+     "len": 1.6
+    },
+    "grown": {
+     "stage": 8,
+     "len": 4.31,
+     "s2": {
+      "cards": 34,
+      "labels": {
+       "可吃": 15,
+       "看个体": 10,
+       "危险": 8,
+       "不可吃": 1
+      },
+      "sample": {
+       "沙丁鱼": {
+        "label": "可吃",
+        "fm": "可吃 · 体型 1.3–1.4m · 已吞 0 次",
+        "title": "沙丁鱼：基准 1.3m，实际出没 1.3–1.4m；你当前 4.3m → 可吃 ≤4.0m，危险 ≥4.7m",
+        "cls": "st-eat"
+       },
+       "小丑鱼": {
+        "label": "可吃",
+        "fm": "可吃 · 体型 1.3–2.4m · 已吞 0 次",
+        "title": "小丑鱼：基准 2.3m，实际出没 1.3–2.4m；你当前 4.3m → 可吃 ≤4.0m，危险 ≥4.7m",
+        "cls": "st-eat"
+       },
+       "虎鲸": {
+        "label": "危险",
+        "fm": "危险 · 体型 5.0–7.4m · 已吞 0 次",
+        "title": "虎鲸：基准 8.2m，实际出没 5.0–7.4m；你当前 4.3m → 可吃 ≤4.0m，危险 ≥4.7m",
+        "cls": "st-danger"
+       }
+      },
+      "chips": 20,
+      "zones": 5,
+      "overflowX": 0,
+      "scroll": [
+       1899,
+       593
+      ],
+      "panel": [
+       12,
+       42,
+       378,
+       802
+      ],
+      "close": [
+       307,
+       79,
+       347,
+       119
+      ],
+      "closeInView": true,
+      "panelInView": true,
+      "cols": 2,
+      "header": "4 大阶段 · 20 个预设形态 · 第 20 形态后进入「远古·XX」无尽循环 || 已到过 1 / 5（游到分区半径内即记录） || 按你当前实际长度 4.3m 的阈值（≤4.0m 可吃 · ≥4.7m 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6",
+      "sub": "已遇见 27 / 34 种 · 累计吞下 13 条 · 最远到达 第 28 形态（远古·花斑拟鳞鲀） · 到过 1 / 5 个海域分区",
+      "note": "数据来自真实游戏状态：遇见 = 进入你 20m 视野内 / 吞食累计 / 到达过的形态与分区；「可吃 / 危险」按你当前实际长度阈值 × 各鱼种实际出没体型区间判定（刷鱼按你体型缩放）：可吃 = 最大个体也吃得下 / 危险 = 最小个体也 ≥ 危险阈值 / 看个体 = 区间跨阈值 / 不可吃 = 区间落在两阈值之间。",
+      "qm": 0,
+      "bodyQm": 0,
+      "len": 4.31
+     }
+    }
+   },
+   "errors": {
+    "cdp": [],
+    "consoleErrors": [],
+    "consoleWarnings": [
+     "Scripts \"build/three.js\" and \"build/three.min.js\" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation",
+     "sigmaRadians, 0.05, is too large and will clip, as it requested 25 samples when the maximum is set to 20"
+    ],
+    "pageErrors": []
+   },
+   "judge": {
+    "A_boot": [
+     [
+      true,
+      "启动等待 2.78s"
+     ],
+     [
+      true,
+      "__glbReady=34 failed=0 base=assets/fish_m/ lite=True"
+     ],
+     [
+      true,
+      "__envGlb 7/7 ok failed=0 base=env_m state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok'}"
+     ],
+     [
+      true,
+      "zones=5"
+     ],
+     [
+      true,
+      "audit ok=20/20 presetOk=20/20 mismatches=[] uiValid=True"
+     ],
+     [
+      true,
+      "页面文本问号 0"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "A_start": [
+     [
+      true,
+      "started=True alive=True stage=0 pStage=沙丁鱼"
+     ],
+     [
+      true,
+      "ui nameOk=True modelOk=True nextOk=True noQm=True next=下一形态：小丑鱼"
+     ],
+     [
+      true,
+      "页面文本问号 0"
+     ],
+     [
+      true,
+      "hud=True startHidden=True"
+     ],
+     [
+      true,
+      "玩家 glb={'glb': True, 'jaw': True, 'skin': 'sardine'}"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "B_quality": [
+     [
+      true,
+      "low: tier=low pr=0.6 db=[234, 506] rays=0 dof=0.35 shafts=3/9 water=48/1/1 exp=(48, 1, 1)"
+     ],
+     [
+      true,
+      "medium: tier=medium pr=0.8 db=[312, 675] rays=0.38 dof=0.6 shafts=5/9 water=48/2/2 exp=(48, 2, 2)"
+     ],
+     [
+      true,
+      "high: tier=high pr=1 db=[390, 844] rays=0.86 dof=1 shafts=9/9 water=48/2/2 exp=(48, 2, 2)"
+     ],
+     [
+      true,
+      "三档切换 3/3"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "C_evolve_chain": [
+     [
+      true,
+      "stage 0→26 共 27 行"
+     ],
+     [
+      true,
+      "kind 与 STAGE_SEQ 一致（bad=[]）"
+     ],
+     [
+      true,
+      "HUD 当前形态名=STAGES 名（bad=[]）"
+     ],
+     [
+      true,
+      "HUD 下一形态名一致（bad=[]）"
+     ],
+     [
+      true,
+      "模型 kind=UI 名 kind（bad=[]）"
+     ],
+     [
+      true,
+      "player.len=STAGES.len（bad=[]）"
+     ],
+     [
+      true,
+      "无「？」（bad=[]）"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "D_eat_bite_jaw": [
+     [
+      true,
+      "eat: eaten 0→1 xp 0→1 score +21"
+     ],
+     [
+      true,
+      "eat 后 _biteT=0.66"
+     ],
+     [
+      true,
+      "进食 uJaw: 静息 0.148 → max 0.836 → min 0.121（张口→咬合）"
+     ],
+     [
+      true,
+      "bite: hp 100→78 invuln=1.1"
+     ],
+     [
+      true,
+      "bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True"
+     ],
+     [
+      true,
+      "掠食者 uJaw: 0.029 → max 0.826"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "E_stealth": [
+     [
+      true,
+      "setStealth(true) → True"
+     ],
+     [
+      true,
+      "系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25"
+     ],
+     [
+      true,
+      "低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）"
+     ],
+     [
+      true,
+      "全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1"
+     ],
+     [
+      true,
+      "开阔 detectR low/mid/high=6/7.2/7.2 m"
+     ],
+     [
+      true,
+      "海藻 detectR=3/4/5 m"
+     ],
+     [
+      true,
+      "珊瑚 detectR=3.86/5.14/6.43 m"
+     ],
+     [
+      true,
+      "体力 drain: {'dStamina': 7.17, 'dT': 0.717, 'rate': 10, 'stillOn': True}"
+     ],
+     [
+      true,
+      "HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m"
+     ],
+     [
+      true,
+      "被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}"
+     ],
+     [
+      true,
+      "啃咬自动解除: {'on2': True, 'on': False}"
+     ],
+     [
+      true,
+      "关闭恢复 detectK=1: {'on': False, 'detectK': 1}"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "F_zone_unlock": [
+     [
+      true,
+      "stage1 放入海藻森林 → dist=51.5 r=50 inside=False"
+     ],
+     [
+      true,
+      "提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林"
+     ],
+     [
+      true,
+      "unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None"
+     ],
+     [
+      true,
+      "向圆心游 1.4s 仍被挡: pushDist=52.07 pushInside=False pushAlive=True pushLockShow=True"
+     ],
+     [
+      true,
+      "stage10 深海岩廊: stage=10 dist=0 r=60 inside=True"
+     ],
+     [
+      true,
+      "cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊"
+     ],
+     [
+      true,
+      "5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "G_npc_eco": [
+     [
+      true,
+      "npcEat=5 (游戏内 10.2s / 墙钟 20.3s) kinds={'angel>clown': 1, 'angel>parrot': 1, 'angel>squid': 1, 'angel>yellowtail': 1, 'angel>tuna': 1}"
+     ],
+     [
+      true,
+      "badTargets=0 npcHunts=15 npcFlee=33"
+     ],
+     [
+      true,
+      "玩家未被误吞: alive=True state=player stage=0 fishN=14"
+     ],
+     [
+      true,
+      "npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "H_codex": [
+     [
+      true,
+      "打开: {'isOpen': True, 'hidden': False}"
+     ],
+     [
+      true,
+      "34 卡: cards=34 labels={'可吃': 11, '看个体': 11, '危险': 12}"
+     ],
+     [
+      false,
+      "判定(stage0, 1.6m): 沙丁鱼=可吃; 小丑鱼=可吃; 虎鲸=危险"
+     ],
+     [
+      true,
+      "阶段 chips=20 分区=5"
+     ],
+     [
+      true,
+      "布局: overflowX=0 panel=[12, 42, 378, 802] close=[307, 79, 347, 119] inView=True/True cols=2"
+     ],
+     [
+      true,
+      "列数 cols=2 viewport=[390, 844]"
+     ],
+     [
+      true,
+      "问号 codex=0 body=0"
+     ],
+     [
+      true,
+      "关/再开/再关: closed={'isOpen': False, 'hidden': True} reopened=True closed2=True"
+     ],
+     [
+      false,
+      "成长后按玩家实际长度阈值翻转: stage=8 len=4.31 水母 None→None 鲨鱼→None 沙丁鱼→可吃"
+     ],
+     [
+      true,
+      "零报错/零着色器警告 cdp=[] consoleErrors=0 pageErrors=[] warnings=2 badWarnings=[]"
+     ]
+    ]
+   },
+   "elapsedS": 46.2
+  },
+  "mobile_lite": {
+   "viewport": [
+    390,
+    844
+   ],
+   "query": "q=high&lite=1",
+   "tag": "lite",
+   "bootWaitS": 2.79,
+   "boot": {
+    "glbReady": 34,
+    "glbFailed": 0,
+    "lite": true,
+    "glbBase": "assets/fish_m/",
+    "env": {
+     "ready": 7,
+     "failed": 0,
+     "total": 7,
+     "state": {
+      "wreck": "ok",
+      "staghorn": "ok",
+      "brain": "ok",
+      "seafan": "ok",
+      "table": "ok",
+      "rock_a": "ok",
+      "rock_b": "ok"
+     },
+     "base": "env_m",
+     "lite": true,
+     "fallback": 0,
+     "instances": 22,
+     "wreckOk": true
+    },
+    "zones": true,
+    "zoneN": 5,
+    "q": {
+     "tier": "high",
+     "source": "url",
+     "pr": 1,
+     "db": [
+      390,
+      844
+     ],
+     "water": {
+      "tier": "high",
+      "grid": 48,
+      "micro": 2,
+      "cloud": 2,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": true
+     },
+     "rays": 0.86,
+     "dof": 1,
+     "shafts": 9,
+     "shv": 9,
+     "particles": 180,
+     "pd": 180,
+     "viewport": [
+      390,
+      844
+     ]
+    },
+    "audit": {
+     "preset": 20,
+     "total": 20,
+     "ok": 20,
+     "allOk": true,
+     "presetOk": 20,
+     "presetAllOk": true,
+     "mismatches": [],
+     "uiValid": true
+    },
+    "qm": 0,
+    "viewport": [
+     390,
+     844
+    ],
+    "aspect": 0.462,
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/"
+   },
+   "lite": {
+    "lite": true,
+    "glbBase": "assets/fish_m/",
+    "glbReady": 34,
+    "glbFailed": 0,
+    "env": {
+     "ready": 7,
+     "failed": 0,
+     "total": 7,
+     "base": "env_m",
+     "lite": true,
+     "state": {
+      "wreck": "ok",
+      "staghorn": "ok",
+      "brain": "ok",
+      "seafan": "ok",
+      "table": "ok",
+      "rock_a": "ok",
+      "rock_b": "ok"
+     }
+    },
+    "q": {
+     "tier": "high",
+     "pr": 1,
+     "db": [
+      390,
+      844
+     ],
+     "rays": 0.86,
+     "water": {
+      "tier": "high",
+      "grid": 48,
+      "micro": 2,
+      "cloud": 2,
+      "vertices": 2401,
+      "plane": 560,
+      "mobile": true
+     },
+     "shafts": 9,
+     "shv": 9
+    },
+    "programs": 42,
+    "playerJaw": true,
+    "playerWave": true,
+    "npcGlbWave": 5,
+    "npcN": 7,
+    "codex": {
+     "cards": 34,
+     "cols": 2,
+     "overflowX": 0
+    },
+    "auditAllOk": true,
+    "qm": 0
+   },
+   "errors": {
+    "cdp": [],
+    "consoleErrors": [],
+    "consoleWarnings": [
+     "Scripts \"build/three.js\" and \"build/three.min.js\" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation",
+     "sigmaRadians, 0.05, is too large and will clip, as it requested 25 samples when the maximum is set to 20"
+    ],
+    "pageErrors": []
+   },
+   "judge": {
+    "A_boot": [
+     [
+      true,
+      "启动等待 2.79s"
+     ],
+     [
+      true,
+      "__glbReady=34 failed=0 base=assets/fish_m/ lite=True"
+     ],
+     [
+      true,
+      "__envGlb 7/7 ok failed=0 base=env_m state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok'}"
+     ],
+     [
+      true,
+      "zones=5"
+     ],
+     [
+      true,
+      "audit ok=20/20 presetOk=20/20 mismatches=[] uiValid=True"
+     ],
+     [
+      true,
+      "页面文本问号 0"
+     ],
+     [
+      true,
+      "零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+     ]
+    ],
+    "I_lite_high_vertex": [
+     [
+      true,
+      "lite=True glbBase=assets/fish_m/ glbReady=34 failed=0"
+     ],
+     [
+      true,
+      "env base=env_m ready=7/7 state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok'}"
+     ],
+     [
+      true,
+      "?q=high&lite=1 quality tier=high water={'tier': 'high', 'grid': 48, 'micro': 2, 'cloud': 2, 'vertices': 2401, 'plane': 560, 'mobile': True} db=[390, 844]"
+     ],
+     [
+      true,
+      "顶点注入: playerJaw=True playerWave=True npcGlbWave=5/7 programs=42"
+     ],
+     [
+      true,
+      "codex cards=34 cols=2 overflowX=0"
+     ],
+     [
+      true,
+      "auditAllOk=True qm=0"
+     ],
+     [
+      true,
+      "零报错/零着色器警告 cdp=[] consoleErrors=0 pageErrors=[] warnings=2 badWarnings=[]"
+     ]
+    ]
+   },
+   "elapsedS": 4.9
+  }
+ }
+}

@@ -1,0 +1,324 @@
+{
+ "before_desktop_reef": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   88.0,
+   108.6,
+   94.1
+  ],
+  "meanL": 103.2,
+  "stdL": 59.8,
+  "sat": 0.541,
+  "colorfulness": 52.09,
+  "nearWhite": 0.0001,
+  "bright240": 0.0004,
+  "dark16": 0.0002,
+  "hueWarm": 0.253,
+  "hueGreen": 0.14,
+  "hueCyan": 0.233,
+  "hueBlue": 0.191,
+  "huePurple": 0.001
+ },
+ "before_desktop_wreck": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   40.0,
+   64.9,
+   63.2
+  ],
+  "meanL": 59.5,
+  "stdL": 37.3,
+  "sat": 0.497,
+  "colorfulness": 29.35,
+  "nearWhite": 0.0001,
+  "bright240": 0.0004,
+  "dark16": 0.0021,
+  "hueWarm": 0.032,
+  "hueGreen": 0.035,
+  "hueCyan": 0.105,
+  "hueBlue": 0.095,
+  "huePurple": 0.0
+ },
+ "before_desktop_open": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   49.3,
+   117.1,
+   136.7
+  ],
+  "meanL": 104.1,
+  "stdL": 22.2,
+  "sat": 0.656,
+  "colorfulness": 73.68,
+  "nearWhite": 0.0001,
+  "bright240": 0.0004,
+  "dark16": 0.0,
+  "hueWarm": 0.007,
+  "hueGreen": 0.003,
+  "hueCyan": 0.965,
+  "hueBlue": 0.013,
+  "huePurple": 0.0
+ },
+ "before_mobile_reef": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   92.2,
+   108.7,
+   94.4
+  ],
+  "meanL": 104.2,
+  "stdL": 57.4,
+  "sat": 0.556,
+  "colorfulness": 57.26,
+  "nearWhite": 0.0004,
+  "bright240": 0.0009,
+  "dark16": 0.0001,
+  "hueWarm": 0.313,
+  "hueGreen": 0.108,
+  "hueCyan": 0.12,
+  "hueBlue": 0.336,
+  "huePurple": 0.0
+ },
+ "before_mobile_wreck": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   57.6,
+   76.7,
+   71.9
+  ],
+  "meanL": 72.3,
+  "stdL": 59.3,
+  "sat": 0.519,
+  "colorfulness": 37.28,
+  "nearWhite": 0.0004,
+  "bright240": 0.0009,
+  "dark16": 0.0034,
+  "hueWarm": 0.14,
+  "hueGreen": 0.007,
+  "hueCyan": 0.092,
+  "hueBlue": 0.075,
+  "huePurple": 0.0
+ },
+ "before_mobile_open": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   53.6,
+   112.8,
+   128.9
+  ],
+  "meanL": 101.4,
+  "stdL": 32.8,
+  "sat": 0.624,
+  "colorfulness": 65.45,
+  "nearWhite": 0.0004,
+  "bright240": 0.0009,
+  "dark16": 0.0001,
+  "hueWarm": 0.015,
+  "hueGreen": 0.004,
+  "hueCyan": 0.928,
+  "hueBlue": 0.02,
+  "huePurple": 0.0
+ },
+ "after_desktop_reef": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   87.6,
+   119.4,
+   106.2
+  ],
+  "meanL": 111.7,
+  "stdL": 56.1,
+  "sat": 0.594,
+  "colorfulness": 65.34,
+  "nearWhite": 0.0001,
+  "bright240": 0.0008,
+  "dark16": 0.0,
+  "hueWarm": 0.24,
+  "hueGreen": 0.157,
+  "hueCyan": 0.35,
+  "hueBlue": 0.181,
+  "huePurple": 0.001
+ },
+ "after_desktop_wreck": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   36.9,
+   70.0,
+   70.9
+  ],
+  "meanL": 63.0,
+  "stdL": 38.0,
+  "sat": 0.585,
+  "colorfulness": 37.44,
+  "nearWhite": 0.0001,
+  "bright240": 0.003,
+  "dark16": 0.0005,
+  "hueWarm": 0.032,
+  "hueGreen": 0.048,
+  "hueCyan": 0.332,
+  "hueBlue": 0.096,
+  "huePurple": 0.0
+ },
+ "after_desktop_open": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   39.6,
+   130.8,
+   155.8
+  ],
+  "meanL": 113.2,
+  "stdL": 23.3,
+  "sat": 0.757,
+  "colorfulness": 97.06,
+  "nearWhite": 0.0001,
+  "bright240": 0.0004,
+  "dark16": 0.0,
+  "hueWarm": 0.007,
+  "hueGreen": 0.001,
+  "hueCyan": 0.971,
+  "hueBlue": 0.012,
+  "huePurple": 0.0
+ },
+ "after_mobile_reef": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   92.3,
+   116.5,
+   102.3
+  ],
+  "meanL": 110.3,
+  "stdL": 54.6,
+  "sat": 0.597,
+  "colorfulness": 68.11,
+  "nearWhite": 0.0004,
+  "bright240": 0.0014,
+  "dark16": 0.0001,
+  "hueWarm": 0.301,
+  "hueGreen": 0.116,
+  "hueCyan": 0.157,
+  "hueBlue": 0.319,
+  "huePurple": 0.0
+ },
+ "after_mobile_wreck": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   54.8,
+   78.6,
+   75.1
+  ],
+  "meanL": 73.3,
+  "stdL": 58.3,
+  "sat": 0.591,
+  "colorfulness": 44.16,
+  "nearWhite": 0.0004,
+  "bright240": 0.0009,
+  "dark16": 0.0024,
+  "hueWarm": 0.138,
+  "hueGreen": 0.011,
+  "hueCyan": 0.11,
+  "hueBlue": 0.077,
+  "huePurple": 0.0
+ },
+ "after_mobile_open": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   45.0,
+   123.7,
+   144.4
+  ],
+  "meanL": 108.4,
+  "stdL": 31.9,
+  "sat": 0.716,
+  "colorfulness": 85.21,
+  "nearWhite": 0.0004,
+  "bright240": 0.0009,
+  "dark16": 0.0001,
+  "hueWarm": 0.015,
+  "hueGreen": 0.001,
+  "hueCyan": 0.947,
+  "hueBlue": 0.019,
+  "huePurple": 0.0
+ },
+ "after_desktop_low": {
+  "size": [
+   1280,
+   800
+  ],
+  "meanRGB": [
+   86.6,
+   112.2,
+   99.1
+  ],
+  "meanL": 105.8,
+  "stdL": 56.5,
+  "sat": 0.562,
+  "colorfulness": 57.84,
+  "nearWhite": 0.0001,
+  "bright240": 0.0009,
+  "dark16": 0.0002,
+  "hueWarm": 0.254,
+  "hueGreen": 0.129,
+  "hueCyan": 0.315,
+  "hueBlue": 0.179,
+  "huePurple": 0.001
+ },
+ "after_mobile_low": {
+  "size": [
+   390,
+   844
+  ],
+  "meanRGB": [
+   93.2,
+   114.3,
+   100.7
+  ],
+  "meanL": 108.8,
+  "stdL": 54.7,
+  "sat": 0.578,
+  "colorfulness": 65.11,
+  "nearWhite": 0.0004,
+  "bright240": 0.0009,
+  "dark16": 0.0001,
+  "hueWarm": 0.315,
+  "hueGreen": 0.107,
+  "hueCyan": 0.144,
+  "hueBlue": 0.327,
+  "huePurple": 0.0
+ }
+}
