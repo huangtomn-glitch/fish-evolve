@@ -41,12 +41,14 @@ window.DSF = window.DSF || {};
   function stageAt(i) { while (STAGES.length <= i) STAGES.push(makeStage(STAGES.length)); return STAGES[i]; }
   const PREY_POOL = ['sardine', 'shrimp', 'seahorse', 'clown', 'tang', 'yellowtail', 'butterfly', 'angel', 'wrasse', 'triggerfish', 'snapper', 'lionfish', 'parrot', 'sunfish', 'eel', 'grouper', 'tuna', 'barracuda', 'mahi', 'squid', 'crab', 'octopus'];
   const PRED_POOL = ['crab', 'angler', 'turtle', 'parrot', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'manta', 'stingray', 'hammerhead', 'sunfish', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark'];
+  // 名称以 fish.js SPECIES[kind].zh 为准（此处仅作无 SPECIES 时的兜底；v4.9 t1 物种审核已统一）
   const FISH_NAME = {
-    crab: '螃蟹', octopus: '章鱼', squid: '鱿鱼', seahorse: '海马', shrimp: '虾', dolphin: '海豚',
-    angler: '鮟鱇鱼', turtle: '绿海龟', tuna: '金枪鱼', manta: '蝠鲼', shark: '鲨鱼', golden: '金龙鱼', puffer: '河豚', jelly: '水母',
-    butterfly: '蝴蝶鱼', angel: '神仙鱼', parrot: '鹦嘴鱼', grouper: '石斑鱼', barracuda: '梭鱼',
-    sardine: '沙丁鱼', snapper: '笛鲷', wrasse: '隆头鱼', lionfish: '狮子鱼', triggerfish: '小丑炮弹', mahi: '鲯鳅',
-    sunfish: '翻车鱼', eel: '海鳗', whaleshark: '鲸鲨', orca: '虎鲸', hammerhead: '锤头鲨', stingray: '刺鳐',
+    crab: '青蟹', octopus: '真蛸', squid: '枪乌贼', seahorse: '海马', shrimp: '日本囊对虾', dolphin: '宽吻海豚',
+    angler: '角鮟鱇', turtle: '绿海龟', tuna: '蓝鳍金枪鱼', manta: '双吻前口蝠鲼', shark: '大白鲨', golden: '金鳞鱼', puffer: '东方鲀', jelly: '海月水母',
+    butterfly: '鞍斑蝴蝶鱼', angel: '半环刺盖鱼', parrot: '青点鹦嘴鱼', grouper: '龙胆石斑鱼', barracuda: '大魣',
+    sardine: '沙丁鱼', snapper: '红笛鲷', wrasse: '新月锦鱼', lionfish: '翱翔蓑鲉', triggerfish: '花斑拟鳞鲀', mahi: '鲯鳅',
+    sunfish: '翻车鲀', eel: '海鳗', whaleshark: '鲸鲨', orca: '虎鲸', hammerhead: '无沟双髻鲨', stingray: '蓝斑条尾魟',
+    tang: '蓝唐王鱼', yellowtail: '黄尾笛鲷', clown: '小丑鱼',
   };
 
   // ---------- 渲染 ----------
@@ -875,7 +877,7 @@ window.DSF = window.DSF || {};
     if (best) {
       lock = best; audio.click(); updateLockInfo(true);
       const canEat = best.len * (best.scale || 1) <= preyThr();
-      toast('🎯 锁定追踪：' + best.sp.name + (canEat ? '' : '（它比你大，先躲开/长大后吃）') + ' · 轻点取消');
+      toast('🎯 锁定追踪：' + (best.sp.zh || best.sp.name) + (canEat ? '' : '（它比你大，先躲开/长大后吃）') + ' · 轻点取消');
       return true;
     }
     return false;
@@ -1464,7 +1466,7 @@ window.DSF = window.DSF || {};
         } else if (player.alive && !player.hidden && !(f._restT > 0) && d < senseR) {   // 隐蔽时发现距离 = 7.2m × 地形/速度倍率
           if (!f._chasing) {
             f._chasing = true; f._chaseT = 0;
-            if (game.time - warnT > 5) { warnT = game.time; toast('⚠ 被' + f.sp.name + '盯上了！往远处游或冲刺甩掉它'); audio.warn(); }
+            if (game.time - warnT > 5) { warnT = game.time; toast('⚠ 被' + (f.sp.zh || f.sp.name) + '盯上了！往远处游或冲刺甩掉它'); audio.warn(); }
           }
           f._chaseT += dt;
           if (f._burstCd > 0) f._burstCd -= dt;
@@ -1958,7 +1960,7 @@ window.DSF = window.DSF || {};
       const dist = Math.hypot(lock.x - player.x, lock.y - player.y, lock.z - player.z);
       const edible = fl <= preyThr();
       const danger = !edible && !isFinal() && fl >= player.len * 1.08;
-      text = '🎯 ' + lock.sp.name + ' · ' + dist.toFixed(1) + 'm · ' + (edible ? '可吃' : (danger ? '危险' : '不可吃'));
+      text = '🎯 ' + (lock.sp.zh || lock.sp.name) + ' · ' + dist.toFixed(1) + 'm · ' + (edible ? '可吃' : (danger ? '危险' : '不可吃'));
       cls = edible ? 'eat' : (danger ? 'danger' : '');
     }
     const sig = cls + '|' + text;
@@ -2040,7 +2042,7 @@ window.DSF = window.DSF || {};
       }
       if (preds < 2) {
         const p = spawnPredator();
-        if (p && (p.kind === 'shark' || p.kind === 'manta')) toast('⚠ ' + p.sp.name + ' 正在附近游弋');
+        if (p && (p.kind === 'shark' || p.kind === 'manta')) toast('⚠ ' + (p.sp.zh || p.sp.name) + ' 正在附近游弋');
       }
     }
   }
@@ -2177,7 +2179,7 @@ window.DSF = window.DSF || {};
       const dm = dist <= 16 ? Math.max(1, Math.round(dist)) : 0, lk = f === lock;
       if (f._lblDm !== dm || f._lblLk !== lk) {
         f._lblDm = dm; f._lblLk = lk;
-        f._lblName = (lk ? '🎯 ' : '') + f.sp.name + (dm ? ' ' + dm + 'm' : '');
+        f._lblName = (lk ? '🎯 ' : '') + (f.sp.zh || f.sp.name) + (dm ? ' ' + dm + 'm' : '');
       }
       it.name = f._lblName;
       it.lock = lk; it.big = f.len * sc > player.len * 1.12; it.small = f.len * sc < player.len * 0.9; it.far = dist > 15;

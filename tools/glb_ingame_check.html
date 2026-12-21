@@ -43,8 +43,8 @@
    数据：window.__check = { ready, pass, total, glbReady, results:{kind:{...}} } */
 (function () {
   const KINDS = ['clown', 'tang', 'tuna', 'sardine', 'butterfly', 'angel', 'yellowtail', 'snapper', 'grouper', 'lionfish', 'puffer', 'dolphin', 'shark'];
-  const NAMES = { clown: '小丑鱼', tang: '蓝吊鱼', tuna: '金枪鱼', sardine: '沙丁鱼', butterfly: '蝴蝶鱼', angel: '神仙鱼', yellowtail: '真鲷',
-                  snapper: '笛鲷', grouper: '石斑鱼', lionfish: '狮子鱼', puffer: '河豚', dolphin: '海豚', shark: '鲨鱼' };
+  const NAMES = { clown: '小丑鱼', tang: '蓝唐王鱼', tuna: '蓝鳍金枪鱼', sardine: '沙丁鱼', butterfly: '鞍斑蝴蝶鱼', angel: '半环刺盖鱼', yellowtail: '黄尾笛鲷',
+                  snapper: '红笛鲷', grouper: '龙胆石斑鱼', lionfish: '翱翔蓑鲉', puffer: '东方鲀', dolphin: '宽吻海豚', shark: '大白鲨' };
   const COLS = 4, ROWS = 4, CELL_W = 8.6, CELL_H = 5.3;
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
   const T0 = hash.get('t') !== null ? parseFloat(hash.get('t')) : 0.5;
