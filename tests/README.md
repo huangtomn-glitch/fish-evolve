@@ -1,0 +1,99 @@
+# fish-evolve 测试集（tests/）
+
+统一测试集 = **历史问题登记（`issues_registry.md`）** + **用例定义（`suite.json`）** + **可执行跑分器（`run_tests.py`）** + **浏览器探针（`probes.py`）**。
+只新增 `tests/` 与文档，不改主游戏代码，也不改 `tools/` 下既有脚本；跑分器通过「调用 / 包装 / 导入」复用它们。
+
+## 怎么跑
+
+```bash
+# 仓库根目录（fish/t2）
+python3 tests/run_tests.py --fast                # 冒烟：静态全量 + f1 桌面 + j1 桌面 + s2 8 种（约 75~110s）
+python3 tests/run_tests.py --all                 # 全量 63 条（约 10~13 分钟，headless Chrome + ANGLE Metal）
+python3 tests/run_tests.py --category static     # 只跑某类别（可逗号分隔：static,ui,ai）
+python3 tests/run_tests.py --only AI-006,UI-003  # 只跑指定用例 ID
+python3 tests/run_tests.py --fast --no-shots     # f1 不落盘截图（其它工具仍写 artifacts）
+python3 tests/run_tests.py --all --base-url http://127.0.0.1:8955   # 复用已启动的静态服务
+python3 tests/run_tests.py --list                # 列出 63 条用例（id/类别/模式/fast/known-fail）
+```
+
+- 默认自动起一个 `127.0.0.1` 随机端口的临时静态服务（`ThreadingHTTPServer`，托管仓库根目录），跑完关闭；给 `--base-url` 则不再起服务。
+- 退出码：存在 `FAIL` → **1**；否则 0（`KNOWN_FAIL` / `SKIP` 不影响退出码）。
+- 输出：
+  - 终端逐条 `[PASS|FAIL|SKIP|KNOWN_FAIL] ID 标题 (耗时)` + 分类汇总；
+  - `tests/report.md`、`tests/report.json`（最近一次运行，含每条用例状态/耗时/证据）；
+  - `tests/artifacts/run-<YYYYmmdd-HHMMSS>/`：各工具的原始 json/md/截图与 `tmp/`（**gitignore，不入库**；`w4_shaft_probe` 的差图还会落在 `shots2/`，同样已 ignore）。
+- 依赖：Python 3.9+（`Pillow`、`websockets` 已装）、`node`（语法检查）、`terser`（默认 `~/agent-lab/tools/min/node_modules/.bin/terser`，可用 `TERSER=` 覆盖）、Chrome for Testing（默认 `~/.hermes/tools/chromium-1208/...`，可用 `CHROME=` 覆盖）。缺 Chrome 时浏览器用例记 `SKIP`；缺 terser 时 `STATIC-008` 记 `SKIP`。
+
+### 耗时与已知注意
+
+- `--fast` 约 75~110s：静态 4s + f1 桌面 44~48s + j1 桌面 20~26s + s2 8 种 9~13s。
+- `--all` 约 10~13 分钟，主要慢项：n1 桌面 81s / n1 手机 44s、f1 3 页 95s、r1_env 74s、r2 62s、v9 54s、r1_fish_m 30s、probes 60s、j1 46s、s2 全量 33s、w4_shaft 22s。
+- 全部浏览器断言依赖 GPU（headless Chrome + `--use-angle=metal --ignore-gpu-blocklist --enable-gpu-rasterization`）；无 GPU/软件渲染时帧率、截图差分、`measureFps` 会失真，`PERF-001`/视觉指标可能 FAIL。
+- headless 帧率只有 10~20fps，游戏内 `dt=min(0.05, rawDt)` → **游戏内时间约为墙钟 0.5~0.8×**；带「游戏内秒数」的断言已按此留余量（如 n1 3s 采样、predator 20s 轮询）。
+- **已知抖动（自动重试，会在证据里标 `[retry#1]` / `[flaky retry]`）**：
+  - `COMBAT-002`（f1 手机 D_eat_bite_jaw）：`uJaw` 咬合最小值偶发采样到 0.53（阈值 ≤0.45），整页重跑一次通常过；
+  - `AI-003` / `AI-005`（n1 real.flat pitch~0）：puffer / stingray 平游帧样本少（n=8~14）时 `flatOk` 偶发 0.33~0.36（阈值 ≥0.5），只重跑失败 kind 的 real 段；
+  - 其它浏览器组首次失败不自动重跑（j1/s2/r1env/w4/v9/r2/r1_fish_m），若遇 Chrome 启动偶发失败直接重跑该用例。
+- `--no-shots` 只影响 `f1_regression.py`（其余工具没有该开关，截图仍写入 `tests/artifacts/`）。
+
+## suite.json 规范（怎么加用例）
+
+顶层 `{"meta": {...}, "cases": [...]}`；每条用例字段：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 唯一，`STATIC-001` / `BOOT-001` / `AI-006` 这类前缀+编号 |
+| `title` | 一行中文说明（终端/报告显示） |
+| `category` | `static` / `boot` / `quality` / `evolve` / `combat` / `world` / `ai` / `ui` / `mobile` / `asset` / `perf` / `visual` |
+| `severity` | `high` / `medium` / `low` |
+| `mode` | `auto`（纯静态/无浏览器） / `browser`（需真实页面+GPU） / `visual`（视觉指标；目前归入 browser） |
+| `runner` | 见下表；决定由谁执行 |
+| `select` | 从工具/探针输出里选哪一项（f1: page+key；n1: device+group；s2: variant；r1env: scenario；w4shaft: view；v9beauty/r2cap: device；probe: probe+section） |
+| `fast` | `true` 才进 `--fast` |
+| `known_fail` / `known_fail_reason` | 既有工具问题或已知取舍：失败记 `KNOWN_FAIL`（不计 FAIL），意外通过记 `PASS` |
+| `expectation` | 断言口径（给人看，也是改阈值时的依据） |
+
+`runner` 一览：
+
+| runner | 复用的脚本 / 实现 | 备注 |
+|---|---|---|
+| `static:<name>` | `run_tests.py` 的 `STATIC_CHECKS` | 新增静态检查：写一个 `def static_xxx(ctx) -> (status, evidence)` 并注册进 `STATIC_CHECKS` |
+| `f1` | `tools/f1_regression.py --only <page> --no-shots` | 每条用例 = 某页某 judge key（`A_boot`…`H_codex`）；同一 page 的用例共享一次运行；非 known-fail 失败自动整页重跑一次 |
+| `j1` | `tools/j1_check.py [--mobile]` | 断言 `tests/run_tests.py::_j1_eval`（仅头端差分、near/eat/bite/npcEat uJaw、独立 uniform、零报错） |
+| `s2` | `tools/s2_check.py --tag ... [--kinds ... --anim]` | fast=8 种；full=34 种 + `--anim`（尾鳍/鳍像素、尾高比、骨幅/海豚尾叶/转向弯身） |
+| `n1` | `tools/n1_check.py [--mobile]` | 从 report 的 verdict 按 `real.*` / `rock.*` / `ctrl.*+tail.*` 分组断言；real 失败按 kind 选择性重跑 |
+| `r1env` | `tools/r1_env_check.py` | 5 个场景：mobile_default / mobile_envglb0 / mobile_envglb1 / mobile_block_envm / desktop_default |
+| `w4shaft` | `tools/w4_shaft_probe.py` | `view=all` 断 4 个 device/view 的光柱开/关差 |
+| `v9beauty` | `tools/v9_beauty.py --tag t2` | 读 `v9_stats.json` + `v9_t2_<device>.json` 指标断言 |
+| `r2cap` | `tools/r2_capture.py --tag t2 --fps-rounds 2` | 实例数/贴地/水母材质与外观 |
+| `r1fishm` | `tools/r1_fish_m.py` | problems=[], 34/34, lapRatioMedian>=0.85 |
+| `glbpage` | `tests/probes.py::glb_ingame` | legacy 页面（known-fail） |
+| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core`） | `select.section`：hud / camera / floor / eat / codex / perf / separation / predator；同探针的用例共享一次浏览器会话 |
+
+新增探针：在 `tests/probes.py` 写 `async def xxx(base_index, root_url)` 返回 dict，注册进 `PROBES`，再在 `run_tests.py::_probe_eval` 加一个 `section` 分支。
+
+### 组合与重试逻辑
+
+- 用例按 `suite.json` 顺序分组（`group_key()`）：同一工具同一参数只执行一次，组内每条用例独立判定/独立证据；组耗时会填到组内每条用例的 `duration_s`（报告里有说明）。
+- `f1`：若组内有非 known-fail 用例失败 → 整页重跑一次并重新判定（`retried=true`）。
+- `n1`：若 `real.*` 失败 → 取失败 kind 列表，单独 `--kinds ... --no-ctrl --no-rock` 重跑一次并合并 real verdict。
+- 其他组不自动重试；`KNOWN_FAIL` 用例不触发重试。
+
+## 历史问题登记
+
+`issues_registry.md` 按 `ISS-001…` 登记历代问题（现象/根因/修复版本/测试用例/自动化方式），来自 README v0.1–v5.2、git log、以及本次实测新发现（当前 `STATIC-013` FAIL 的 2 处 smoothstep 反序等）。改游戏/加修复时，请同时更新对应 ISS 的测试映射与 `suite.json`。
+
+## 目录
+
+```
+tests/
+  README.md            本文件
+  issues_registry.md   历史问题登记（ISS-001…）
+  suite.json           63 条用例定义
+  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告）
+  probes.py            浏览器探针（mobile_core / desktop_core / glb_ingame）
+  report.md / report.json   --all 全量报告（入库，63 条：PASS 58 / FAIL 1 / KNOWN_FAIL 4）
+  report_all.*              同 report.*（--all 实跑存档）
+  report_fast.*             本次 --fast 实跑存档（26 条：PASS 23 / FAIL 1 / KNOWN_FAIL 2）
+  artifacts/                运行产物（gitignore）
+```

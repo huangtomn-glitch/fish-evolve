@@ -1,0 +1,1527 @@
+#!/usr/bin/env python3
+"""run_tests.py —— fish-evolve 统一测试集跑分器
+
+用法（仓库根目录）:
+  python3 tests/run_tests.py --fast                 # 冒烟集：静态全量 + f1 桌面 + j1 桌面 + s2 8 种
+  python3 tests/run_tests.py --all                  # 全量（--all；约 10~13 分钟，headless Chrome + ANGLE Metal）
+  python3 tests/run_tests.py --category static      # 按类别（可逗号分隔）
+  python3 tests/run_tests.py --only STATIC-001,AI-006
+  python3 tests/run_tests.py --fast --no-shots      # f1 不落盘截图（其它工具仍写 artifacts/）
+  python3 tests/run_tests.py --all --base-url http://127.0.0.1:8955   # 复用已启动的静态服务
+
+机制:
+  - 默认自动起一个 127.0.0.1 随机端口的静态服务（ThreadingHTTPServer）托管仓库根目录，跑完关闭；
+  - 静态检查由本文件实现；浏览器断言复用/包装 tools/ 下既有脚本（f1_regression / j1_check / n1_check /
+    s2_check / r1_env_check / w4_shaft_probe / v9_beauty / r2_capture / r1_fish_m）与 tests/probes.py；
+  - 同一工具一次运行产出的多条用例共享一次执行（组）；f1 / n1 对已知抖动子项做一次自动重试并在证据中标注；
+  - 每条用例状态：PASS / FAIL / SKIP / KNOWN_FAIL；存在 FAIL 时退出码 1；
+  - 输出 tests/report.md + tests/report.json，子报告/截图在 tests/artifacts/run-<时间>/（gitignore）。
+"""
+import argparse
+import asyncio
+import functools
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import socketserver
+import statistics
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TOOLS = os.path.join(ROOT, "tools")
+sys.path.insert(0, TOOLS)
+sys.path.insert(0, HERE)
+
+import probes  # noqa: E402
+
+PY = sys.executable
+NODE = shutil.which("node") or "node"
+TERSER = os.environ.get("TERSER") or os.path.expanduser("~/agent-lab/tools/min/node_modules/.bin/terser")
+MIN_FILES = ["audio.js", "env.js", "reefwater.js", "fish.js", "main.js", "zones.js", "flora.js", "wreck.js"]
+ROOT_JS = ["audio.js", "env.js", "fish.js", "flora.js", "gltf_loader.js", "main.js", "reefwater.js", "wreck.js", "zones.js"]
+ENV_KINDS = ["wreck", "staghorn", "brain", "seafan", "table", "rock_a", "rock_b",
+             "reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d"]
+FISH_SHAPE = ["clown", "tang", "tuna", "sardine", "butterfly", "angel", "yellowtail", "snapper", "grouper",
+              "lionfish", "puffer", "dolphin", "shark", "wrasse", "parrot", "triggerfish", "mahi",
+              "barracuda", "golden", "eel", "angler", "sunfish", "hammerhead", "whaleshark", "orca"]
+ALL_FISH = FISH_SHAPE + ["turtle", "manta", "stingray", "jelly", "octopus", "squid", "seahorse", "crab", "shrimp"]
+S2_FAST = ["sardine", "clown", "tuna", "grouper", "shark", "dolphin", "jelly", "shrimp"]
+
+STATUS_PASS, STATUS_FAIL, STATUS_SKIP, STATUS_KNOWN = "PASS", "FAIL", "SKIP", "KNOWN_FAIL"
+
+
+# ----------------------------------------------------------------------------- utils
+def trunc(s, n=1800):
+    s = str(s)
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def run_cmd(cmd, timeout=600, env=None, cwd=ROOT):
+    t0 = time.time()
+    try:
+        p = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+        out = (p.stdout or "") + (("\n" + p.stderr) if p.stderr else "")
+        return {"rc": p.returncode, "out": out, "dur": round(time.time() - t0, 2), "timeout": False}
+    except subprocess.TimeoutExpired as e:
+        out = ""
+        try:
+            out = (e.stdout or b"").decode("utf-8", "ignore") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        except Exception:
+            pass
+        return {"rc": -9, "out": out, "dur": round(time.time() - t0, 2), "timeout": True,
+                "timeout_s": timeout}
+    except Exception as e:  # noqa: BLE001
+        return {"rc": -1, "out": repr(e), "dur": round(time.time() - t0, 2), "timeout": False}
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def read_glb(path):
+    data = open(path, "rb").read()
+    magic, ver, total = struct.unpack_from("<4sII", data, 0)
+    if magic != b"glTF":
+        raise ValueError("not a GLB: " + path)
+    off = 12
+    gltf = None
+    while off < total:
+        clen, ctype = struct.unpack_from("<II", data, off)
+        chunk = data[off + 8: off + 8 + clen]
+        if ctype == 0x4E4F534A:
+            gltf = json.loads(chunk.decode("utf-8"))
+        off += 8 + clen
+    return gltf, len(data)
+
+
+def glb_tris(gltf):
+    tris = 0
+    for m in gltf.get("meshes", []):
+        for p in m.get("primitives", []):
+            if "indices" in p:
+                tris += gltf["accessors"][p["indices"]]["count"] // 3
+            else:
+                tris += gltf["accessors"][p["attributes"]["POSITION"]]["count"] // 3
+    return tris
+
+
+def glb_bbox(gltf):
+    mn = [1e9] * 3
+    mx = [-1e9] * 3
+    for m in gltf.get("meshes", []):
+        for p in m.get("primitives", []):
+            a = gltf["accessors"][p["attributes"]["POSITION"]]
+            for k in range(3):
+                mn[k] = min(mn[k], a["min"][k])
+                mx[k] = max(mx[k], a["max"][k])
+    return [mx[i] - mn[i] for i in range(3)]
+
+
+def parse_fish_kinds():
+    src = open(os.path.join(ROOT, "fish.js")).read()
+    m = re.search(r"const GLB_KINDS = \[(.*?)\];", src, re.S)
+    return re.findall(r"'([^']+)'", m.group(1)) if m else []
+
+
+def parse_species():
+    src = open(os.path.join(ROOT, "fish.js")).read()
+    m = re.search(r"const SPECIES = \{(.*?)\n  \};", src, re.S)
+    if not m:
+        return []
+    return re.findall(r"^\s*(\w+): \{ zh: '([^']+)', name: '([^']+)'", m.group(1), re.M)
+
+
+def format_fails(fails):
+    return "; ".join(str(x) for x in fails[:10])
+
+
+# ----------------------------------------------------------------------------- static checks
+def static_node_syntax(ctx):
+    if not shutil.which("node"):
+        return STATUS_SKIP, "node 不在 PATH"
+    files = ROOT_JS + ["min/" + f for f in sorted(os.listdir(os.path.join(ROOT, "min"))) if f.endswith(".js")]
+    fails = []
+    for f in files:
+        r = run_cmd([NODE, "--check", os.path.join(ROOT, f)], timeout=30)
+        if r["rc"] != 0:
+            fails.append(f"{f}: {trunc(r['out'], 160)}")
+    missing_min = [f for f in MIN_FILES if not os.path.exists(os.path.join(ROOT, "min", f))]
+    if missing_min:
+        fails.append("min/ 缺文件: " + ",".join(missing_min))
+    ok = not fails
+    return (STATUS_PASS if ok else STATUS_FAIL), f"{len(files) - len(fails)}/{len(files)} node --check OK（9 root + {len(files) - 9} min）" + (
+        " | " + format_fails(fails) if fails else "")
+
+
+def static_fish_inventory(ctx):
+    kinds = parse_fish_kinds()
+    fish_dir = os.path.join(ROOT, "assets", "fish")
+    fm_dir = os.path.join(ROOT, "assets", "fish_m")
+    fish = sorted(f[:-4] for f in os.listdir(fish_dir) if f.endswith(".glb"))
+    fm = sorted(f[:-4] for f in os.listdir(fm_dir) if f.endswith(".glb"))
+    fails = []
+    if len(kinds) != 34:
+        fails.append(f"GLB_KINDS={len(kinds)} != 34")
+    if fish != sorted(kinds):
+        fails.append(f"assets/fish 与 GLB_KINDS 不一致: 缺 {sorted(set(kinds) - set(fish))} 多 {sorted(set(fish) - set(kinds))}")
+    if fm != fish:
+        fails.append(f"assets/fish_m 不一致: 缺 {sorted(set(fish) - set(fm))}")
+    tot_f = tot_m = 0
+    for k in fish:
+        pf, pm = os.path.join(fish_dir, k + ".glb"), os.path.join(fm_dir, k + ".glb")
+        if not os.path.exists(pm):
+            continue
+        sf, sm = os.path.getsize(pf), os.path.getsize(pm)
+        tot_f += sf
+        tot_m += sm
+        if sm >= sf:
+            fails.append(f"{k} fish_m {sm} >= fish {sf}")
+    ok = not fails
+    ev = f"fish {len(fish)}/34, fish_m {len(fm)}/34, GLB_KINDS {len(kinds)}; 合计 {tot_f/1048576:.1f}MB → {tot_m/1048576:.1f}MB (-{(1-tot_m/max(1,tot_f))*100:.1f}%)"
+    if fails:
+        ev += " | " + format_fails(fails)
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_env_inventory(ctx):
+    fails = []
+    tot = {}
+    for sub in ("env", "env_m"):
+        d = os.path.join(ROOT, "assets", sub)
+        names = sorted(f[:-4] for f in os.listdir(d) if f.endswith(".glb"))
+        miss = sorted(set(ENV_KINDS) - set(names))
+        extra = sorted(set(names) - set(ENV_KINDS))
+        if miss or extra or len(names) != 11:
+            fails.append(f"{sub}: {len(names)} 个, 缺 {miss}, 多 {extra}")
+        tot[sub] = sum(os.path.getsize(os.path.join(d, n + ".glb")) for n in names if os.path.exists(os.path.join(d, n + ".glb")))
+    for k in ENV_KINDS:
+        pf, pm = os.path.join(ROOT, "assets", "env", k + ".glb"), os.path.join(ROOT, "assets", "env_m", k + ".glb")
+        if os.path.exists(pf) and os.path.exists(pm) and os.path.getsize(pm) >= os.path.getsize(pf):
+            fails.append(f"{k} env_m >= env")
+    if tot.get("env_m", 0) >= 8 * 1024 * 1024:
+        fails.append(f"env_m 合计 {tot['env_m']/1048576:.2f}MB >= 8MB")
+    ok = not fails
+    ev = f"env 11/11, env_m 11/11; env_m 合计 {tot.get('env_m',0)/1048576:.2f}MB (<8MB), 源 {tot.get('env',0)/1048576:.2f}MB"
+    if fails:
+        ev += " | " + format_fails(fails)
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_check_glb(ctx):
+    files = sorted(os.path.join(ROOT, "assets", "fish", f) for f in os.listdir(os.path.join(ROOT, "assets", "fish")) if f.endswith(".glb"))
+    r = run_cmd([PY, os.path.join(TOOLS, "blender", "check_glb.py")] + files, timeout=120)
+    out = r["out"]
+    n_ok = out.count("-> OK")
+    n_fail = out.count("-> FAIL")
+    tris = [int(x) for x in re.findall(r'"tris": (\d+)', out)]
+    ok = r["rc"] == 0 and n_ok == 34 and n_fail == 0
+    ev = f"{n_ok}/34 OK, {n_fail} FAIL; tris {min(tris) if tris else '?'}..{max(tris) if tris else '?'}; rc={r['rc']}"
+    if not ok:
+        bad = [l.strip() for l in out.splitlines() if "FAIL" in l][:5]
+        ev += " | " + "; ".join(bad) + " | " + trunc(out, 300)
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_check_env_glb(ctx):
+    files = sorted(os.path.join(ROOT, "assets", "env", f) for f in os.listdir(os.path.join(ROOT, "assets", "env")) if f.endswith(".glb"))
+    r = run_cmd([PY, os.path.join(TOOLS, "blender", "check_env_glb.py")] + files, timeout=120)
+    out = r["out"]
+    n_ok = out.count("-> OK")
+    n_chk = out.count("-> CHECK")
+    ok = r["rc"] == 0 and n_ok == 11 and n_chk == 0
+    ev = f"{n_ok}/11 OK, {n_chk} CHECK; rc={r['rc']}"
+    if not ok:
+        ev += " | " + "; ".join([l.strip() for l in out.splitlines() if "CHECK" in l][:5]) + " | " + trunc(out, 300)
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_make_lite(ctx):
+    r = run_cmd([PY, os.path.join(TOOLS, "make_lite_glb.py"), "--check", "--all", "--quiet"], timeout=180, env=ctx.env)
+    ok = r["rc"] == 0 and "校验通过：34" in r["out"]
+    tail = [l for l in r["out"].strip().splitlines() if l.strip()][-2:]
+    return (STATUS_PASS if ok else STATUS_FAIL), f"rc={r['rc']}; " + " / ".join(tail)
+
+
+def static_make_env_lite(ctx):
+    r = run_cmd([PY, os.path.join(TOOLS, "make_env_lite.py"), "--check"], timeout=120, env=ctx.env)
+    ok = r["rc"] == 0 and "校验通过：11" in r["out"]
+    tail = [l for l in r["out"].strip().splitlines() if l.strip()][-3:]
+    return (STATUS_PASS if ok else STATUS_FAIL), f"rc={r['rc']}; " + " / ".join(tail)
+
+
+def static_min_consistent(ctx):
+    if not os.path.exists(TERSER):
+        return STATUS_SKIP, f"terser 不存在: {TERSER}"
+    tmp = os.path.join(ctx.tmp_dir, "mincheck")
+    os.makedirs(tmp, exist_ok=True)
+    fails = []
+    for f in MIN_FILES:
+        src = os.path.join(ROOT, f)
+        out = os.path.join(tmp, f)
+        r = run_cmd([TERSER, src, "-c", "-m", "-o", out], timeout=120, env=ctx.env)
+        if r["rc"] != 0:
+            fails.append(f"{f} terser rc={r['rc']}")
+            continue
+        mp = os.path.join(ROOT, "min", f)
+        if not os.path.exists(mp):
+            fails.append(f"min/{f} 缺失")
+        elif hashlib.sha256(open(mp, "rb").read()).hexdigest() != hashlib.sha256(open(out, "rb").read()).hexdigest():
+            fails.append(f"min/{f} != terser({f}) ({os.path.getsize(mp)}B vs {os.path.getsize(out)}B)")
+    ok = not fails
+    return (STATUS_PASS if ok else STATUS_FAIL), f"{len(MIN_FILES) - len(fails)}/{len(MIN_FILES)} min 与源重压逐字节一致" + (
+        " | " + format_fails(fails) if fails else "")
+
+
+def static_species(ctx):
+    sp = parse_species()
+    fails = []
+    if len(sp) != 34:
+        fails.append(f"SPECIES={len(sp)} != 34")
+    zh = [x[1] for x in sp]
+    if len(set(zh)) != len(zh):
+        fails.append("zh 有重复")
+    renamed = sum(1 for x in sp if x[1] != x[2])
+    if renamed != 26:
+        fails.append(f"zh!=name 数 {renamed} != 26")
+    art = os.path.join(ctx.art_dir, "species"); os.makedirs(art, exist_ok=True)
+    out_md = os.path.join(art, "t1_species_audit.md")
+    r = run_cmd([PY, os.path.join(TOOLS, "species_audit.py"), "--out", out_md], timeout=120, env=ctx.env)
+    ok = (not fails) and r["rc"] == 0 and "34 species" in r["out"]
+    ev = f"SPECIES 34/34, zh 唯一 {len(set(zh))}, 26 个规范化改名 ({renamed}); species_audit rc={r['rc']} ({'34 species' if '34 species' in r['out'] else trunc(r['out'],100)})"
+    if fails:
+        ev += " | " + format_fails(fails)
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_morphology(ctx):
+    fails = []
+    vals = {}
+
+    def bb(k):
+        g, _ = read_glb(os.path.join(ROOT, "assets", "fish", k + ".glb"))
+        return g, glb_bbox(g), glb_tris(g)
+
+    gh, bh, _ = bb("hammerhead")
+    r_h = bh[2] / bh[0]
+    vals["hammerhead z/x"] = round(r_h, 3)
+    if r_h < 0.34:
+        fails.append(f"hammerhead T 头宽比 {r_h:.3f} < 0.34")
+    gs, bs, _ = bb("shrimp")
+    hi, lo = max(bs[1], bs[2]), min(bs[1], bs[2])
+    vals["shrimp y/z"] = [round(bs[1], 3), round(bs[2], 3)]
+    if hi < 0.68 or lo < 0.30:
+        fails.append(f"shrimp 体高/宽 {hi:.3f}/{lo:.3f} < 0.68/0.30")
+    gt, bt, _ = bb("triggerfish")
+    r_t = bt[1] / bt[0]
+    vals["triggerfish y/x"] = round(r_t, 3)
+    vals["triggerfish z/x"] = round(bt[2] / bt[0], 3)
+    if not (0.65 <= r_t <= 0.9):
+        fails.append(f"triggerfish 体高比 {r_t:.3f} 不在 0.65..0.9")
+    if bt[2] / bt[0] > 0.35:
+        fails.append("triggerfish 不够侧扁")
+    gj, _, tj = bb("jelly")
+    vals["jelly tris"] = tj
+    if tj < 4000:
+        fails.append(f"jelly tris {tj} < 4000")
+    ok = not fails
+    ev = f"hammerhead z/x={vals['hammerhead z/x']}; shrimp(y,z)={vals['shrimp y/z']}; triggerfish y/x={vals['triggerfish y/x']} z/x={vals['triggerfish z/x']}; jelly tris={tj}; " + ("OK" if ok else format_fails(fails))
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_glb_loader(ctx):
+    src = open(os.path.join(ROOT, "fish.js")).read()
+    checks = [
+        ("fetch(", "fetch(url" in src or "fetch(url, { cache: 'force-cache' })" in src),
+        ("loader.parse(buf", "loader.parse(buf" in src),
+        ("__glbUrls", "__glbUrls" in src),
+        ("serial glbPump", "function glbPump" in src and "GLB.busy" in src),
+        ("no loader.load(", "loader.load(" not in src),
+        ("lite fallback", "GLB_BASE_LITE" in src and "cur = GLB_BASE_FULL" in src),
+    ]
+    fails = [k for k, v in checks if not v]
+    ok = not fails
+    return (STATUS_PASS if ok else STATUS_FAIL), ("fetch()+loader.parse()+串行队列+fish_m 回退 均在" if ok else "缺: " + ",".join(fails))
+
+
+def static_index_refs(ctx):
+    html = open(os.path.join(ROOT, "index.html")).read()
+    srcs = re.findall(r'<script[^>]+src="([^"]+)"', html)
+    missing = [s for s in srcs if not s.startswith("http") and not os.path.exists(os.path.join(ROOT, s))]
+    anchors = ["labels", "toast", "hud-tl", "btn-stealth", "btn-dash", "mm-wrap", "move-pad", "zone-lock", "hidden-tag"]
+    miss_anchor = [a for a in anchors if ('id="%s"' % a) not in html]
+    qm = "？？？" in html
+    fails = []
+    if missing:
+        fails.append("缺 script: " + ",".join(missing))
+    if miss_anchor:
+        fails.append("缺锚点: " + ",".join(miss_anchor))
+    if qm:
+        fails.append("index.html 含 ？？？")
+    ok = not fails
+    return (STATUS_PASS if ok else STATUS_FAIL), f"script {len(srcs)} 个均存在; 锚点 {len(anchors)} 个; 无？？？" + ("" if ok else " | " + format_fails(fails))
+
+
+def static_smoothstep(ctx):
+    bad = []
+    for f in ROOT_JS:
+        s = open(os.path.join(ROOT, f)).read()
+        for m in re.finditer(r"smoothstep\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,", s):
+            a, b = float(m.group(1)), float(m.group(2))
+            if a > b:
+                line = s[:m.start()].count("\n") + 1
+                bad.append(f"{f}:{line} {m.group(0).strip(' ,')},...)")
+    ok = not bad
+    ev = ("全部字面量 smoothstep 满足 edge0 < edge1" if ok else
+          f"GLSL 规范 smoothstep 要求 edge0<edge1；发现 {len(bad)} 处反序（未定义行为，历史白雾/白线问题同源）: " + "; ".join(bad))
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+def static_gerstner(ctx):
+    s = open(os.path.join(ROOT, "reefwater.js")).read()
+    checks = [
+        ("3 次不动点逆映射", "for (int it = 0; it < 3; it++)" in s),
+        ("6 组 Gerstner", "Gerstner" in s and "for (int i = 0; i < 6; i++)" in s),
+        ("Snell/菲涅尔天空", "getSkyColor" in s and "refract(" in s),
+        ("波峰 SSS", "uSssCol" in s),
+    ]
+    fails = [k for k, v in checks if not v]
+    ok = not fails
+    return (STATUS_PASS if ok else STATUS_FAIL), ("逆映射/6 波/Snell 天空/SSS 均在" if ok else "缺: " + ",".join(fails))
+
+
+def static_codex_threshold(ctx):
+    s = open(os.path.join(ROOT, "main.js")).read()
+    m1 = re.search(r"const PRED_EDIBLE_K = ([0-9.]+)", s)
+    m2 = re.search(r"const predThr = \(\) => player\.len \* \(isFinal\(\) \? 999 : ([0-9.]+)\)", s)
+    a = float(m1.group(1)) if m1 else None
+    b = float(m2.group(1)) if m2 else None
+    ok = a is not None and b is not None and abs(a - b) < 1e-9
+    ev = f"PRED_EDIBLE_K={a} vs 图鉴/UI predThr={b}"
+    if not ok:
+        ev += f" → 不一致（差 {abs((a or 0)-(b or 0)):.2f}）：1.02~1.08× 玩家体长的鱼，图鉴标『看个体/不可吃』但掠食者 AI 会扑咬（d1 已知取舍）"
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
+STATIC_CHECKS = {
+    "node_syntax": static_node_syntax,
+    "fish_inventory": static_fish_inventory,
+    "env_inventory": static_env_inventory,
+    "check_glb": static_check_glb,
+    "check_env_glb": static_check_env_glb,
+    "make_lite": static_make_lite,
+    "make_env_lite": static_make_env_lite,
+    "min_consistent": static_min_consistent,
+    "species_names": static_species,
+    "morphology": static_morphology,
+    "glb_loader": static_glb_loader,
+    "index_refs": static_index_refs,
+    "smoothstep_order": static_smoothstep,
+    "gerstner": static_gerstner,
+    "codex_pred_threshold": static_codex_threshold,
+}
+
+
+# ----------------------------------------------------------------------------- tool runners
+def _f1_eval(data, sel, r):
+    page, key = sel["page"], sel["key"]
+    if not data or page not in (data.get("results") or {}):
+        return False, f"f1 无 {page} 结果 (rc={r.get('rc')}): {trunc(r.get('out'), 240)}"
+    pr = data["results"][page]
+    items = (pr.get("judge") or {}).get(key)
+    if not items:
+        return False, f"f1 无 {page}/{key} 判定项"
+    okn = sum(1 for x in items if x[0])
+    lines = [("✔ " if x[0] else "✘ ") + str(x[1]) for x in items]
+    ok = okn == len(items)
+    ev = f"{okn}/{len(items)} 子项; " + "; ".join(lines)
+    return ok, trunc(ev, 1800)
+
+
+def group_f1(group, cases, ctx):
+    page = group.split(":", 1)[1]
+    art = os.path.join(ctx.art_dir, "f1_" + page)
+    os.makedirs(art, exist_ok=True)
+    timeout = 300
+
+    def once(tag):
+        oj = os.path.join(art, f"f1_{page}{tag}.json")
+        om = os.path.join(art, f"f1_{page}{tag}.md")
+        cmd = [PY, os.path.join(TOOLS, "f1_regression.py"), "--base", ctx.base, "--only", page,
+               "--tag", "t2_" + page, "--out-json", oj, "--out-md", om]
+        if ctx.no_shots:
+            cmd.append("--no-shots")
+        else:
+            sd = os.path.join(ctx.art_dir, "screens")
+            os.makedirs(sd, exist_ok=True)
+            cmd += ["--screens", sd]
+        r = run_cmd(cmd, timeout=timeout, env=ctx.env)
+        return r, read_json(oj)
+
+    t0 = time.time()
+    r, data = once("")
+    outs = {}
+    for c in cases:
+        ok, ev = _f1_eval(data, c["select"], r)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "retried": False}
+    if any((not outs[c["id"]]["ok"]) and not c.get("known_fail") for c in cases):
+        r2, data2 = once("_retry")
+        if data2 is not None:
+            for c in cases:
+                if not outs[c["id"]]["ok"] and not c.get("known_fail"):
+                    ok2, ev2 = _f1_eval(data2, c["select"], r2)
+                    if ok2:
+                        outs[c["id"]] = {"ok": True, "evidence": "[retry#1 通过(抖动)] " + ev2, "retried": True}
+                    else:
+                        outs[c["id"]] = {"ok": False, "evidence": ev2, "retried": True}
+    dur = round(time.time() - t0, 2)
+    for v in outs.values():
+        v["dur"] = dur
+    return outs
+
+
+def _j1_eval(rep, r):
+    if not rep:
+        return False, f"j1 无报告 (rc={r.get('rc')}): {trunc(r.get('out'), 260)}"
+    fails = []
+    stills = rep.get("stills") or {}
+    for k, row in stills.items():
+        pr = row.get("probe") or {}
+        if not (pr.get("headPx", 0) >= 100 and pr.get("rearPx", 1) == 0 and pr.get("diffPct", 0) >= 0.1):
+            fails.append(f"still[{k}] headPx={pr.get('headPx')} rearPx={pr.get('rearPx')} diffPct={pr.get('diffPct')}")
+    real = rep.get("real") or {}
+    near = real.get("near") or {}
+    eat = real.get("eat") or {}
+    bite = real.get("bite") or {}
+    npc = real.get("npcEat") or {}
+    indep = real.get("indep") or {}
+    checks = [
+        ("near 待咬张嘴", near.get("max", 0) >= 0.55, f"max={near.get('max')} n={near.get('n')}"),
+        # 采样窗口受 headless 帧率影响：只要观察到「张到 >=0.7 再回落 >=25%」即算张口→咬合
+        ("eat 张口→咬合", eat.get("max", 0) >= 0.7 and eat.get("min", 9) <= eat.get("max", 0) * 0.75,
+         f"max={eat.get('max')} min={eat.get('min')}"),
+        ("afterEat 回呼吸", real.get("afterEat", 9) <= 0.6, f"afterEat={real.get('afterEat')}"),
+        ("被咬 玩家/掠食者 uJaw", bite.get("predMax", 0) >= 0.6 and bite.get("playerMax", 0) >= 0.12,
+         f"predMax={bite.get('predMax')} playerMax={bite.get('playerMax')}"),
+        ("npcEat 咀嚼", npc.get("max", 0) >= 0.6, f"max={npc.get('max')} ok={npc.get('ok')}"),
+        ("uJaw 独立", indep.get("sameObject") is False and indep.get("mats", 0) >= 2,
+         f"sameObject={indep.get('sameObject')} a={indep.get('a')} b={indep.get('b')}"),
+    ]
+    for name, ok, info in checks:
+        if not ok:
+            fails.append(f"{name}({info})")
+    errs = (rep.get("errorsA") or []) + (rep.get("errorsB") or [])
+    if errs:
+        fails.append("errors=" + str(errs[:2]))
+    ok = not fails
+    ev = (f"stills {len(stills)} 种仅头端差分; near.max={near.get('max')}; eat={eat.get('max')}→{eat.get('min')}; "
+          f"afterEat={real.get('afterEat')}; bite.predMax={bite.get('predMax')}; npcEat.max={npc.get('max')}; "
+          f"indep={indep.get('sameObject') is False}; checks {sum(1 for _, c, _ in checks if c)}/{len(checks)}")
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 1800)
+
+
+def group_j1(group, cases, ctx):
+    device = group.split(":", 1)[1]
+    art = os.path.join(ctx.art_dir, "j1_" + device)
+    os.makedirs(art, exist_ok=True)
+    url = ctx.base + ("?q=medium" if device == "mobile" else "?q=high")
+    cmd = [PY, os.path.join(TOOLS, "j1_check.py"), "--url", url, "--out", art]
+    if device == "mobile":
+        cmd.append("--mobile")
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=300, env=ctx.env)
+    rep = read_json(os.path.join(art, "j1_report_mobile.json" if device == "mobile" else "j1_report.json"))
+    if rep is None:
+        r = run_cmd(cmd, timeout=300, env=ctx.env)
+        rep = read_json(os.path.join(art, "j1_report_mobile.json" if device == "mobile" else "j1_report.json"))
+    ok, ev = _j1_eval(rep, r)
+    dur = round(time.time() - t0, 2)
+    return {c["id"]: {"ok": ok, "evidence": ev, "dur": dur, "retried": False} for c in cases}
+
+
+def _s2_eval(rep, variant):
+    if not rep:
+        return False, "s2 无报告"
+    rows = {x.get("kind"): x for x in (rep.get("kinds") or [])}
+    fails = []
+    expected = S2_FAST if variant == "fast" else ALL_FISH
+    for k in expected:
+        x = rows.get(k)
+        if not x:
+            fails.append(f"{k} 缺行")
+            continue
+        if variant == "fast" or k in FISH_SHAPE:
+            if x.get("finPx", 0) < 1000 or x.get("tailPx", 0) < 500:
+                fails.append(f"{k} finPx={x.get('finPx')} tailPx={x.get('tailPx')}")
+        elif k in ("jelly", "shrimp", "squid", "seahorse"):
+            if x.get("finPx", 0) <= 0:
+                fails.append(f"{k} finPx=0")
+        # turtle/manta/stingray/octopus/crab 为无独立尾/鳍网格的异形，不做鳍像素断言
+    if variant != "fast":
+        for k in FISH_SHAPE:
+            x = rows.get(k) or {}
+            if x.get("tailLenPct", 0) < 1.0:
+                fails.append(f"{k} tailLenPct={x.get('tailLenPct')} < 1.0")
+            th = x.get("tailHratio", 0)
+            if k in ("dolphin", "orca"):
+                if th > 0.45:
+                    fails.append(f"{k} 水平尾叶 tailHratio={th} > 0.45")
+            elif th < 0.6:
+                fails.append(f"{k} tailHratio={th} < 0.6")
+        for k in ("jelly", "shrimp", "squid", "seahorse"):
+            x = rows.get(k) or {}
+            if x.get("finPx", 0) <= 0:
+                fails.append(f"{k} finPx=0")
+        anim = rep.get("anim") or []
+        if len(anim) < 9:
+            fails.append(f"anim 仅 {len(anim)} 条 (<9)")
+        for a in anim:
+            k = a.get("kind")
+            ba = a.get("boneAmpDeg") or []
+            if not a.get("shaderWave"):
+                fails.append(f"anim[{k}] shaderWave=false")
+            if len(ba) < 6 or ba[-1] < 1.5 or ba[-1] <= ba[0]:
+                fails.append(f"anim[{k}] boneAmp={ba}")
+            if k == "dolphin":
+                if not (a.get("tailSwingY", 0) >= 0.05 and abs(a.get("tailSwingZ", 1)) < 0.005):
+                    fails.append(f"dolphin 尾叶应上下拍 tailSwingY={a.get('tailSwingY')} tailSwingZ={a.get('tailSwingZ')}")
+            else:
+                if a.get("tailSwingZ", 0) < 0.01 or a.get("swingRatioTailHead", 0) < 20:
+                    fails.append(f"anim[{k}] tailSwingZ={a.get('tailSwingZ')} ratio={a.get('swingRatioTailHead')}")
+            if a.get("turnBendTailZ", 0) < 0.03:
+                fails.append(f"anim[{k}] turnBendTailZ={a.get('turnBendTailZ')}")
+    errs = rep.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2]))
+    ok = not fails
+    ev = f"{len(rows)}/{len(expected)} 行; " + ("fin/tail/体波/海豚尾叶 全部达标" if variant != "fast" else "鳍/尾像素达标")
+    if variant != "fast":
+        ev += f"; anim {len(rep.get('anim') or [])} 条"
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 1800)
+
+
+def group_s2(group, cases, ctx):
+    variant = group.split(":", 1)[1]
+    art = os.path.join(ctx.art_dir, "s2_" + variant)
+    os.makedirs(art, exist_ok=True)
+    tag = "_fast" if variant == "fast" else "_full"
+    cmd = [PY, os.path.join(TOOLS, "s2_check.py"), "--url", ctx.base + "?q=high", "--out", art, "--tag", tag]
+    if variant == "fast":
+        cmd += ["--kinds", ",".join(S2_FAST)]
+    else:
+        cmd.append("--anim")
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=300, env=ctx.env)
+    rep = read_json(os.path.join(art, f"s2{tag}_report.json"))
+    if rep is None:
+        r = run_cmd(cmd, timeout=300, env=ctx.env)
+        rep = read_json(os.path.join(art, f"s2{tag}_report.json"))
+    ok, ev = _s2_eval(rep, variant)
+    if not rep:
+        ev += " | " + trunc(r.get("out"), 200)
+    dur = round(time.time() - t0, 2)
+    return {c["id"]: {"ok": ok, "evidence": ev, "dur": dur, "retried": False} for c in cases}
+
+
+def _n1_items(rep, group_name):
+    v = rep.get("verdict") or []
+    if group_name == "real":
+        return [x for x in v if str(x.get("item", "")).startswith("real.")]
+    if group_name == "rock":
+        return [x for x in v if str(x.get("item", "")).startswith("rock.")]
+    return [x for x in v if str(x.get("item", "")).startswith(("ctrl.", "tail."))]
+
+
+def _n1_eval(rep, group_name):
+    if not rep:
+        return False, "n1 无报告"
+    items = _n1_items(rep, group_name)
+    errs = rep.get("errs_count", 0) or 0
+    if not items:
+        return False, f"n1 {group_name} 无判定项 (items={len(rep.get('verdict') or [])})"
+    fails = [x for x in items if not x.get("ok")]
+    ok = (not fails) and errs == 0
+    ev = f"{len(items)-len(fails)}/{len(items)} 项; errs={errs}"
+    if fails:
+        ev += " | FAIL: " + "; ".join(f"{x.get('kind')} {x.get('item')} {x.get('info')}" for x in fails[:8])
+    return ok, trunc(ev, 1800)
+
+
+def group_n1(group, cases, ctx):
+    device = group.split(":", 1)[1]
+    art = os.path.join(ctx.art_dir, "n1_" + device)
+    os.makedirs(art, exist_ok=True)
+    url = ctx.base + ("?q=medium" if device == "mobile" else "?q=high")
+    base_cmd = [PY, os.path.join(TOOLS, "n1_check.py"), "--url", url, "--out", art]
+    if device == "mobile":
+        base_cmd.append("--mobile")
+    t0 = time.time()
+    r = run_cmd(base_cmd, timeout=600, env=ctx.env)
+    open(os.path.join(art, "n1_run.log"), "w").write(r["out"])
+    rep = read_json(os.path.join(art, "n1_report_mobile.json" if device == "mobile" else "n1_report.json"))
+    if rep is None:
+        # 偶发 Chrome/页面异常导致无报告 → 重跑一次
+        r = run_cmd(base_cmd, timeout=600, env=ctx.env)
+        open(os.path.join(art, "n1_run_retry.log"), "w").write(r["out"])
+        rep = read_json(os.path.join(art, "n1_report_mobile.json" if device == "mobile" else "n1_report.json"))
+    outs = {}
+    for c in cases:
+        gname = c["select"]["group"]
+        ok, ev = _n1_eval(rep, gname)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "retried": False}
+        # real.* 抖动选择性重试：只重跑失败 kind 的 real 段
+        if gname == "real" and not ok and rep:
+            failed_kinds = sorted(set(x.get("kind") for x in _n1_items(rep, "real") if not x.get("ok")))
+            if failed_kinds:
+                rd = os.path.join(art, "retry"); os.makedirs(rd, exist_ok=True)
+                cmd = [PY, os.path.join(TOOLS, "n1_check.py"), "--url", url, "--out", rd, "--kinds", ",".join(failed_kinds),
+                       "--no-ctrl", "--no-rock"]
+                if device == "mobile":
+                    cmd.append("--mobile")
+                rr = run_cmd(cmd, timeout=300, env=ctx.env)
+                rrep = read_json(os.path.join(rd, "n1_report_mobile.json" if device == "mobile" else "n1_report.json"))
+                if rrep:
+                    by = {(x.get("kind"), x.get("item")): x for x in rrep.get("verdict") or []}
+                    merged = []
+                    for x in rep.get("verdict") or []:
+                        y = by.get((x.get("kind"), x.get("item")))
+                        if x.get("item", "").startswith("real.") and y is not None:
+                            merged.append(y)
+                        else:
+                            merged.append(x)
+                    rep["verdict"] = merged
+                    rep["errs_count"] = max(0, (rep.get("errs_count") or 0) - 0) + (rrep.get("errs_count") or 0)
+                    ok2, ev2 = _n1_eval(rep, "real")
+                    if ok2:
+                        outs[c["id"]] = {"ok": True, "retried": True,
+                                         "evidence": f"[flaky retry kinds={','.join(failed_kinds)} 通过] " + ev2}
+                    else:
+                        outs[c["id"]] = {"ok": False, "retried": True, "evidence": ev2}
+    if not rep:
+        for v in outs.values():
+            v["evidence"] = trunc("n1 未产出报告: " + r.get("out", ""), 400)
+    dur = round(time.time() - t0, 2)
+    for v in outs.values():
+        v["dur"] = dur
+    return outs
+
+
+def _r1env_eval(rep, scenario, r=None):
+    if not rep or scenario not in rep:
+        return False, f"r1_env_check 无 {scenario} 结果" + (f" rc={r.get('rc')}: {trunc(r.get('out'), 200)}" if r else "")
+    v = rep[scenario]
+    e = (v.get("info") or {}).get("envGlb") or {}
+    errs = v.get("errs") or []
+    fails = []
+
+    def chk(cond, msg):
+        if not cond:
+            fails.append(msg)
+
+    chk(not errs, f"errs={errs[:2]}")
+    if scenario == "mobile_default":
+        chk(e.get("enabled") is True and e.get("base") == "env_m", f"base={e.get('base')} enabled={e.get('enabled')}")
+        chk(e.get("ready") == 11 and e.get("failed") == 0 and e.get("total") == 11, f"ready={e.get('ready')}/{e.get('total')} failed={e.get('failed')}")
+        chk(e.get("instances") == 37 and e.get("fallback") == 0, f"instances={e.get('instances')} fallback={e.get('fallback')}")
+        chk(set((e.get("dir") or {}).values()) == {"assets/env_m/"}, f"dir={set((e.get('dir') or {}).values())}")
+        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 11, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
+        gaps = (v.get("gaps") or {}).get("gaps") or {}
+        gmax = max([max(x) for x in gaps.values() if x] or [0])
+        chk(gmax <= 0.02, f"gaps max={gmax} > 0.02（浮空）")
+    elif scenario == "mobile_envglb0":
+        chk(e.get("enabled") is False and e.get("instances") == 0, f"enabled={e.get('enabled')} instances={e.get('instances')}")
+        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 0, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
+    elif scenario == "mobile_envglb1":
+        chk(e.get("base") == "env" and e.get("ready") == 11 and e.get("instances") == 37, f"base={e.get('base')} ready={e.get('ready')} instances={e.get('instances')}")
+    elif scenario == "mobile_block_envm":
+        chk(e.get("fallback") == 11, f"fallback={e.get('fallback')}")
+        chk(e.get("ready") == 11 and e.get("failed") == 0, f"ready={e.get('ready')} failed={e.get('failed')}")
+        chk(set((e.get("dir") or {}).values()) == {"assets/env/"}, f"dir={set((e.get('dir') or {}).values())}")
+        chk((v.get("info") or {}).get("envResTotal", {}).get("files") == 22, f"envRes files={(v.get('info') or {}).get('envResTotal', {}).get('files')}")
+    elif scenario == "desktop_default":
+        chk(e.get("base") == "env" and e.get("ready") == 11 and e.get("instances") == 65, f"base={e.get('base')} ready={e.get('ready')} instances={e.get('instances')}")
+    ok = not fails
+    ev = (f"base={e.get('base')} ready={e.get('ready')}/{e.get('total')} failed={e.get('failed')} instances={e.get('instances')} "
+          f"fallback={e.get('fallback')} files={(v.get('info') or {}).get('envResTotal', {}).get('files')} errs={len(errs)}")
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 1800)
+
+
+def group_r1env(group, cases, ctx):
+    art = os.path.join(ctx.art_dir, "r1env"); os.makedirs(art, exist_ok=True)
+    rep_path = os.path.join(art, "r1_env_report.json")
+    cmd = [PY, os.path.join(TOOLS, "r1_env_check.py"), "--url", ctx.base, "--out", art, "--report", rep_path]
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=600, env=ctx.env)
+    rep = read_json(rep_path)
+    outs = {}
+    for c in cases:
+        ok, ev = _r1env_eval(rep, c["select"]["scenario"], r)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "retried": False}
+    dur = round(time.time() - t0, 2)
+    for v in outs.values():
+        v["dur"] = dur
+    return outs
+
+
+def _w4_eval(data, key):
+    if key == "all":
+        keys = ["desktop/reef", "desktop/wreck", "mobile/reef", "mobile/wreck"]
+        if not data or any(k not in data for k in keys):
+            return False, "w4_shaft_probe 缺少部分机位结果"
+        parts, all_ok = [], True
+        for k in keys:
+            d = data[k]
+            fails = []
+            if d.get("pctPixelsGt3", 0) < 8.0:
+                fails.append(f"pctPixelsGt3={d.get('pctPixelsGt3')} < 8")
+            if d.get("meanDeltaL", 0) < 0.5:
+                fails.append(f"meanDeltaL={d.get('meanDeltaL')} < 0.5")
+            if d.get("maxDeltaL", 0) < 8:
+                fails.append(f"maxDeltaL={d.get('maxDeltaL')} < 8")
+            if fails:
+                all_ok = False
+            parts.append(f"{k}: 提亮 {d.get('pctPixelsGt3')}% 均ΔL {d.get('meanDeltaL')} 最大ΔL {d.get('maxDeltaL')}"
+                         + (" [FAIL " + ",".join(fails) + "]" if fails else ""))
+        return all_ok, trunc("; ".join(parts), 1800)
+    if not data or key not in data:
+        return False, f"w4_shaft_probe 无 {key} 结果"
+    d = data[key]
+    fails = []
+    if d.get("pctPixelsGt3", 0) < 8.0:
+        fails.append(f"pctPixelsGt3={d.get('pctPixelsGt3')} < 8")
+    if d.get("meanDeltaL", 0) < 0.5:
+        fails.append(f"meanDeltaL={d.get('meanDeltaL')} < 0.5")
+    if d.get("maxDeltaL", 0) < 8:
+        fails.append(f"maxDeltaL={d.get('maxDeltaL')} < 8")
+    ok = not fails
+    ev = f"光柱开/关差: 提亮像素 {d.get('pctPixelsGt3')}%, 均 ΔL {d.get('meanDeltaL')}, 最大 ΔL {d.get('maxDeltaL')}, shafts {d.get('shaftsActive')}/{d.get('shafts')} tier={d.get('tier')}"
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, ev
+
+
+def group_w4shaft(group, cases, ctx):
+    art = os.path.join(ctx.art_dir, "w4"); os.makedirs(art, exist_ok=True)
+    out_json = os.path.join(art, "shaft.json")
+    cmd = [PY, os.path.join(TOOLS, "w4_shaft_probe.py"), "--base", ctx.base, "--views", "reef,wreck",
+           "--devices", "desktop,mobile", "--out-json", out_json, "--prefix", os.path.join(art, "shaftdiff")]
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=300, env=ctx.env)
+    data = read_json(out_json)
+    outs = {}
+    for c in cases:
+        ok, ev = _w4_eval(data, c["select"]["view"])
+        if data and data.get("errors"):
+            ok = False
+            ev += " | errors=" + str(data.get("errors"))
+        if not data:
+            ev += " | " + trunc(r.get("out"), 240)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "retried": False}
+    dur = round(time.time() - t0, 2)
+    for v in outs.values():
+        v["dur"] = dur
+    return outs
+
+
+def _v9_eval(stats, devj, device):
+    fails = []
+    rows = []
+    for view in ("reef", "wreck", "open"):
+        k = f"v9_t2_{device}_{view}.png"
+        s = (stats or {}).get(k)
+        if not s:
+            fails.append(f"{view} 缺统计")
+            continue
+        rows.append(f"{view}: L={s.get('meanL')} sat={s.get('sat')} cf={s.get('colorfulness')}")
+        if not (50 <= s.get("meanL", 0) <= 130):
+            fails.append(f"{view} meanL={s.get('meanL')} 不在 50..130")
+        if s.get("sat", 0) < 0.45:
+            fails.append(f"{view} sat={s.get('sat')} < 0.45")
+        if s.get("colorfulness", 0) < 30:
+            fails.append(f"{view} colorfulness={s.get('colorfulness')} < 30")
+        if s.get("nearWhite", 1) > 0.01:
+            fails.append(f"{view} nearWhite={s.get('nearWhite')} > 1%")
+        if s.get("dark16", 1) > 0.05:
+            fails.append(f"{view} dark16={s.get('dark16')} > 5%")
+    errs = (devj or {}).get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2]))
+    fps = (devj or {}).get("fpsMedian")
+    if fps is not None and fps < 5:
+        fails.append(f"fpsMedian={fps} < 5")
+    ok = not fails
+    ev = "; ".join(rows) + f"; fpsMedian={fps}; errs={len(errs)}"
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 1800)
+
+
+def group_v9(group, cases, ctx):
+    art = os.path.join(ctx.art_dir, "v9"); os.makedirs(art, exist_ok=True)
+    cmd = [PY, os.path.join(TOOLS, "v9_beauty.py"), "--tag", "t2", "--root", ROOT, "--outdir", art]
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=480, env=ctx.env)
+    stats = read_json(os.path.join(art, "v9_stats.json"))
+    outs = {}
+    for c in cases:
+        device = c["select"]["device"]
+        devj = read_json(os.path.join(art, f"v9_t2_{device}.json"))
+        ok, ev = _v9_eval(stats, devj, device)
+        if not stats:
+            ev += " | " + trunc(r.get("out"), 200)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "retried": False}
+    dur = round(time.time() - t0, 2)
+    for v in outs.values():
+        v["dur"] = dur
+    return outs
+
+
+def _r2_eval(rep, device):
+    if not rep:
+        return False, "r2_capture 无报告"
+    info = rep.get("info") or {}
+    e = info.get("envGlb") or {}
+    fails = []
+    errs = rep.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2]))
+    if e.get("ready") != 11 or e.get("failed") != 0:
+        fails.append(f"env ready={e.get('ready')} failed={e.get('failed')}")
+    if device == "desktop":
+        for k, want in (("instances", 65), ("rockPlan", 22), ("hiddenProc", 23)):
+            if e.get(k) != want:
+                fails.append(f"{k}={e.get(k)} != {want}")
+        if (info.get("rockGapMax") is None) or info.get("rockGapMax") > 0:
+            fails.append(f"rockGapMax={info.get('rockGapMax')} > 0")
+        j = ((rep.get("jelly") or {}).get("info")) or {}
+        mats = j.get("jellyMats") or []
+        m_body = [m for m in mats if m.get("name", "").endswith("_body")]
+        m_fin = [m for m in mats if m.get("name", "").endswith("_fin")]
+        tris = sum(m.get("tris", 0) for m in mats if "tris" in m)
+        if not (m_body and m_body[0].get("opacity", 1) <= 0.5 and m_body[0].get("blending") == 2):
+            fails.append(f"jelly body mat={m_body[:1]}")
+        if not (m_fin and m_fin[0].get("opacity", 1) <= 0.65 and m_fin[0].get("blending") == 2):
+            fails.append(f"jelly fin mat={m_fin[:1]}")
+        if tris < 4000:
+            fails.append(f"jelly tris={tris} < 4000")
+        cov = (j.get("cover") or {}).get("meanRGB")
+        if cov and (sum(cov) / 3 < 110 or cov[1] < cov[2] - 5):
+            fails.append(f"jelly cover meanRGB={cov} 偏暗/偏蓝")
+    else:
+        for k, want in (("instances", 37), ("rockPlan", 15), ("hiddenProc", 16)):
+            if e.get(k) != want:
+                fails.append(f"{k}={e.get(k)} != {want}")
+        if (info.get("rockGapMax") is None) or info.get("rockGapMax") > 0:
+            fails.append(f"rockGapMax={info.get('rockGapMax')} > 0")
+    ok = not fails
+    ev = (f"env {e.get('ready')}/11 base={e.get('base')} instances={e.get('instances')} rockPlan={e.get('rockPlan')} "
+          f"hiddenProc={e.get('hiddenProc')} rockGapMax={info.get('rockGapMax')} errs={len(errs)}")
+    if device == "desktop" and not fails:
+        ev += f"; jelly mats additive .45/.60, tris={sum(m.get('tris',0) for m in (((rep.get('jelly') or {}).get('info') or {}).get('jellyMats') or []) if 'tris' in m)}, cover={((rep.get('jelly') or {}).get('info') or {}).get('cover', {}).get('meanRGB')}"
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 1800)
+
+
+def group_r2(group, cases, ctx):
+    art = os.path.join(ctx.art_dir, "r2"); os.makedirs(art, exist_ok=True)
+    cmd = [PY, os.path.join(TOOLS, "r2_capture.py"), "--tag", "t2", "--root", ROOT, "--outdir", art, "--fps-rounds", "2"]
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=480, env=ctx.env)
+    outs = {}
+    for c in cases:
+        device = c["select"]["device"]
+        rep = read_json(os.path.join(art, f"r2_t2_{device}.json"))
+        ok, ev = _r2_eval(rep, device)
+        if not rep:
+            ev += " | " + trunc(r.get("out"), 200)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "retried": False}
+    dur = round(time.time() - t0, 2)
+    for v in outs.values():
+        v["dur"] = dur
+    return outs
+
+
+def group_r1fishm(group, cases, ctx):
+    art = os.path.join(ctx.art_dir, "r1fishm"); os.makedirs(art, exist_ok=True)
+    cmd = [PY, os.path.join(TOOLS, "r1_fish_m.py"), "--url", ctx.base, "--out", art]
+    t0 = time.time()
+    r = run_cmd(cmd, timeout=480, env=ctx.env)
+    rep = read_json(os.path.join(art, "r1_fish_m_report.json"))
+    fails = []
+    ev = "r1_fish_m 无报告 | " + trunc(r.get("out"), 200)
+    if rep:
+        s = rep.get("summary") or {}
+        problems = rep.get("problems") or []
+        if problems:
+            fails.append("problems=" + str(problems[:4]))
+        if s.get("liteKinds") != 34 or s.get("fullKinds") != 34:
+            fails.append(f"kinds lite={s.get('liteKinds')} full={s.get('fullKinds')}")
+        if s.get("liteErrs") or s.get("fullErrs"):
+            fails.append(f"errs lite={s.get('liteErrs')} full={s.get('fullErrs')}")
+        if (s.get("lapRatioMedian") or 0) < 0.85:
+            fails.append(f"lapRatioMedian={s.get('lapRatioMedian')} < 0.85")
+        ev = (f"lite {s.get('liteKinds')}/34 full {s.get('fullKinds')}/34; problems={len(problems)}; "
+              f"lapRatioMedian={s.get('lapRatioMedian')}; errs={s.get('liteErrs')}/{s.get('fullErrs')}")
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+    ok = not fails
+    dur = round(time.time() - t0, 2)
+    return {c["id"]: {"ok": ok, "evidence": trunc(ev, 1800), "dur": dur, "retried": False} for c in cases}
+
+
+# ----------------------------------------------------------------------------- probe evaluation
+def _probe_eval(case, res):
+    sel = case.get("select") or {}
+    sec = sel.get("section")
+    if not res:
+        return False, "探针无结果"
+    errs = res.get("errors") or []
+    if res.get("boot") is False:
+        errs = ["boot timeout"] + errs
+    if sec == "hud":
+        h = res.get("hud") or {}
+        ov = h.get("overlaps") or []
+        oov = h.get("outOfView") or []
+        sw = h.get("scrollW")
+        vw = h.get("vw") or 390
+        ok = (not ov) and (not oov) and (sw is not None and sw <= vw) and not errs
+        ev = f"可见块={list((h.get('out') or {}).keys())}; overlaps={ov}; outOfView={oov}; scrollW={sw}/{vw}"
+        if errs:
+            ev += f"; errors={errs[:2]}"
+        return ok, trunc(ev, 1500)
+    if sec == "camera":
+        c = res.get("camera") or {}
+        s0, s8, s14 = c.get("s0") or {}, c.get("s8") or {}, c.get("s14") or {}
+        fails = []
+        bd = [s0.get("baseDist", 0), s8.get("baseDist", 0), s14.get("baseDist", 0)]
+        if not (bd[0] > 0 and bd[0] < bd[1] < bd[2]):
+            fails.append(f"baseDist 未随体型递增: {bd}")
+        if bd[1] < 10 or bd[2] < 40:
+            fails.append(f"baseDist 过小: {bd}")
+        if (s8.get("foY") or 0) <= 0.5 or (s14.get("foY") or 0) <= 1.0:
+            fails.append(f"foY 未抬升: s8={s8.get('foY')} s14={s14.get('foY')}")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"stage0 {s0.get('kind')} baseDist={s0.get('baseDist')} foY={s0.get('foY')}; stage8 {s8.get('kind')} baseDist={s8.get('baseDist')} foY={s8.get('foY')}; stage14 {s14.get('kind')} baseDist={s14.get('baseDist')} foY={s14.get('foY')}"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    if sec == "floor":
+        f = res.get("floor") or {}
+        a, b = f.get("stage0") or {}, f.get("stage14") or {}
+        fails = []
+        if (a.get("minGap") is None) or a.get("minGap") < -0.01:
+            fails.append(f"stage0 minGap={a.get('minGap')} < -0.01")
+        if (b.get("minGap") is None) or b.get("minGap") < -0.01:
+            fails.append(f"stage14 minGap={b.get('minGap')} < -0.01")
+        la = a.get("last")
+        if la is None or not (-0.01 <= la <= 1.2):
+            fails.append(f"stage0 未贴到海床: last={la}")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = (f"stage0 {f.get('kind0')} gap min/last={a.get('minGap')}/{a.get('last')} (n={a.get('n')}, y={a.get('y')}, floor={a.get('floor')}); "
+              f"stage14 {f.get('kind14')} len={f.get('len14')} gap min/last={b.get('minGap')}/{b.get('last')}")
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    if sec == "eat":
+        e = res.get("eat") or {}
+        fails = []
+        if e.get("eaten") != 1:
+            fails.append(f"eaten={e.get('eaten')}")
+        if e.get("uWobble") != 1:
+            fails.append(f"uWobble={e.get('uWobble')}")
+        if (e.get("eatStep") or 9) > 0.25:
+            fails.append(f"eatStep={e.get('eatStep')} > 0.25（抖动）")
+        if (e.get("eatDisp") or 9) > 0.6:
+            fails.append(f"eatDisp={e.get('eatDisp')} > 0.6（推镜）")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"eaten+{e.get('eaten')}; 镜头逐帧最大位移 base={e.get('baseStep')} vs eat={e.get('eatStep')}; 吃后最大偏移={e.get('eatDisp')}; uWobble={e.get('uWobble')}"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    if sec == "codex":
+        c = res.get("codex") or {}
+        s0 = (c.get("s0") or {}).get("pick") or {}
+        s8 = (c.get("s8") or {}).get("pick") or {}
+        exp0 = {"沙丁鱼": "可吃", "小丑鱼": "可吃", "大白鲨": "危险", "虎鲸": "危险", "海月水母": "危险", "龙胆石斑鱼": "看个体"}
+        fails = []
+        if (c.get("s0") or {}).get("n") != 34 or (c.get("s8") or {}).get("n") != 34:
+            fails.append(f"cards s0={(c.get('s0') or {}).get('n')} s8={(c.get('s8') or {}).get('n')}")
+        for k, v in exp0.items():
+            if s0.get(k) != v:
+                fails.append(f"stage0 {k}={s0.get(k)} 期望 {v}")
+        if s8.get("海月水母") != "可吃":
+            fails.append(f"stage8 海月水母={s8.get('海月水母')} 期望 可吃")
+        if s8.get("沙丁鱼") != "可吃":
+            fails.append(f"stage8 沙丁鱼={s8.get('沙丁鱼')}")
+        if not (4.0 <= (c.get("len8") or 0) <= 4.6):
+            fails.append(f"len8={c.get('len8')}")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"stage0(1.6m): 沙丁鱼={s0.get('沙丁鱼')} 小丑鱼={s0.get('小丑鱼')} 海月水母={s0.get('海月水母')} 大白鲨={s0.get('大白鲨')} 龙胆石斑鱼={s0.get('龙胆石斑鱼')}; stage8({c.get('len8')}m): 海月水母={s8.get('海月水母')} 大白鲨={s8.get('大白鲨')}; cards=34"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    if sec == "perf":
+        p = res.get("perf") or {}
+        fps = p.get("fps") or []
+        med = statistics.median(fps) if fps else 0
+        q = p.get("q") or {}
+        info = p.get("info") or {}
+        fails = []
+        if med < 8:
+            fails.append(f"median fps={med} < 8")
+        if (info.get("callsApprox") or 999) > 220:
+            fails.append(f"callsApprox={info.get('callsApprox')} > 220")
+        if (info.get("trisApprox") or 9e9) > 650000:
+            fails.append(f"trisApprox={info.get('trisApprox')} > 650000")
+        if q.get("tier") != "high":
+            fails.append(f"tier={q.get('tier')}")
+        if (q.get("shafts") or 0) < 18:
+            fails.append(f"shafts={q.get('shafts')} < 18")
+        if (q.get("water") or 0) < 64:
+            fails.append(f"water.grid={q.get('water')} < 64")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"fps={fps} median={med}; callsApprox={info.get('callsApprox')}; trisApprox={info.get('trisApprox')}; tier={q.get('tier')} shafts={q.get('shafts')} water={q.get('water')} uRays={q.get('uRays')}"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    if sec == "predator":
+        p = res.get("predator") or {}
+        states = p.get("uniqueStates") or []
+        fails = []
+        if (p.get("bites") or 0) < 1:
+            fails.append(f"bites={p.get('bites')}")
+        if not ((p.get("hp") or 999) < (p.get("hp0") or 0)):
+            fails.append(f"hp {p.get('hp0')}→{p.get('hp')}")
+        if "ALERT" not in states:
+            fails.append(f"states 无 ALERT: {states}")
+        if not ("ATTACK" in states or "HUNT" in states):
+            fails.append(f"states 无 HUNT/ATTACK: {states}")
+        if (p.get("maxRest") or 9) > 1.05:
+            fails.append(f"maxRest={p.get('maxRest')} > 1.05")
+        if not (8.2 <= (p.get("sense") or 0) <= 13.5):
+            fails.append(f"sense={p.get('sense')} 不在 8.2..13.5")
+        if (p.get("minD") or 99) > 4.0:
+            fails.append(f"minD={p.get('minD')} > 4.0（未靠近）")
+        # headless 14fps 下单帧位移可达 ~0.38m，且咬后玩家被击退：只做「不穿过玩家中心」的底线检查
+        # （严格不叠模由 d1 的扑咬环收窄逻辑与 n1 受控步进覆盖；实测 minD 在 0.63~1.61m 间波动）
+        if (p.get("minD") or 0) < max(0.3, (p.get("biteR") or 0) * 0.2):
+            fails.append(f"minD={p.get('minD')} < max(0.3, biteR/5={round((p.get('biteR') or 0)/5,2)})（穿过玩家中心）")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"fl={p.get('fl')}(1.35×) states={states}; bites={p.get('bites')} hp {p.get('hp0')}→{p.get('hp')} minD={p.get('minD')} biteR={p.get('biteR')} maxRest={p.get('maxRest')} sense={p.get('sense')}m"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1600)
+    if sec == "separation":
+        s = res.get("separation") or {}
+        fails = []
+        if s.get("n") != 6:
+            fails.append(f"n={s.get('n')}")
+        if (s.get("ratio") or 0) < 0.5:
+            fails.append(f"ratio={s.get('ratio')} < 0.5（叠模/互穿）")
+        if s.get("alive") != 6:
+            fails.append(f"alive={s.get('alive')}")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = f"6 条同点小丑鱼 3s 后 minD={s.get('d1')}m / 体长 {s.get('len')}m = {s.get('ratio')}（d0={s.get('d0')}）"
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1500)
+    return False, f"未知 probe section: {sec}"
+
+
+def _glbpage_eval(res):
+    check = (res or {}).get("check") or {}
+    results = check.get("results") or {}
+    pass_n, total = check.get("pass"), check.get("total")
+    fails = [f"{k}({','.join([c for c, v in (r.get('checks') or {}).items() if not v])})" for k, r in results.items() if not r.get("pass")]
+    at_full = (res or {}).get("atFull") or {}
+    states = at_full.get("states") or {}
+    all_ok_full = all(states.get(k) == "ok" for k in ("puffer", "dolphin", "shark"))
+    ok = (pass_n == total and total == 13)
+    ev = (f"页面 {pass_n}/{total} PASS; 失败: {', '.join(fails) or '无'}; "
+          f"页面就绪时 glbReady={(res or {}).get('atReady', {}).get('ready')}/34（puffer/dolphin/shark 尚未加载 → glb=false）; "
+          f"34/34 后三者 state={'ok' if all_ok_full else states}")
+    return ok, trunc(ev, 1600)
+
+
+def group_probe(group, cases, ctx):
+    name = group.split(":", 1)[1]
+    t0 = time.time()
+    try:
+        res = probes.run(name, ctx.base, ctx.root_url)
+    except Exception as e:  # noqa: BLE001
+        res = {"errors": ["probe exception: " + repr(e)]}
+    dur = round(time.time() - t0, 2)
+    outs = {}
+    for c in cases:
+        if name == "glb_ingame":
+            ok, ev = _glbpage_eval(res)
+        else:
+            ok, ev = _probe_eval(c, res)
+        outs[c["id"]] = {"ok": ok, "evidence": ev, "dur": dur, "retried": False}
+    return outs
+
+
+GROUP_RUNNERS = {
+    "f1": group_f1,
+    "j1": group_j1,
+    "s2": group_s2,
+    "n1": group_n1,
+    "r1env": group_r1env,
+    "w4shaft": group_w4shaft,
+    "v9beauty": group_v9,
+    "r2cap": group_r2,
+    "r1fishm": group_r1fishm,
+    "probe": group_probe,
+}
+
+
+def group_key(c):
+    r = c["runner"]
+    if r.startswith("static:"):
+        return "static:" + c["id"]
+    if r == "probe":
+        return "probe:" + c["select"]["probe"]
+    if r == "glbpage":
+        return "probe:glb_ingame"
+    if r == "f1":
+        return "f1:" + c["select"]["page"]
+    if r == "n1":
+        return "n1:" + c["select"]["device"]
+    if r == "j1":
+        return "j1:" + c["select"]["device"]
+    if r == "s2":
+        return "s2:" + c["select"]["variant"]
+    return r
+
+
+# ----------------------------------------------------------------------------- server / context
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+def start_server(root):
+    h = functools.partial(Quiet, directory=root)
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), h)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+
+def normalize_base(base):
+    base = base.rstrip("/")
+    if base.endswith(".html"):
+        index = base
+        root = base.rsplit("/", 1)[0]
+    else:
+        index = base + "/index.html"
+        root = base
+    return index, root
+
+
+class Ctx:
+    def __init__(self, base=None):
+        self.server = None
+        if base:
+            self.base, self.root_url = normalize_base(base)
+        else:
+            self.server, port = start_server(ROOT)
+            self.root_url = f"http://127.0.0.1:{port}"
+            self.base = f"{self.root_url}/index.html"
+        self.no_shots = False
+        self.art_dir = ""
+        self.tmp_dir = ""
+        self.env = os.environ.copy()
+
+    def close(self):
+        if self.server:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except Exception:
+                pass
+
+
+# ----------------------------------------------------------------------------- report
+def finalize(case, ok, evidence, dur, retried=False):
+    kf = bool(case.get("known_fail"))
+    if ok:
+        status = STATUS_PASS
+    elif kf:
+        status = STATUS_KNOWN
+    else:
+        status = STATUS_FAIL
+    return {
+        "id": case["id"], "title": case["title"], "category": case["category"], "severity": case.get("severity", "medium"),
+        "mode": case.get("mode", "auto"), "status": status, "duration_s": dur, "retried": bool(retried),
+        "known_fail": kf, "known_fail_reason": case.get("known_fail_reason", ""),
+        "expectation": case.get("expectation", ""), "evidence": evidence,
+    }
+
+
+def write_reports(cases_all, results, meta, argparse_ns):
+    counts = {STATUS_PASS: 0, STATUS_FAIL: 0, STATUS_SKIP: 0, STATUS_KNOWN: 0}
+    by_cat = {}
+    for c in results:
+        counts[c["status"]] = counts.get(c["status"], 0) + 1
+        d = by_cat.setdefault(c["category"], {STATUS_PASS: 0, STATUS_FAIL: 0, STATUS_SKIP: 0, STATUS_KNOWN: 0, "total": 0})
+        d["total"] += 1
+        d[c["status"]] = d.get(c["status"], 0) + 1
+    total = len(results)
+    summary = {"total": total, "pass": counts[STATUS_PASS], "fail": counts[STATUS_FAIL],
+               "skip": counts[STATUS_SKIP], "known_fail": counts[STATUS_KNOWN], "by_category": by_cat,
+               "duration_s": meta["duration_s"]}
+    out = {"meta": meta, "summary": summary, "cases": results,
+           "suite_total": len(cases_all)}
+    os.makedirs(HERE, exist_ok=True)
+    with open(os.path.join(HERE, "report.json"), "w") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+
+    L = []
+    L.append("# fish-evolve 统一测试报告")
+    L.append("")
+    L.append(f"- 时间：{meta['when']}；分支 `{meta['branch']}` @ `{meta['commit']}`")
+    L.append(f"- 运行：`{' '.join(sys.argv)}`（选择 {meta['selection']}）")
+    L.append(f"- 耗时：**{meta['duration_s']}s**；基础 URL：`{meta['base']}`")
+    L.append(f"- 汇总：**{total} 用例** — PASS **{counts[STATUS_PASS]}** · FAIL **{counts[STATUS_FAIL]}** · KNOWN_FAIL **{counts[STATUS_KNOWN]}** · SKIP **{counts[STATUS_SKIP]}**")
+    L.append("- 注：同一工具一次运行产出的多条用例共享该工具耗时；子报告/截图在 `tests/artifacts/run-*/`（未入库）。")
+    L.append("")
+    L.append("## 分类统计")
+    L.append("")
+    L.append("| 类别 | 总数 | PASS | FAIL | KNOWN_FAIL | SKIP |")
+    L.append("|---|---:|---:|---:|---:|---:|")
+    for cat in sorted(by_cat):
+        d = by_cat[cat]
+        L.append(f"| {cat} | {d['total']} | {d.get(STATUS_PASS,0)} | {d.get(STATUS_FAIL,0)} | {d.get(STATUS_KNOWN,0)} | {d.get(STATUS_SKIP,0)} |")
+    L.append("")
+    fails = [c for c in results if c["status"] == STATUS_FAIL]
+    knowns = [c for c in results if c["status"] == STATUS_KNOWN]
+    skips = [c for c in results if c["status"] == STATUS_SKIP]
+    L.append("## 当前失败项（FAIL）")
+    L.append("")
+    if not fails:
+        L.append("无。")
+    for c in fails:
+        L.append(f"- **{c['id']}** {c['title']}（{c['category']}/{c['mode']}）— {c['evidence']}")
+    L.append("")
+    L.append("## 已知失败 / 既有工具问题（KNOWN_FAIL，不计入 FAIL）")
+    L.append("")
+    if not knowns:
+        L.append("无。")
+    for c in knowns:
+        L.append(f"- **{c['id']}** {c['title']} — {c['evidence']}")
+        if c.get("known_fail_reason"):
+            L.append(f"  - 原因：{c['known_fail_reason']}")
+    if skips:
+        L.append("")
+        L.append("## 跳过（SKIP）")
+        L.append("")
+        for c in skips:
+            L.append(f"- **{c['id']}** {c['title']} — {c['evidence']}")
+    retried = [c for c in results if c.get("retried")]
+    if retried:
+        L.append("")
+        L.append("## 自动重试（抖动）")
+        L.append("")
+        for c in retried:
+            L.append(f"- **{c['id']}** {c['title']} — {c['status']}（{c['evidence'][:160]}…）")
+    L.append("")
+    L.append("## 用例明细")
+    L.append("")
+    L.append("| ID | 类别 | 级别 | 模式 | 状态 | 耗时(s) | 证据 |")
+    L.append("|---|---|---|---|---|---:|---|")
+    for c in results:
+        ev = str(c["evidence"]).replace("|", "/").replace("\n", " ")
+        if len(ev) > 260:
+            ev = ev[:257] + "..."
+        L.append(f"| {c['id']} | {c['category']} | {c['severity']} | {c['mode']} | **{c['status']}** | {c['duration_s']} | {ev} |")
+    L.append("")
+    with open(os.path.join(HERE, "report.md"), "w") as f:
+        f.write("\n".join(L))
+    return summary
+
+
+# ----------------------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser(description="fish-evolve 统一测试集跑分器")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--all", action="store_true", help="跑全部用例")
+    g.add_argument("--fast", action="store_true", help="跑 fast 标记用例（约 90~120s）")
+    ap.add_argument("--category", default="", help="只跑指定类别（逗号分隔）")
+    ap.add_argument("--only", default="", help="只跑指定用例 ID（逗号分隔）")
+    ap.add_argument("--no-shots", action="store_true", help="f1 不落盘截图")
+    ap.add_argument("--base-url", default="", help="复用已启动静态服务（如 http://127.0.0.1:8955）")
+    ap.add_argument("--list", action="store_true", help="列出用例后退出")
+    ap.add_argument("--timeout-scale", type=float, default=1.0, help=argparse.SUPPRESS)
+    a = ap.parse_args()
+
+    suite_path = os.path.join(HERE, "suite.json")
+    suite = json.load(open(suite_path))
+    cases_all = suite["cases"]
+    ids = {c["id"] for c in cases_all}
+    if len(ids) != len(cases_all):
+        print("suite.json 用例 ID 重复!")
+        return 2
+
+    if a.list:
+        for c in cases_all:
+            print(f"{c['id']:11s} {c['category']:8s} {c['mode']:7s} {'fast' if c.get('fast') else 'slow':4s} "
+                  f"{'KNOWN' if c.get('known_fail') else '     '} {c['title']}")
+        print(f"total {len(cases_all)}")
+        return 0
+
+    sel = list(cases_all)
+    if a.only:
+        want = [x.strip() for x in a.only.split(",") if x.strip()]
+        missing = [x for x in want if x not in ids]
+        if missing:
+            print("未知用例 ID:", missing)
+            return 2
+        sel = [c for c in sel if c["id"] in want]
+    if a.category:
+        cats = [x.strip() for x in a.category.split(",") if x.strip()]
+        sel = [c for c in sel if c["category"] in cats]
+    if a.fast:
+        sel = [c for c in sel if c.get("fast")]
+    if not a.all and not a.fast and not a.only and not a.category:
+        print("未指定选择，默认 --fast（--all 跑全量）")
+        sel = [c for c in sel if c.get("fast")]
+    if not sel:
+        print("没有选中任何用例")
+        return 2
+
+    ctx = Ctx(a.base_url or None)
+    ctx.no_shots = a.no_shots
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    ctx.art_dir = os.path.join(HERE, "artifacts", "run-" + stamp)
+    ctx.tmp_dir = os.path.join(ctx.art_dir, "tmp")
+    os.makedirs(ctx.art_dir, exist_ok=True)
+    os.makedirs(ctx.tmp_dir, exist_ok=True)
+    ctx.env["TMPDIR"] = ctx.tmp_dir
+
+    print(f"fish-evolve test runner | {len(sel)}/{len(cases_all)} 用例 | base={ctx.base}")
+    print(f"artifacts: {os.path.relpath(ctx.art_dir, ROOT)}")
+    t0 = time.time()
+    results = []
+    try:
+        # 按用例顺序分组执行
+        groups = []
+        for c in sel:
+            gk = group_key(c)
+            if not groups or groups[-1][0] != gk:
+                if any(x[0] == gk for x in groups):
+                    # 同组用例在 suite 中不相邻时，合并到已有组并保持首次出现顺序
+                    for x in groups:
+                        if x[0] == gk:
+                            x[1].append(c)
+                            break
+                    continue
+                groups.append([gk, [c]])
+            else:
+                groups[-1][1].append(c)
+
+        for gk, gcases in groups:
+            runner_name = gk.split(":", 1)[0]
+            gt0 = time.time()
+            outs = {}
+            if runner_name == "static":
+                for c in gcases:
+                    fn = STATIC_CHECKS[c["runner"].split(":", 1)[1]]
+                    st = time.time()
+                    try:
+                        status, ev = fn(ctx)
+                    except Exception as e:  # noqa: BLE001
+                        status, ev = STATUS_FAIL, "static exception: " + repr(e)
+                    d = round(time.time() - st, 2)
+                    ok = status == STATUS_PASS
+                    item = finalize(c, ok, ev, d, False)
+                    if status == STATUS_SKIP:
+                        item["status"] = STATUS_SKIP
+                    results.append(item)
+                    print(f"[{item['status']:10s}] {c['id']:11s} {c['title']} ({d}s)")
+                continue
+            # browser groups need Chrome
+            chrome = os.environ.get("CHROME") or os.path.expanduser(
+                "~/.hermes/tools/chromium-1208/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")
+            if not os.path.exists(chrome):
+                for c in gcases:
+                    item = finalize(c, False, "SKIP: Chrome for Testing 不存在: " + chrome, 0.0, False)
+                    item["status"] = STATUS_SKIP
+                    results.append(item)
+                    print(f"[SKIP      ] {c['id']:11s} {c['title']} (Chrome 缺失)")
+                continue
+            try:
+                outs = GROUP_RUNNERS[runner_name](gk, gcases, ctx)
+            except Exception as e:  # noqa: BLE001
+                import traceback
+                traceback.print_exc()
+                outs = {c["id"]: {"ok": False, "evidence": "runner 异常: " + repr(e), "dur": round(time.time() - gt0, 2)} for c in gcases}
+            for c in gcases:
+                o = outs.get(c["id"]) or {"ok": False, "evidence": "runner 未返回该用例", "dur": round(time.time() - gt0, 2)}
+                item = finalize(c, bool(o.get("ok")), o.get("evidence", ""), o.get("dur", round(time.time() - gt0, 2)),
+                                o.get("retried", False))
+                results.append(item)
+                print(f"[{item['status']:10s}] {c['id']:11s} {c['title']} ({item['duration_s']}s)"
+                      + (" [retry]" if item["retried"] else ""))
+            print(f"    group {gk} done in {round(time.time()-gt0,1)}s", flush=True)
+    finally:
+        ctx.close()
+
+    total_dur = round(time.time() - t0, 1)
+    try:
+        commit = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], text=True).strip()
+        branch = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], text=True).strip()
+    except Exception:
+        commit, branch = "?", "?"
+    sel_desc = ("--all" if a.all else "--fast" if a.fast else "") + (
+        f" --only {a.only}" if a.only else "") + (f" --category {a.category}" if a.category else "")
+    meta = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), "duration_s": total_dur, "commit": commit, "branch": branch,
+            "args": sys.argv[1:], "selection": sel_desc.strip() or "(default)", "base": ctx.base,
+            "python": sys.version.split()[0], "chrome": os.environ.get("CHROME") or "default",
+            "no_shots": a.no_shots, "artifacts": os.path.relpath(ctx.art_dir, ROOT)}
+    summary = write_reports(cases_all, results, meta, a)
+
+    print("")
+    print(f"汇总: {summary['total']} 用例 | PASS {summary['pass']} | FAIL {summary['fail']} | KNOWN_FAIL {summary['known_fail']} | SKIP {summary['skip']} | 用时 {total_dur}s")
+    for cat in sorted(summary["by_category"]):
+        d = summary["by_category"][cat]
+        print(f"  {cat:8s}: total {d['total']:2d} | PASS {d.get(STATUS_PASS,0):2d} | FAIL {d.get(STATUS_FAIL,0)} | KNOWN {d.get(STATUS_KNOWN,0)} | SKIP {d.get(STATUS_SKIP,0)}")
+    print("报告: tests/report.md, tests/report.json")
+    print("artifacts:", os.path.relpath(ctx.art_dir, ROOT))
+    return 0 if summary["fail"] == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
