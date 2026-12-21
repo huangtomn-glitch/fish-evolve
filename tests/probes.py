@@ -139,6 +139,8 @@ EAT_JS = r"""(async () => {
   };
   const step = (arr) => { let m = 0; for (let i=1;i<arr.length;i++){ const d = Math.hypot(arr[i][0]-arr[i-1][0], arr[i][1]-arr[i-1][1], arr[i][2]-arr[i-1][2]); if (d > m) m = d; } return m; };
   const base = await sample(450);
+  // 清掉玩家 9m 内的野生鱼：否则采样窗口里「顺手吞了一条路过的鱼」会让 eaten +2（COMBAT-005 偶发 FAIL）
+  for (const o of E.fishSys.list.slice()) { if (o !== P.f && Math.hypot(o.x - P.x, o.z - P.z) < 9) E.fishSys.remove(o); }
   const eaten0 = P.eaten;
   const f = E.spawnAt('sardine', 1.0, P.x + 0.8, P.y, -1, P.z);
   const before = E.camera.position.clone();

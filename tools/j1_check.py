@@ -80,8 +80,15 @@ HARNESS = r"""
   H.jawProbe = function (thr) {
     thr = thr === undefined ? 24 : thr;
     const f = H.target; if (!f || !f.jaw) return { err: 'no jaw' };
-    f.jaw.value = 0; H.render(); const a = H.grab();
-    f.jaw.value = 1; H.render(); const b = H.grab();
+    // 画布读回偶发拿到同一帧（diff=0，手机页 6 种里偶发 1 种 angler）→ 每帧多渲染一次 + diff=0 时重试一次
+    let a, b;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      f.jaw.value = 0; H.render(); H.render(); a = H.grab();
+      f.jaw.value = 1; H.render(); H.render(); b = H.grab();
+      let dd0 = 0; const d0 = a.data, e0 = b.data;
+      for (let k = 0; k < d0.length; k += 4 * 97) dd0 += Math.abs(d0[k] - e0[k]) + Math.abs(d0[k + 1] - e0[k + 1]) + Math.abs(d0[k + 2] - e0[k + 2]);
+      if (dd0 > 0) break;
+    }
     f.jaw.value = 0; H.render();
     const W = a.width, Hh = a.height, d = a.data, e = b.data, V = new THREE.Vector3();
     V.set(f.x + f.len / 2, 2, 0).project(C); const headX = (V.x * 0.5 + 0.5) * W;

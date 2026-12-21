@@ -85,17 +85,24 @@ HARNESS = r"""
   H.sil = function (thr) {
     thr = thr === undefined ? 30 : thr;
     const f = H.target;
-    f.root.visible = true; H.render(); const a = H.grab();
-    f.root.visible = false; H.render(); const b = H.grab();
-    f.root.visible = true;
-    const W = a.width, Hh = a.height, d = a.data, e = b.data, mask = new Uint8Array(W * Hh);
-    let x0 = W, x1 = -1, y0 = Hh, y1 = -1, cnt = 0;
-    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
-      const k = (y * W + x) * 4;
-      const df = Math.abs(d[k] - e[k]) + Math.abs(d[k + 1] - e[k + 1]) + Math.abs(d[k + 2] - e[k + 2]);
-      if (df > thr) { mask[y * W + x] = 1; cnt++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const W0 = R.domElement.width, H0 = R.domElement.height;
+    let a, b, mask, x0, x1, y0, y1, cnt;
+    // 可见性轮廓 = 「显示目标帧」-「隐藏目标帧」。WebGL 画布 drawImage 读回在个别帧会拿到同一帧（轮廓 0 像素，
+    // 手机 390×844 上 34 种里偶发 4~6 种）→ 每帧多渲染一次 + 轮廓为 0 时整段重试一次
+    for (let attempt = 0; attempt < 2; attempt++) {
+      f.root.visible = true; H.render(); H.render(); a = H.grab();
+      f.root.visible = false; H.render(); H.render(); b = H.grab();
+      const W = a.width, Hh = a.height, d = a.data, e = b.data;
+      mask = new Uint8Array(W * Hh); x0 = W; x1 = -1; y0 = Hh; y1 = -1; cnt = 0;
+      for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+        const k = (y * W + x) * 4;
+        const df = Math.abs(d[k] - e[k]) + Math.abs(d[k + 1] - e[k + 1]) + Math.abs(d[k + 2] - e[k + 2]);
+        if (df > thr) { mask[y * W + x] = 1; cnt++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (cnt > 0 || attempt === 1) break;
     }
-    H._img = a; H._bg = b; H._mask = mask; H._mk = { W: W, H: Hh, x0: x0, x1: x1, y0: y0, y1: y1, cnt: cnt };
+    f.root.visible = true;
+    H._img = a; H._bg = b; H._mask = mask; H._mk = { W: W0, H: H0, x0: x0, x1: x1, y0: y0, y1: y1, cnt: cnt };
     return H._mk;
   };
   // 鳍像素探针（raw 渲染）：隐藏鳍材质网格 → 差分得到鳍覆盖，按身体投影后缘 (bodyX[0]) 切出尾鳍像素

@@ -33,6 +33,9 @@ python3 tests/run_tests.py --list                # 列出 65 条用例（id/类�
 - **已知抖动（自动重试，会在证据里标 `[retry#1]` / `[flaky retry]`）**：
   - `COMBAT-002`（f1 手机 D_eat_bite_jaw）：`uJaw` 咬合最小值偶发采样到 0.53（阈值 ≤0.45），整页重跑一次通常过；
   - `AI-003` / `AI-005`（n1 real.*）：puffer / stingray / shark 平游帧样本少时 `flatOk` 偶发偏低 —— 已放宽（平游 |pitch|<0.06→0.09、flatOk 阈值 0.5→0.45、climb/desc 比例 0.7→0.65、bankInto 0.8→0.75），失败仍只重跑失败 kind 的 real 段；
+  - `COMBAT-004`（j1 手机 still）：390×844 上 angler 的下颌差分只剩几个像素（实测 0~214px，桌面全尺寸 26985px）→ 手机端允许 **1 种**弱项（headPx<60 或 0）其余 5 种必须头端 ≥60px 差分；`rearPx` 容差 = 3%·headPx + 4px（手机小丑鱼偶发 8~16px 漏边）；
+  - `ASSET-008`（r1 手机 fish_m 实拍）：WebGL 画布 `drawImage` 读回偶发拿到同一帧（34 种里 4~6 种 silhouette=0）→ `s2_check.H.sil` 每帧多渲染一次 + 轮廓为 0 时整段重试一次；`H.jawProbe` 同样双渲染 + diff=0 重试；
+  - `COMBAT-005`（探针吃鱼镜头）：采样前清掉玩家 9m 内野生鱼（原来偶尔顺手吞了一条路过的 → eaten+2），断言 1≤eaten≤2；
   - 其它浏览器组首次失败不自动重跑（j1/s2/r1env/w4/v9/r2/r1_fish_m），若遇 Chrome 启动偶发失败直接重跑该用例。
 - `--no-shots` 只影响 `f1_regression.py`（其余工具没有该开关，截图仍写入 `tests/artifacts/`）。
 

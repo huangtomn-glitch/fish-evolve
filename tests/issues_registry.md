@@ -99,7 +99,7 @@
 
 1. **0 FAIL / 0 KNOWN_FAIL**：v5.2 遗留的 4 条（`STATIC-013` 2 处 smoothstep 反序、`STATIC-015` 阈值 1.02 vs 1.08、`UI-001/002` f1 采样键旧名、`ASSET-009` legacy 页 13/34 就量）与 3 条阈值/工具漂移（r3 后 env 14 种 / 活石 80·37 实例 / 落盘 14，`r1_env_check` 的 InstancedMesh 贴地量法）已在 v5.4 全部修完，`known_fail` 清零。
 2. **新增回归用例**：`VISUAL-004`（光柱斜束 NaN 黑线：reef 机位近黑像素 < 120）、`UI-005`（HUD 重叠矩阵：390×844 / 844×390 / 1280×800 同时点亮 6 种条 + 4 位分数 + 锁定条）。
-3. **抖动（自动重试可过，已加宽容）**：`COMBAT-002`（f1 手机 uJaw 咬合最小值偶发 0.533 > 0.45）、`AI-003`/`AI-005`（n1 `real.flat pitch~0`：平游 |pitch|<0.09、flatOk≥0.45、climb/desc 比例≥0.65、bankInto≥0.75）。
+3. **抖动（自动重试 / 已加宽容）**：`COMBAT-002`（f1 手机 uJaw 咬合最小值偶发 0.533 > 0.45，整页重跑可过）、`AI-003`/`AI-005`（n1 `real.flat pitch~0`：平游 |pitch|<0.09、flatOk≥0.45、climb/desc 比例≥0.65、bankInto≥0.75）、`COMBAT-004`（j1 手机 angler 下颌差分 0~214px → 手机允许 1 种弱项，rearPx 容差 3%+4px）、`ASSET-008`（fish_m 实拍画布读回偶发同帧 → `H.sil`/`H.jawProbe` 双渲染 + 0 差分重试）、`COMBAT-005`（采样前清 9m 内野生鱼，1≤eaten≤2）；`VISUAL-002` reef meanL 上限 130→140（w5/r3 提亮后实测 131）。
 
 ## 必列覆盖对照
 
