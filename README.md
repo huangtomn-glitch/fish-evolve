@@ -325,3 +325,18 @@
 - **Gerstner 逆映射（c）**：`reefwater.js` 片段在求相位前做 3 次不动点迭代 `q0=p; q←p−Σ dir·Q·A·cos(phase(q))`（p=位移后世界 xz），法线/crest 改用 q；Node 同参校验：残余位移 max 7.33m / mean 2.48m（0 次）→ 2 次 max 0.93m → **3 次 max 0.41m / mean 0.02m**。
 - **顶点注入 + 水面着色器（d）**：`?q=high&lite=1`（手机 `assets/fish_m` 34/34 + `assets/env_m` 7/7）水面 high 封顶 48×48/2/2，玩家 glb 同时带 uJaw + 体波、NPC glb 9/9 带 wave，`renderer.info.programs=40`，零报错/零着色器警告；默认手机页（无 `?q`）auto→medium→headless fps<28 4s 自动降 low 正常、零报错。
 - **验收文件**：`shots2/f1_regression.md` / `f1_regression.json`、`f1_desk_start.png`、`f1_mob_start.png`、`f1_desk_codex.png`、`f1_mob_codex.png`、`f1_mobile_high_lite.png`；`min/main.js`、`min/reefwater.js` 已重压（node --check 通过）。
+
+## d1：掠食者主动猎杀玩家（分支 fish/d1）
+
+用户反馈「捕食者压根就不会来吃，看到我了也不会攻击」→ 读 AI 代码 + 改前/改后实测定位到 5 个原因（详见 `shots2/d1_report.md`）：① 追击速度 = 玩家阶段速度 × 0.76/0.88，玩家正常游动永远追不上（改前按住 W 直游，狮子鱼 0.9s 就放弃）；② `4s / 10.5m` 就放弃并 ESCAPE 游走，重新发现只在 7.2m 内；③ 发现距离固定 7.2m；④ 咬后 `_restT` 1.6s 且咬完立刻清追击；⑤ 隐藏几何 bug：防重叠环（0.46×掠食者+0.44×玩家）比咬中半径（0.32×掠食者+0.28×玩家+0.3）大，体型越大差越多（stage8：环 4.48m > 咬中 3.30m → 大鱼被顶在嘴够不着的地方，改前 12s 追 0 咬）。
+
+- **改动（仅 `main.js` 掠食者 AI / 刷鱼节奏，`min/main.js` 已重压）**：
+  - 可猎阈值 1.08→**1.02**（`PRED_EDIBLE_K`）；发现距离 `predVision(fl)=clamp(8.2+fl,8.2,13.5)` m（隐蔽仍 × 地形/速度倍率 ≤1）；发现即 **ALERT 0.4s → CHASE → ATTACK**（<3.6m）。
+  - 追击速度 0.96× / 1.06×（d<4.5m）+ 每 2.2s 一次 0.34s 爆发；放弃条件 4s/10.5m → **8s/14m**，随后在最后目击点 **SEARCH 2.5s**（1.6×巡游速）→ 0.9s 冷却回巡逻；隐蔽/进石头后/出视野一时丢失同样进 SEARCH（贴脸 <2.2m 才立刻重新咬住）。
+  - 咬后冷却 `_restT` 1.6→**1.0s**（`_burstCd` 1.2s 保底）；伤害公式不变（stage0 单口 6–11，阶段 1 要 10–14 口才死）；扑咬时防重叠环收窄到 `咬中半径−0.1m`（修 ⑤；非扑咬保持原环）。
+  - 不可吃大鱼（0.92–1.02× 玩家）：d<4.5m 转身、缓慢逼近示威（ALERT，只顶不咬），原 1.2s 领地 ATTACK 驱赶保留。
+  - 刷鱼器：`predT` 5.5–8.5→**4.2–6.5s**（+~30%）、上限 2→**3**、刷出位置改到**玩家周围 9–18m 朝玩家游来**、72% 从 16 种肉食性 `PRED_HUNTERS` 里挑；开局 **safeT 5.0s** 安全期（期间不主动猎杀，首条掠食者 5.0s 刷出）。
+  - 冷却计时移到每帧循环顶部（原先只在掠食分支递减，鱼转去捕食 NPC 时 `_restT` 会冻结）。
+- **实测（shot.py 真实 index.html，1440×900 ANGLE Metal，全部零 console/page 报错）**：3 条掠食者刷在 6m、stage0 玩家不动 30s → **13 咬 HP 100→0**（22.5 game s；改前 6 咬 HP→54 或 2 咬），ALERT 5.49s→首咬 6.04s，单条咬间隔 ≈2.8 game s，`maxRest` 1.0；自然刷鱼 30s 挂机 → 3 条掠食者（10.7–17.2m）**10 咬 HP→35**（改前 1 咬 HP→93）；冲刺甩掉 → **0 咬**、2.81s 进 SEARCH、5.63s 回 IDLE（间距 5.5→74m）；只按 W 直游 → 8.5s 追丢、0 咬；隐蔽 → 探测半径 10.36→**8.63m**（开阔/静止 ×0.833），9.32m 处隐蔽不被发现、6.73m 被发现；stage8 玩家 4.31m：狮子鱼 0.55×/海鳗 0.80×/梭鱼 0.86× **0 咬**（逃跑），0.985× 仅 ALERT+驱赶 0 咬，笛鲷 1.05× 3 咬 −42、锤头鲨 1.30× 3 咬 −51（改前同场景 0 咬）；刷鱼器 48s：4 条全部 10.7–14.7m、肉食性 3/4、前 4.5 game s 0 条、同期最多 3 条；手机 390×844：0 报错、SEARCH 态正常、HUD 无遮挡。
+- **验收文件**：`shots2/d1_report.md`（改前/改后对照表）、`shots2/d1_bite.png`（被咬瞬间）、`shots2/d1_mobile.png`；`node --check main.js min/main.js` 通过，`__evo.audit()` 20/20 `allOk`；新增调试导出 `__evo.predSenseRange / safeT / predInfo / spawnPredator`。
+- **已知取舍**：图鉴页文案里的「≥1.08m 危险」（`predThr()`）未动（UI 文案）；非肉食性大鱼仍在掠食池里、只是占比降到 ~28%。
