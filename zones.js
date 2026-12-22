@@ -722,6 +722,8 @@
       const corners = [];
       for (let k = 0; k < 8; k++) corners.push(new THREE.Vector3(k & 1 ? gmax.x : gmin.x, k & 2 ? gmax.y : gmin.y, k & 4 ? gmax.z : gmin.z));
       const mat = mesh0.material;
+      // v12：海蚀礁柱 reef_rock_g 在青蓝天光/环境反射下棕褐贴图整体发青绿（开局中央石柱上部 40~50px 亮青绿块）→ 材质偏暖压深 + 降环境反射
+      if (kind === 'reef_rock_g' && mat && mat.color) { mat.color.setRGB(1.0, 0.68, 0.60); mat.envMapIntensity = 0.30; }
       const items = glbRockPlan.filter(p => p.kind === kind);
       const byZone = {};
       for (let i = 0; i < items.length; i++) { const p = items[i]; (byZone[p.zone] = byZone[p.zone] || []).push(p); }

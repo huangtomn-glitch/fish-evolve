@@ -6,7 +6,7 @@
      · 从水下看：Snell 窗（折射率 1.333，真实菲涅尔 F0≈0.02，临界角外全反射）、波峰翡翠绿 SSS、浪尖白沫
      · GGX 双高光（粗糙度随距离增粗防闪烁，只在 Snell 窗内受菲涅尔调制）
      · 末尾 #include <tonemapping_fragment>/<colorspace_fragment>（渲染到 RT 时为空操作，最终由 post 的 ACES 吃）
-   光柱（v11）：全部为 45° 窄斜束（高斯亮核 × 双边缘窗 × 0.75，暖白偏金，边缘透明）：3 条 hero + 2 条中景 + 沉船 3 条 + 14 条环散布（桌面）；每条 hero/沉船束带落点柔光斑 pool（顶点按 seabedY 贴合沙丘）；
+   光柱（v11 起：45° 斜束；v12：桌面 3 条 hero 加宽到 FWHM 3.2~3.8m、淡金、峰值 +30%，落沙点按开局机位 raycast 选在无遮挡投影处）：3 条 hero + 2 条中景 + 沉船 3 条 + 14 条环散布（桌面）；每条 hero/沉船束带落点柔光斑 pool（顶点按 seabedY 贴合沙丘）；
     每根光柱由所在位置的水面波高（同组 Gerstner 参数 CPU 求值）+ 噪声驱动涨落/摆动；斜束平面由「落沙点 (tx,tz) + 倾角 tilt」反算（顶端贴水面、底端贴沙面）
    DSF.addReefWater(scene, renderer, { surfaceY, mobile, tier, seabedY }) -> { group, update(t, camera), setQuality(tier, waterPreset), info() } */
 (function () {
@@ -250,15 +250,16 @@
     //   · 光斑 pool 贴沙面（顶点按 seabedY 起伏），与光柱同 renderOrder=4 → 画质档 / 开关探针一起裁
     //   · 亮度靠「分宽窄多束」叠加（单束屏幕内 a≈0.03–0.11），不发白
     // v11：光柱改成「真斜束」—— 每条束中心亮、边缘全透明（高斯亮核 × 双边缘窗 × 0.75），
-    //     暖白偏金，45° 自水面斜到沙面；宽度 2.8~3.8m（高斯 FWHM ≈ 1.8~2.2m）。
-    //     旧的「宽外幕 + 宽高斯」叠加（单束铺满 1/4 屏）→ 整屏均匀提亮，本轮去掉。
-    function makeShaftMat(phase, tint, power, isSoft) {
+    //     暖白偏金，45° 自水面斜到沙面。
+    // v12：hero 加宽到 FWHM 3.2~3.8m（w 6.2~6.8）、tint 改淡金（0xffe3a0/0xffeab4/0xffdc92，顶端混色 (1,0.92,0.78)）、
+    //     along 下段抬亮（0.40+0.60·uy^0.55）、hero 另乘 uGain=1.68 → 峰值 ΔL 84.2→111.9（+33%），近白仍 0.01%。
+    function makeShaftMat(phase, tint, power, isSoft, gain) {
       return new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-        uniforms: { uTime: uTime, uPhase: { value: phase }, uPower: { value: power }, uCrest: { value: 0.5 }, uSoft: { value: isSoft ? 1 : 0 }, uColor: { value: new THREE.Color(tint) } },
+        uniforms: { uTime: uTime, uPhase: { value: phase }, uPower: { value: power }, uCrest: { value: 0.5 }, uSoft: { value: isSoft ? 1 : 0 }, uGain: { value: gain || 1 }, uColor: { value: new THREE.Color(tint) } },
         vertexShader: 'varying vec2 vUv; varying float vFade; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vFade = (1.0 - smoothstep(60.0, 230.0, d)) * smoothstep(0.8, 4.5, d); gl_Position = projectionMatrix * mv; }',
         fragmentShader: [
-          'varying vec2 vUv; varying float vFade; uniform float uTime, uPhase, uPower, uCrest, uSoft; uniform vec3 uColor;',
+          'varying vec2 vUv; varying float vFade; uniform float uTime, uPhase, uPower, uCrest, uSoft, uGain; uniform vec3 uColor;',
           'void main(){',
           '  // 斜束面片很大且近端贴近视锥：插值 uv 会略微越界，pow(负, 0.62) 在 Metal 上出 NaN（v5.3 黑线）→ 入口夹回 [0,1]',
           '  float ux = clamp(vUv.x, 0.0, 1.0), uy = clamp(vUv.y, 0.0, 1.0);',
@@ -273,12 +274,12 @@
           '  float s = core * edge * 0.75;',
           '  // 沿束：顶端（水面）最亮、向沙面渐弱但不断（uv.y=1 水面 / 0 沙面）',
           '  float topSoft = 1.0 - smoothstep(0.965, 1.0, uy);',
-          '  float along = smoothstep(0.0, 0.030, uy) * topSoft * (0.26 + 0.74 * pow(uy, 0.70));',
+          '  float along = smoothstep(0.0, 0.030, uy) * topSoft * (0.40 + 0.60 * pow(uy, 0.55));',   // v12：下段抬亮（0.26+0.74·uy^0.70 → 0.40+0.60·uy^0.55），中段可见部分对比更高
           '  float shimmer = 0.86 + 0.14 * sin(t * mix(0.75, 0.35, uSoft) + uPhase + uy * 6.0 + xx * 14.0 + uCrest * 1.5);',
           '  float breathe = 0.72 + 0.28 * sin(t * mix(0.17, 0.10, uSoft) + uPhase * 2.6);',
-          '  float a = s * along * shimmer * breathe * vFade * uPower * 0.46;',
+          '  float a = s * along * shimmer * breathe * vFade * uPower * uGain * 0.46;',
           '  // 主色暖白偏金：靠水面更白（浅金），往下略回到 uColor',
-          '  vec3 col = mix(uColor, vec3(1.0, 0.95, 0.84), (0.30 + 0.22 * uCrest) * smoothstep(0.30, 0.95, uy));',
+          '  vec3 col = mix(uColor, vec3(1.0, 0.92, 0.78), (0.20 + 0.20 * uCrest) * smoothstep(0.30, 0.95, uy));',
           '  gl_FragColor = vec4(col, a);',
           '}'
         ].join('\n')
@@ -299,7 +300,7 @@
           '  float halo = (1.0 - smoothstep(0.08, 1.0, r)) * 0.34;',
           '  float sh = 0.80 + 0.20 * sin(uTime * 0.85 + uPhase + r * 6.0 + q.x * 2.6);',
           '  float a = (core + halo) * sh * vFade * uPower * 0.30;',
-          '  vec3 col = mix(uColor, vec3(1.0, 0.95, 0.80), 0.34);',
+          '  vec3 col = mix(uColor, vec3(1.0, 0.93, 0.78), 0.30);',
           '  gl_FragColor = vec4(col, a);',
           '}'
         ].join('\n')
@@ -319,21 +320,23 @@
     const SY_MID = SY - H * 0.5;
     const DEFS = [];
     // v11：全部改「窄斜束」—— 沙面落点 (tx,tz) + 45° 倾角（±0.785 rad），顶贴水面底贴沙面；
-    //      宽 2.8~3.8m（高斯 FWHM ≈ 1.8~2.2m）、暖白偏金；3 条 hero 在开局 0.30 俯视的正前方沙地
+    // v12：桌面 3 条 hero 落沙点 (34,-10)/(26,-4)/(30,0)（开局 0.32 俯仰，投影在屏幕中段且 raycast 无遮挡；见 tools/v12_shafts.py）
     if (MOBILE) {
-      // 手机竖屏水平视角只有 ~25°：3 条 hero 用同一倾角（平行斜条）+ 沿 z 等距错开，
-      // 保证 390px 宽画面上是 3 条可分辨的斜束而不是交叉成一团（见 shots2/v11_report.md 差图连通域）
-      DEFS.push({ tx: 12.0, tz: -4.6, tilt: 0.785, w: 2.6, pw: 0.95, tint: 0xffe9bc, ry: Math.PI / 2 + 0.02, hero: 1, pool: 1.2 });
-      DEFS.push({ tx: 12.0, tz: 0.0, tilt: 0.785, w: 2.8, pw: 1.00, tint: 0xfff0cc, ry: Math.PI / 2, hero: 1, pool: 1.2 });
-      DEFS.push({ tx: 12.0, tz: 4.6, tilt: 0.785, w: 2.6, pw: 0.95, tint: 0xffe6b4, ry: Math.PI / 2 - 0.02, hero: 1, pool: 1.2 });
+      // 手机竖屏水平视角只有 ~21°（390px 宽）：3 条 hero 平行 "/" + 沿 z 错开（-6/0/+4m → 屏幕 x≈19/195/314），
+      // FWHM 1.9~2.1m（w 3.6/3.8/3.6）——3.2~3.8m 在 390px 上会并成一片光幕（桌面版才用 FWHM 3.2~3.8m）
+      DEFS.push({ tx: 18.0, tz: -6.0, tilt: 0.785, w: 3.6, pw: 1.08, tint: 0xffe3a0, ry: Math.PI / 2, hero: 1, pool: 1.35 });
+      DEFS.push({ tx: 18.0, tz: 0.0, tilt: 0.785, w: 3.8, pw: 1.06, tint: 0xffeab4, ry: Math.PI / 2, hero: 1, pool: 1.35 });
+      DEFS.push({ tx: 18.0, tz: 4.0, tilt: 0.785, w: 3.6, pw: 1.10, tint: 0xffdc92, ry: Math.PI / 2, hero: 1, pool: 1.35 });
     } else {
-      DEFS.push({ tx: 16.0, tz: -6.0, tilt: 0.785, w: 3.6, pw: 1.05, tint: 0xffe9bc, ry: Math.PI / 2 + 0.10, hero: 1, pool: 2.2 });
-      DEFS.push({ tx: 18.0, tz: -2.0, tilt: -0.785, w: 3.8, pw: 1.00, tint: 0xfff0cc, ry: Math.PI / 2 - 0.09, hero: 1, pool: 2.0 });
-      DEFS.push({ tx: 16.0, tz: 8.0, tilt: 0.785, w: 3.4, pw: 1.10, tint: 0xffe6b4, ry: Math.PI / 2 + 0.14, hero: 1, pool: 2.0 });
+      // v12：FWHM 3.2~3.8m（w 6.2/6.8/6.4 → 0.54·w）、功率 ×1.30（峰值 +30%）、落沙点 (34,-10)/(26,-4)/(30,0)；
+      //      位置按开局机位 raycast 选：束轴在屏幕 1/3~2/3 区间的采样点全部无遮挡（tools/v12_shafts.py 可复验）
+      DEFS.push({ tx: 34.0, tz: -10.0, tilt: 0.785, w: 6.2, pw: 1.50, tint: 0xffe3a0, ry: Math.PI / 2, hero: 1, pool: 1.9 });
+      DEFS.push({ tx: 26.0, tz: -4.0, tilt: 0.785, w: 6.8, pw: 1.43, tint: 0xffeab4, ry: Math.PI / 2, hero: 1, pool: 1.9 });
+      DEFS.push({ tx: 30.0, tz: 0.0, tilt: -0.785, w: 6.4, pw: 1.56, tint: 0xffdc92, ry: Math.PI / 2, hero: 1, pool: 2.0 });
     }
     // 两条中景斜束（原 26m / 22m 宽光幕 → 收成窄束，不再整屏铺光；桌面 2 / 手机 1）
-    DEFS.push({ tx: 22.0, tz: -10.0, tilt: -0.785, w: 3.8, pw: 0.32, tint: 0xffe4b0, ry: Math.PI / 2 - 0.12, hero: 0, pool: 0 });
-    if (!MOBILE) DEFS.push({ tx: 20.0, tz: 4.0, tilt: 0.785, w: 3.6, pw: 0.28, tint: 0xffe0a8, ry: Math.PI / 2 + 0.42, hero: 0, pool: 0 });
+    DEFS.push({ tx: 22.0, tz: -10.0, tilt: -0.785, w: 3.8, pw: 0.20, tint: 0xffe4b0, ry: Math.PI / 2 - 0.12, hero: 0, pool: 0 });
+    if (!MOBILE) DEFS.push({ tx: 20.0, tz: 4.0, tilt: 0.785, w: 3.6, pw: 0.18, tint: 0xffe0a8, ry: Math.PI / 2 + 0.42, hero: 0, pool: 0 });
     // 沉船区（(29,45) 附近）：桌面 3 / 手机 2，45° 窄斜束 + 落点光斑
     DEFS.push({ tx: 28.6, tz: 48.4, tilt: -0.785, w: 3.2, pw: 0.60, tint: 0xffe9bc, ry: 0.84, pool: 1.8 });
     DEFS.push({ tx: 33.0, tz: 46.0, tilt: 0.785, w: 3.4, pw: 0.60, tint: 0xfff0cc, ry: 0.84, pool: 1.7 });
@@ -343,7 +346,7 @@
     for (let i = 0; i < N_RING; i++) {
       const cls = i % 3;
       const w = cls === 0 ? 3.8 : cls === 1 ? 3.4 : 3.0;
-      const pw = cls === 0 ? 0.13 : cls === 1 ? 0.16 : 0.19;
+      const pw = cls === 0 ? 0.09 : cls === 1 ? 0.11 : 0.13;   // v12：环散布降档，hero 3 条占净贡献 ≥0.70
       const tint = cls === 0 ? 0xffe0aa : cls === 1 ? 0xffe9bc : 0xfff0cc;
       const a = (i / N_RING) * Math.PI * 2 + 0.9, r = 9 + (i * 7.3) % 44;
       const rtx = Math.cos(a) * r, rtz = Math.sin(a) * r - 6;
@@ -360,7 +363,7 @@
         pz = d.tz + h * 0.5 * Math.sin(tl) * Math.sin(d.ry);
         py = SY - h * 0.5 * Math.cos(tl);
       }
-      const mat = makeShaftMat(i * 0.618, d.tint, d.pw, d.hero ? 0 : 1);
+      const mat = makeShaftMat(i * 0.618, d.tint, d.pw, d.hero ? 0 : 1, d.hero ? 1.68 : 1);   // v12：hero 3 条再 ×1.68（桌面峰值 82.8→109.5，+32%）
       const m = new THREE.Mesh(new THREE.PlaneGeometry(d.w, h), mat);
       m.position.set(px, py, pz);
       m.rotation.y = d.ry; const rz = d.tiltZ || d.tilt || 0; if (rz) m.rotation.z = rz;
@@ -368,7 +371,7 @@
       m.frustumCulled = false; m.renderOrder = 4;
       group.add(m); shafts.push(m);
       if (d.pool) {                             // 落沙光斑（与光柱同 renderOrder → 探针/画质档一起裁）
-        const pk = d.pw * (MOBILE ? 0.42 : 0.52);
+        const pk = d.pw * (MOBILE ? 0.48 : 0.60);   // v12：随 hero 功率 ×1.30 一起抬，落沙光斑更亮金
         const pm = new THREE.Mesh(makePoolGeo(d.pool, d.tx, d.tz), makePoolMat(i * 0.77 + 0.3, d.tint, pk));
         pm.position.set(d.tx, SAND(d.tx, d.tz) + (MOBILE ? 0.72 : 0.50), d.tz);   // v10：抬高 0.10→0.50/0.72（沙地网格比解析 seabedY 粗，手机仅 3.6×6.5m/格，会把光斑埋进沙里）
         pm.frustumCulled = false; pm.renderOrder = 4;

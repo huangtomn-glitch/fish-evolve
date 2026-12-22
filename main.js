@@ -2144,7 +2144,7 @@ window.DSF = window.DSF || {};
     $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs());
     audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
     // 开场：几条能在眼前吃的鱼
-    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.30; cam.userDist = 1; cam.manualT = -9; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30（更看得到光柱与前方沙地，玩家仍自主控制）
+    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.32; cam.userDist = 1; cam.manualT = -9; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30；v12：0.30→0.32（抬头一点，光柱落点/中段不被前景植物挡住；玩家仍自主控制）
     for (let i = 0; i < 6; i++) {
       const f = spawnPrey(clamp(player.y + rand(-2.2, 2.6), -2, 5));
       if (f) { f.x = cam.lx + rand(-view.halfW * 0.7, view.halfW * 0.7); f.laneY = f.y; }
