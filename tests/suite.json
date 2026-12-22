@@ -61,9 +61,9 @@
       "expectation": "fish.js 含 fetch(url / loader.parse(buf / __glbUrls / glbPump 串行 / fish_m 回退，且无 loader.load("
     },
     {
-      "id": "STATIC-012", "title": "index.html 资源引用与关键 DOM 锚点存在", "category": "static", "severity": "medium", "mode": "auto",
+      "id": "STATIC-012", "title": "index.html 资源引用与关键 DOM 锚点存在（无图鉴/路线/解锁能力剧透）", "category": "static", "severity": "medium", "mode": "auto",
       "runner": "static:index_refs", "fast": true,
-      "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag 锚点在；无 ？？？"
+      "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag/xp-next/xp-hint 锚点在；无 btn-codex/#codex/#chain/#start-chain/解锁能力；？？？仅用于 xp-next"
     },
     {
       "id": "STATIC-013", "title": "smoothstep 参数顺序扫描（历史反序白雾/白线）", "category": "static", "severity": "medium", "mode": "auto",
@@ -76,13 +76,13 @@
       "expectation": "reefwater.js 含 for (int it = 0; it < 3; it++) 逆映射、Gerstner、getSkyColor/refract、uSssCol"
     },
     {
-      "id": "STATIC-015", "title": "图鉴危险阈值与掠食者可猎阈值一致（统一 1.02）", "category": "static", "severity": "low", "mode": "auto",
+      "id": "STATIC-015", "title": "可猎阈值与 UI predThr 一致（统一 1.02）", "category": "static", "severity": "low", "mode": "auto",
       "runner": "static:codex_pred_threshold", "fast": true,
-      "expectation": "PRED_EDIBLE_K 与图鉴/UI predThr 常量一致（均 1.02；图鉴小字『≥Xm 危险』也读 predThr）"
+      "expectation": "PRED_EDIBLE_K 与 UI predThr 常量一致（均 1.02；锁定条/小地图危险阈值读 predThr）"
     },
 
     {
-      "id": "BOOT-001", "title": "f1 桌面 A_boot：零报错 / glb 34/34 / env 11/11 / audit 20/20 / 无？", "category": "boot", "severity": "high", "mode": "browser",
+      "id": "BOOT-001", "title": "f1 桌面 A_boot：零报错 / glb 34/34 / env 14/14 / audit 20/20 / 不剧透", "category": "boot", "severity": "high", "mode": "browser",
       "runner": "f1", "select": {"page": "desktop", "key": "A_boot"}, "fast": true,
       "expectation": "f1_regression.py 桌面 1280×800 ?q=high 的 A_boot 全部子项 PASS"
     },
@@ -109,7 +109,7 @@
     {
       "id": "MOBILE-001", "title": "f1 手机 lite 高画质：顶点注入 + 水面 high 封顶 48²/2/2 + 零着色器警告", "category": "mobile", "severity": "high", "mode": "browser",
       "runner": "f1", "select": {"page": "mobile_lite", "key": "I_lite_high_vertex"},
-      "expectation": "f1 I_lite_high_vertex 全 PASS（uJaw+体波注入、programs、codex 2 列、零报错）"
+      "expectation": "f1 I_lite_high_vertex 全 PASS（uJaw+体波注入、programs、无图鉴/路线、零报错）"
     },
     {
       "id": "QUALITY-001", "title": "f1 桌面三档画质：qualityInfo / 水面 48·64·96 / 光柱 / 零报错", "category": "quality", "severity": "high", "mode": "browser",
@@ -122,7 +122,7 @@
       "expectation": "f1 B_quality 手机全 PASS"
     },
     {
-      "id": "EVOLVE-001", "title": "f1 桌面进化链 stage 0→26：HUD/模型/长度/无？/零报错", "category": "evolve", "severity": "high", "mode": "browser",
+      "id": "EVOLVE-001", "title": "f1 桌面进化链 stage 0→26：HUD 当前名/模型/长度/不剧透/零报错", "category": "evolve", "severity": "high", "mode": "browser",
       "runner": "f1", "select": {"page": "desktop", "key": "C_evolve_chain"}, "fast": true,
       "expectation": "f1 C_evolve_chain 桌面全 PASS"
     },
@@ -172,14 +172,14 @@
       "expectation": "f1 G_npc_eco 手机全 PASS"
     },
     {
-      "id": "UI-001", "title": "f1 桌面图鉴：34 卡/标签/布局/开关/阈值翻转", "category": "ui", "severity": "medium", "mode": "browser",
-      "runner": "f1", "select": {"page": "desktop", "key": "H_codex"}, "fast": true,
-      "expectation": "f1 H_codex 桌面全 PASS（采样键=规范名 沙丁鱼/小丑鱼/大白鲨/虎鲸/海月水母/龙胆石斑鱼；stage8 海月水母翻可吃）"
+      "id": "UI-001", "title": "f1 桌面无图鉴/不剧透：无按钮/面板/接口、无路线条、下一形态？？？、toast/横幅不剧透", "category": "ui", "severity": "medium", "mode": "browser",
+      "runner": "f1", "select": {"page": "desktop", "key": "H_nocodex"}, "fast": true,
+      "expectation": "f1 H_nocodex 桌面全 PASS（无图鉴 DOM/接口、开始页无路线、HUD 下一形态=？？？、无解锁能力预告、toast 你现在是 X 无下一形态名）"
     },
     {
-      "id": "UI-002", "title": "f1 手机图鉴：2 列不溢出/34 卡/关闭在视口内", "category": "ui", "severity": "medium", "mode": "browser",
-      "runner": "f1", "select": {"page": "mobile", "key": "H_codex"},
-      "expectation": "f1 H_codex 手机全 PASS（34 卡/2 列/✕ 在视口内/阈值翻转）"
+      "id": "UI-002", "title": "f1 手机无图鉴/不剧透：无按钮/面板/接口、无路线条、无能力预告", "category": "ui", "severity": "medium", "mode": "browser",
+      "runner": "f1", "select": {"page": "mobile", "key": "H_nocodex"},
+      "expectation": "f1 H_nocodex 手机全 PASS（无图鉴/路线 DOM、HUD 下一形态=？？？、零报错）"
     },
 
     {
@@ -290,9 +290,9 @@
       "expectation": "可见块两两不相交、均在视口内、scrollW<=390（toast 在 hud-tl 下方，不压体力条/HP/徽章）"
     },
     {
-      "id": "UI-004", "title": "探针图鉴阈值：按 kind 读 34 卡，stage0 判定 + stage8 水母翻转可吃", "category": "ui", "severity": "high", "mode": "browser",
+      "id": "UI-004", "title": "探针无图鉴/不剧透：无按钮/面板/接口、无路线条、HUD 下一形态？？？、无能力预告", "category": "ui", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "mobile_core", "section": "codex"},
-      "expectation": "stage0(1.6m) 沙丁鱼/小丑鱼=可吃，大白鲨/虎鲸/海月水母=危险，龙胆石斑鱼=看个体；stage8(4.31m) 海月水母=可吃（predThr=1.02）"
+      "expectation": "无 #btn-codex/#codex/#chain/#start-chain、__evo 无图鉴接口、开始页无路线；开局/进化后 xpNext=下一形态：？？？、xp-unlock 为空、无解锁能力；toast=进化！你现在是 X；audit allOk 且 uiNextHidden/uiNoCodex/uiNoUnlockSpoiler"
     },
     {
       "id": "VISUAL-004", "title": "光柱 NaN 黑线回归：reef 机位左下近黑像素(L<20) < 120（v5.3 坏时 1186）", "category": "visual", "severity": "high", "mode": "browser",

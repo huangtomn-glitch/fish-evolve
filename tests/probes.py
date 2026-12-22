@@ -2,7 +2,7 @@
 """probes.py —— 统一测试集的浏览器探针（复用 tools/f1_regression.py 的 Browser / CDP 封装）。
 
 五个探针：
-  mobile_core   390×844 ?q=medium：HUD 防重叠 / 相机自适应取景 / 贴地保护 / 吃鱼镜头稳定 / 图鉴阈值翻转
+  mobile_core   390×844 ?q=medium：HUD 防重叠 / 相机自适应取景 / 贴地保护 / 吃鱼镜头稳定 / 无图鉴·不剧透
   desktop_core  1280×800 ?q=high：帧率与 DrawCall / 同点 6 鱼分离 / 掠食者主动猎杀
   hud_matrix    390×844 / 844×390 / 1280×800：强制同时点亮 隐蔽条+锁区条+连击+警告条+4 位分数+锁定条 → 逐对 rect 重叠审计
   shaft_black   reef 机位数 1px 近黑像素：光柱斜束 pow(负 uv)=NaN 黑线回归（v5.3: 1186 → 修后 ~64）
@@ -154,23 +154,26 @@ EAT_JS = r"""(async () => {
 
 CODEX_JS = r"""(async () => {
   const E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  E.startGame(); await sleep(500);
-  const want = ['沙丁鱼','小丑鱼','大白鲨','虎鲸','海月水母','龙胆石斑鱼','宽吻海豚'];
-  const read = () => {
-    E.openCodex();
-    const cards = Array.from(document.querySelectorAll('#codex .cx-fish')).map(e => ({
-      name: ((e.querySelector('.fn span') || {}).textContent || '').trim(),
-      label: ((e.querySelector('.fm span') || {}).textContent || '').trim()
-    }));
-    E.closeCodex();
-    const pick = {}; for (const c of cards) if (want.includes(c.name)) pick[c.name] = c.label;
-    return {n: cards.length, pick};
-  };
-  const s0 = read();
-  for (let i=0;i<8;i++){ E.evolve(); await sleep(80); }
-  await sleep(400);
-  const s8 = read();
-  return JSON.stringify({len0: 1.6, s0, len8: +P.len.toFixed(2), s8});
+  const startTxt = document.getElementById('start').innerText;
+  await E.startGame(); await sleep(420);
+  const dom = { btnCodex: !!document.getElementById('btn-codex'), panel: !!document.getElementById('codex'), chain: !!document.getElementById('chain'),
+    startChain: !!document.getElementById('start-chain'), cxFish: document.querySelectorAll('.cx-fish').length,
+    apis: ['openCodex','closeCodex','toggleCodex','isCodexOpen','renderCodex'].filter(k => typeof E[k] !== 'undefined'),
+    startRoute: ['小丑鱼','鲸鲨','大白鲨','虎鲸','→'].filter(w => startTxt.indexOf(w) >= 0) };
+  const hud = () => ({ xpNext: document.getElementById('xp-next').textContent, xpLabel: document.getElementById('xp-label').textContent,
+    xpHint: document.getElementById('xp-hint').textContent, xpUnlock: document.getElementById('xp-unlock').textContent,
+    noUnlock: document.getElementById('hud').innerText.indexOf('解锁能力') < 0,
+    noNextName: document.getElementById('hud').innerText.indexOf(E.audit().ui.nextName) < 0 });
+  const h0 = hud();
+  E.evolve(); await sleep(140);
+  const a1 = E.audit(); const toast = document.getElementById('toast').textContent; const evSub = document.getElementById('ev-sub').textContent;
+  const h1 = { xpNext: document.getElementById('xp-next').textContent, toast, evSub,
+    noNextInToast: toast.indexOf('下一形态') < 0 && toast.indexOf(a1.ui.nextName.slice(3)) < 0 && toast.indexOf('解锁能力') < 0,
+    noUnlockInEv: evSub.indexOf('下一形态') < 0 && evSub.indexOf('解锁能力') < 0 };
+  await sleep(200);
+  const a = E.audit();
+  return JSON.stringify({dom, h0, h1, audit: {allOk: a.allOk, uiNextHidden: a.ui.uiNextHidden, uiNoCodex: a.ui.uiNoCodex, uiNoUnlockSpoiler: a.ui.uiNoUnlockSpoiler},
+    len8: +P.len.toFixed(2)});
 })()"""
 
 
@@ -195,7 +198,7 @@ async def mobile_core(base_index, root_url):
         out["floor"] = await b.ev(FLOOR_JS)
         # 4) 吃鱼镜头稳定
         out["eat"] = await b.ev(EAT_JS)
-        # 5) 图鉴阈值翻转
+        # 5) 无图鉴 / 不剧透（图鉴已移除）
         out["codex"] = await b.ev(CODEX_JS)
         out["errors"] = _errs(b)
     finally:

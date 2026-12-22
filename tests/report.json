@@ -1,18 +1,18 @@
 {
  "meta": {
-  "when": "2026-12-22 10:59:22",
-  "duration_s": 276.8,
-  "commit": "d9fc973",
-  "branch": "fish/c1",
+  "when": "2026-12-22 11:18:50",
+  "duration_s": 202.2,
+  "commit": "559eab3",
+  "branch": "fish/u2",
   "args": [
    "--fast"
   ],
   "selection": "--fast",
-  "base": "http://127.0.0.1:64278/index.html",
+  "base": "http://127.0.0.1:55841/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261222-105445"
+  "artifacts": "tests/artifacts/run-20261222-111528"
  },
  "summary": {
   "total": 27,
@@ -85,7 +85,7 @@
     "total": 1
    }
   },
-  "duration_s": 276.8
+  "duration_s": 202.2
  },
  "cases": [
   {
@@ -95,7 +95,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.32,
+   "duration_s": 0.35,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -114,7 +114,7 @@
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "assets/fish 34/34、assets/fish_m 34/34、与 fish.js GLB_KINDS 集合一致、每个 fish_m < fish",
-   "evidence": "fish 34/34, fish_m 34/34, GLB_KINDS 34; 合计 77.9MB → 29.8MB (-61.7%)"
+   "evidence": "fish 34/34, fish_m 34/34, GLB_KINDS 34; 合计 80.0MB → 32.0MB (-60.0%)"
   },
   {
    "id": "STATIC-003",
@@ -137,12 +137,12 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.02,
+   "duration_s": 0.04,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "check_glb.py 对 34 个鱼 glb 全部输出 -> OK（skins=1, skinned, nan=false）",
-   "evidence": "34/34 OK, 0 FAIL; tris 1314..5500; rc=0"
+   "evidence": "34/34 OK, 0 FAIL; tris 1314..5976; rc=0"
   },
   {
    "id": "STATIC-005",
@@ -151,7 +151,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.02,
+   "duration_s": 0.03,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -165,12 +165,12 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 1.0,
+   "duration_s": 1.06,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "make_lite_glb.py --check --all：rc=0，校验通过 34 个，贴图 512×512",
-   "evidence": "rc=0; 最大 octopus.glb 1.15 MB；最小 stingray.glb 0.44 MB / 校验通过：34 个"
+   "evidence": "rc=0; 最大 barracuda.glb 1.30 MB；最小 stingray.glb 0.44 MB / 校验通过：34 个"
   },
   {
    "id": "STATIC-007",
@@ -179,7 +179,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.35,
+   "duration_s": 0.4,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -193,7 +193,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 1.14,
+   "duration_s": 1.2,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -244,7 +244,7 @@
   },
   {
    "id": "STATIC-012",
-   "title": "index.html 资源引用与关键 DOM 锚点存在",
+   "title": "index.html 资源引用与关键 DOM 锚点存在（无图鉴/路线/解锁能力剧透）",
    "category": "static",
    "severity": "medium",
    "mode": "auto",
@@ -253,8 +253,8 @@
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag 锚点在；无 ？？？",
-   "evidence": "script 7 个均存在; 锚点 9 个; 无？？？"
+   "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag/xp-next/xp-hint 锚点在；无 btn-codex/#codex/#chain/#start-chain/解锁能力；？？？仅用于 xp-next",
+   "evidence": "script 7 个均存在; 锚点 11 个; 无图鉴/路线/解锁能力剧透; ？？？仅下一形态"
   },
   {
    "id": "STATIC-013",
@@ -286,7 +286,7 @@
   },
   {
    "id": "STATIC-015",
-   "title": "图鉴危险阈值与掠食者可猎阈值一致（统一 1.02）",
+   "title": "可猎阈值与 UI predThr 一致（统一 1.02）",
    "category": "static",
    "severity": "low",
    "mode": "auto",
@@ -295,22 +295,22 @@
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "PRED_EDIBLE_K 与图鉴/UI predThr 常量一致（均 1.02；图鉴小字『≥Xm 危险』也读 predThr）",
-   "evidence": "PRED_EDIBLE_K=1.02 vs 图鉴/UI predThr=1.02"
+   "expectation": "PRED_EDIBLE_K 与 UI predThr 常量一致（均 1.02；锁定条/小地图危险阈值读 predThr）",
+   "evidence": "PRED_EDIBLE_K=1.02 vs UI predThr=1.02"
   },
   {
    "id": "BOOT-001",
-   "title": "f1 桌面 A_boot：零报错 / glb 34/34 / env 11/11 / audit 20/20 / 无？",
+   "title": "f1 桌面 A_boot：零报错 / glb 34/34 / env 14/14 / audit 20/20 / 不剧透",
    "category": "boot",
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1_regression.py 桌面 1280×800 ?q=high 的 A_boot 全部子项 PASS",
-   "evidence": "7/7 子项; ✔ 启动等待 4.0s; ✔ __glbReady=34 failed=0 base=assets/fish/ lite=False; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 'reef_rock_b': 'ok', 'reef_rock_c': 'ok', 'reef_rock_d': 'ok', 'reef_rock_e': 'ok', 'reef_rock_f': 'ok', 'reef_rock_g': 'ok'}; ✔ zones=5; ✔ audit ok=20/20 presetOk=20/20 mismatches=[] uiValid=True; ✔ 页面文本问号 0; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "7/7 子项; ✔ 启动等待 3.81s; ✔ __glbReady=34 failed=0 base=assets/fish/ lite=False; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 'reef_rock_b': 'ok', 'reef_rock_c': 'ok', 'reef_rock_d': 'ok', 'reef_rock_e': 'ok', 'reef_rock_f': 'ok', 'reef_rock_g': 'ok'}; ✔ zones=5; ✔ audit ok=20/20 presetOk=20/20 mismatches=[] uiNextHidden=True uiNoCodex=True noUnlockSpoiler=True; ✔ 不剧透: nextNameLeak=False routeLeak=[] dom={'btnCodex': False, 'codex': False, 'chain': False, 'startChain': False}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "BOOT-002",
@@ -319,12 +319,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 A_start 全部子项 PASS",
-   "evidence": "6/6 子项; ✔ started=True alive=True stage=0 pStage=沙丁鱼; ✔ ui nameOk=True modelOk=True nextOk=True noQm=True next=下一形态：小丑鱼; ✔ 页面文本问号 0; ✔ hud=True startHidden=True; ✔ 玩家 glb={'glb': True, 'jaw': True, 'skin': 'sardine'}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "6/6 子项; ✔ started=True alive=True stage=0 pStage=沙丁鱼; ✔ ui nameOk=True modelOk=True nextHidden=True noCodex=True noUnlock=True xpNext=下一形态：？？？; ✔ 开局 HUD 不剧透: nextName(小丑鱼)=False unlock=False arrow=False btnCodex=False; ✔ hud=True startHidden=True; ✔ 玩家 glb={'glb': True, 'jaw': True, 'skin': 'sardine'}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "QUALITY-001",
@@ -333,26 +333,26 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 B_quality 桌面全 PASS",
-   "evidence": "5/5 子项; ✔ low: tier=low pr=0.6 db=[768, 480] rays=0 dof=0.35 shafts=10/28 water=48/1/1 exp=(48, 1, 1); ✔ medium: tier=medium pr=0.8 db=[1024, 640] rays=0.38 dof=0.6 shafts=17/28 water=64/2/2 exp=(64, 2, 2); ✔ high: tier=high pr=1 db=[1280, 800] rays=0.86 dof=1 shafts=28/28 water=96/3/3 exp=(96, 3, 3); ✔ 三档切换 3/3; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "5/5 子项; ✔ low: tier=low pr=0.6 db=[768, 480] rays=0 dof=0.35 shafts=10/28 water=48/1/1 exp=(48, 1, 1); ✔ medium: tier=medium pr=0.8 db=[1024, 640] rays=0.1 dof=0.6 shafts=17/28 water=64/2/2 exp=(64, 2, 2); ✔ high: tier=high pr=1 db=[1280, 800] rays=0.2 dof=1 shafts=28/28 water=96/3/3 exp=(96, 3, 3); ✔ 三档切换 3/3; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "EVOLVE-001",
-   "title": "f1 桌面进化链 stage 0→26：HUD/模型/长度/无？/零报错",
+   "title": "f1 桌面进化链 stage 0→26：HUD 当前名/模型/长度/不剧透/零报错",
    "category": "evolve",
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 C_evolve_chain 桌面全 PASS",
-   "evidence": "8/8 子项; ✔ stage 0→26 共 27 行; ✔ kind 与 STAGE_SEQ 一致（bad=[]）; ✔ HUD 当前形态名=STAGES 名（bad=[]）; ✔ HUD 下一形态名一致（bad=[]）; ✔ 模型 kind=UI 名 kind（bad=[]）; ✔ player.len=STAGES.len（bad=[]）; ✔ 无「？」（bad=[]）; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "8/8 子项; ✔ stage 0→26 共 27 行; ✔ kind 与 STAGE_SEQ 一致（bad=[]）; ✔ HUD 当前形态名=STAGES 名（bad=[]）; ✔ HUD 下一形态不剧透=？？？（bad=[]）; ✔ HUD/横幅/toast 无下一形态名与能力预告（bad=[]）; ✔ 模型 kind=UI 名 kind（bad=[]）; ✔ player.len=STAGES.len（bad=[]）; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "COMBAT-001",
@@ -361,12 +361,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 D_eat_bite_jaw 桌面全 PASS",
-   "evidence": "7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.004 → max 0.823 → min 0.003（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.002 → max 0.823; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.004 → max 0.824 → min 0.006（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.042 → max 0.827; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "WORLD-001",
@@ -375,12 +375,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 E_stealth 桌面全 PASS",
-   "evidence": "13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1; ✔ 开阔 detectR low/mid/high=6/7.2/7.2 m; ✔ 海藻 detectR=3/4/5 m; ✔ 珊瑚 detectR=3.86/5.14/6.43 m; ✔ 体力 drain: {'dStamina': 6.17, 'dT': 0.617, 'rate': 10, 'stillOn': True}; ✔ HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m; ✔ 被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}; ✔ 啃咬自动解除: {'on2': True, 'on': False}; ✔ 关闭恢复 detectK=1: {'on': False, 'detectK': 1}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1; ✔ 开阔 detectR low/mid/high=6/7.2/7.2 m; ✔ 海藻 detectR=3/4/5 m; ✔ 珊瑚 detectR=3.86/5.14/6.43 m; ✔ 体力 drain: {'dStamina': 6.5, 'dT': 0.65, 'rate': 10, 'stillOn': True}; ✔ HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m; ✔ 被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}; ✔ 啃咬自动解除: {'on2': True, 'on': False}; ✔ 关闭恢复 detectK=1: {'on': False, 'detectK': 1}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "WORLD-002",
@@ -389,12 +389,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 F_zone_unlock 桌面全 PASS",
-   "evidence": "8/8 子项; ✔ stage1 放入海藻森林 → dist=51.5 r=50 inside=False; ✔ 提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林; ✔ unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None; ✔ 向圆心游 1.4s 仍被挡: pushDist=53.49 pushInside=False pushAlive=True pushLockShow=True; ✔ stage10 深海岩廊: stage=10 dist=3.1 r=60 inside=True; ✔ cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊; ✔ 5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "8/8 子项; ✔ stage1 放入海藻森林 → dist=51.5 r=50 inside=False; ✔ 提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林; ✔ unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None; ✔ 向圆心游 1.4s 仍被挡: pushDist=53.36 pushInside=False pushAlive=True pushLockShow=True; ✔ stage10 深海岩廊: stage=10 dist=3.1 r=60 inside=True; ✔ cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊; ✔ 5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "AI-001",
@@ -403,26 +403,26 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 G_npc_eco 桌面全 PASS",
-   "evidence": "5/5 子项; ✔ npcEat=1 (游戏内 10.6s / 墙钟 20.7s) kinds={'butterfly>squid': 1}; ✔ badTargets=0 npcHunts=2 npcFlee=19; ✔ 玩家未被误吞: alive=True state=player stage=0 fishN=18; ✔ npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "5/5 子项; ✔ npcEat=7 (游戏内 10.07s / 墙钟 20.5s) kinds={'yellowtail>squid': 1, 'yellowtail>triggerfish': 1, 'wrasse>mahi': 1, 'yellowtail>angel': 1, 'wrasse>barracuda': 1, 'lionfish>shrimp': 1, 'yellowtail>mahi': 1}; ✔ badTargets=0 npcHunts=15 npcFlee=12; ✔ 玩家未被误吞: alive=True state=player stage=0 fishN=11; ✔ npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "UI-001",
-   "title": "f1 桌面图鉴：34 卡/标签/布局/开关/阈值翻转",
+   "title": "f1 桌面无图鉴/不剧透：无按钮/面板/接口、无路线条、下一形态？？？、toast/横幅不剧透",
    "category": "ui",
    "severity": "medium",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 49.89,
+   "duration_s": 47.09,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "f1 H_codex 桌面全 PASS（采样键=规范名 沙丁鱼/小丑鱼/大白鲨/虎鲸/海月水母/龙胆石斑鱼；stage8 海月水母翻可吃）",
-   "evidence": "10/10 子项; ✔ 打开: {'isOpen': True, 'hidden': False}; ✔ 34 卡: cards=34 labels={'可吃': 11, '看个体': 11, '危险': 12}; ✔ 判定(stage0, 1.6m): 沙丁鱼=可吃; 小丑鱼=可吃; 龙胆石斑鱼=看个体; 大白鲨=危险; 虎鲸=危险; 海月水母=危险; ✔ 阶段 chips=20 分区=5; ✔ 布局: overflowX=0 panel=[280, 48, 1000, 752] close=[943, 63, 983, 103] inView=True/True cols=4; ✔ 列数 cols=4 viewport=[1280, 800]; ✔ 问号 codex=0 body=0; ✔ 关/再开/再关: closed={'isOpen': False, 'hidden': True} reopened=True closed2=True; ✔ 成长后按玩家实际长度阈值翻转: stage=8 len=4.31 海月水母 危险→可吃 大白鲨→看个体 沙丁鱼→可吃; ✔ 零报错/零着色器警告 cdp=[] consoleErrors=0 pageErrors=[] warnings=2 badWarnings=[]"
+   "expectation": "f1 H_nocodex 桌面全 PASS（无图鉴 DOM/接口、开始页无路线、HUD 下一形态=？？？、无解锁能力预告、toast 你现在是 X 无下一形态名）",
+   "evidence": "7/7 子项; ✔ 图鉴/路线 DOM 已移除: btnCodex=False codex=False chain=False startChain=False; ✔ 图鉴接口已移除: cxFish=0 apis=[]; ✔ 开始页不剧透路线: []; ✔ 开局 HUD: xpNext=下一形态：？？？ xpLabel=进化 0 / 4 xpHint=还差 4 次捕食（4 经验）可进化 xpUnlock='' noUnlock=True noNextName=True; ✔ 进化后: xpNext=下一形态：？？？ evName=小丑鱼 evSub=第一阶段 · 小型鱼 · 体型 1.8m · 生命 120 · 速度 7.3 toast=进化！你现在是 小丑鱼 noNextInToast=True noNextNameInToast=True noUnlockInEv=True; ✔ audit: allOk=True uiNextHidden=True uiNoCodex=True uiNoUnlockSpoiler=True xpNext=下一形态：？？？ xpLabel=进化 0 / 5 xpUnlock=''; ✔ 零报错/零着色器警告 cdp=[] consoleErrors=0 pageErrors=[] warnings=2 badWarnings=[]"
   },
   {
    "id": "COMBAT-003",
@@ -431,12 +431,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 91.99,
+   "duration_s": 20.88,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "j1_check 桌面：每种鱼 headPx>=100 且 rearPx=0；near/eat/bite/npcEat uJaw 达标；零报错",
-   "evidence": "stills 6 种仅头端差分; near.max=0.917; eat=0.92→0.448; afterEat=0.12; bite.predMax=0.816; npcEat.max=0.817; indep=True; checks 6/6"
+   "evidence": "stills 6 种仅头端差分; near.max=0.904; eat=0.918→0.528; afterEat=0.164; bite.predMax=0.823; npcEat.max=0.823; indep=True; checks 6/6"
   },
   {
    "id": "ASSET-001",
@@ -459,12 +459,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 122.57,
+   "duration_s": 121.74,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；零报错",
-   "evidence": "s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0.77m；s14 stage14 len=9.08m rb=4.18 hh=4.65：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.22m；俯冲落顶 maxPen=0 minAbove=0；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.33m 最近=8.04m/9.47m；glb 礁石 14/14 有分层碰撞；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.83m，glb 礁石 8/8；fps=18.1"
+   "evidence": "s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0.77m；s14 stage14 len=9.08m rb=4.18 hh=4.65：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.22m；俯冲落顶 maxPen=0 minAbove=0；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.39m 最近=8.04m/9.47m；glb 礁石 14/14 有分层碰撞；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.83m，glb 礁石 8/8；fps=14"
   }
  ],
  "suite_total": 66

@@ -97,6 +97,8 @@
 | ISS-089 | 360×640 极小屏：锁定条（lock-info）× 方向键（move-pad）30% 重叠（1481px²） | ≤560px 的 `lock-info` 挂在 `--tl-b+222`，360×640 压缩状态卡后 `--tl-b=201` → top 423 与 move-pad top 430 相交 | v5.5（`@media (max-width:360px){#lock-info{display:none}}`，目标信息仍由 3D 浮标显示） | UI-005 | 可自动断言（HUD 矩阵新增 360×640：4 视口全 0 重叠） |
 | ISS-090 | 开局第一眼像低配：水偏深蓝、0.24 俯仰看不到落沙光斑、出生点珊瑚/海草太稀 | 中景 `postMid/fogMid` 偏蓝；hero 斜束落沙点在 x 5~12（0.30 俯视时落在画面下缘外）+ 光斑 0.10m 被粗沙地网格埋住；出生点 6~22m 环带几乎无前景装饰 | v5.5（`cam.pitch` 0.30；中景水色推青绿 + 浅水提亮；hero 落沙点前移 x 12~18 + 光斑抬高 0.5/0.72m + 功率 ×0.86/×0.70；出生点 6~22m 环带 珊瑚 +41%/+30%、海草 +33%/+17%，前方 12m 走廊留空） | VISUAL-001/002/003、v10 实拍（`shots2/v10_report.md`） | 自动指标（亮度/色相/近白/光柱开/关差）+ 人工看画面 |
 
+| ISS-091 | 图鉴与 HUD/开始页/toast 向玩家剧透整条进化路线：图鉴列出 20 形态真实鱼名与 34 鱼种；HUD 顶部「当前 → 下一 → … → 虎鲸」、`下一形态：小丑鱼`、`解锁能力：体型 1.6→1.8m…`；开始页 4 阶段真实鱼名路线图；进化 toast/横幅「下一形态：Y」 | 图鉴（v4.5）与真实名 HUD（v4.5）把内部 `STAGE_SEQ`/`STAGES` 直接展示给玩家 | v5.7（分支 fish/u2：删除 `#btn-codex`/`#codex` 及事件与 `__evo` 图鉴接口；删 `chain` 与 `chainHtml()`；`xp-next` 恒为「下一形态：？？？」；`xp-unlock` 仅跨阶段「▲ 进阶 第X阶段」；toast/横幅去下一形态名；开始页去 `#start-chain` 改「捕食成长、不断进化」；`audit` 改 `uiNextHidden/uiNoCodex/uiNoUnlockSpoiler`） | STATIC-012、BOOT-001、EVOLVE-001、UI-001、UI-002、UI-004 | 可自动断言（**PASS**：无图鉴 DOM/接口、开始页无路线、HUD 无下一形态名/能力预告、C_evolve_chain 27 行不剧透） |
+
 ## 当前遗留（v5.4 / fish/f2 实测）
 
 1. **0 FAIL / 0 KNOWN_FAIL**：v5.2 遗留的 4 条（`STATIC-013` 2 处 smoothstep 反序、`STATIC-015` 阈值 1.02 vs 1.08、`UI-001/002` f1 采样键旧名、`ASSET-009` legacy 页 13/34 就量）与 3 条阈值/工具漂移（r3 后 env 14 种 / 活石 80·37 实例 / 落盘 14，`r1_env_check` 的 InstancedMesh 贴地量法）已在 v5.4 全部修完，`known_fail` 清零。
@@ -127,12 +129,13 @@
 | NPC 游姿不对 | ISS-073 / ISS-075 | AI-003, AI-004, AI-005 |
 | NPC 抖动 | ISS-074 | AI-003, AI-004 |
 | 掠食者不攻击 | ISS-076 | AI-006 |
-| 可猎阈值与图鉴不一致 | ISS-077 | STATIC-015 |
+| 可猎阈值与 UI predThr 不一致 | ISS-077 | STATIC-015 |
 | 低模岩石太假 | ISS-079 | ASSET-006, ASSET-007 |
 | 光柱看不见 | ISS-081 | VISUAL-001 |
 | 焦散太淡 | ISS-078 / ISS-082 | VISUAL-002, VISUAL-003 |
 | 生物名不规范（26 个改名） | ISS-072 | STATIC-009 |
-| 图鉴可吃阈值 | ISS-061 | UI-004, UI-001/002 |
+| 图鉴可吃阈值（图鉴已于 v5.7 移除） | ISS-061 | —（UI-004 改为无图鉴/不剧透） |
+| 图鉴/进化路线剧透（v5.7 移除） | ISS-091 | STATIC-012, BOOT-001, EVOLVE-001, UI-001/002/004 |
 | 海域解锁边界 | ISS-059 | WORLD-002, WORLD-004 |
 | 隐蔽系数 | ISS-060 | WORLD-001, WORLD-003 |
 | Gerstner 相位 | ISS-062 | STATIC-014, QUALITY-001 |

@@ -63,7 +63,7 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 | runner | 复用的脚本 / 实现 | 备注 |
 |---|---|---|
 | `static:<name>` | `run_tests.py` 的 `STATIC_CHECKS` | 新增静态检查：写一个 `def static_xxx(ctx) -> (status, evidence)` 并注册进 `STATIC_CHECKS` |
-| `f1` | `tools/f1_regression.py --only <page> --no-shots` | 每条用例 = 某页某 judge key（`A_boot`…`H_codex`）；同一 page 的用例共享一次运行；非 known-fail 失败自动整页重跑一次 |
+| `f1` | `tools/f1_regression.py --only <page> --no-shots` | 每条用例 = 某页某 judge key（`A_boot`…`H_nocodex`）；同一 page 的用例共享一次运行；非 known-fail 失败自动整页重跑一次 |
 | `j1` | `tools/j1_check.py [--mobile]` | 断言 `tests/run_tests.py::_j1_eval`（仅头端差分、near/eat/bite/npcEat uJaw、独立 uniform、零报错） |
 | `s2` | `tools/s2_check.py --tag ... [--kinds ... --anim]` | fast=8 种；full=34 种 + `--anim`（尾鳍/鳍像素、尾高比、骨幅/海豚尾叶/转向弯身） |
 | `n1` | `tools/n1_check.py [--mobile]` | 从 report 的 verdict 按 `real.*` / `rock.*` / `ctrl.*+tail.*` 分组断言；real 失败按 kind 选择性重跑 |
@@ -73,7 +73,7 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 | `r2cap` | `tools/r2_capture.py --tag t2 --fps-rounds 2` | 实例数/贴地/水母材质与外观 |
 | `r1fishm` | `tools/r1_fish_m.py` | problems=[], 34/34, lapRatioMedian>=0.85 |
 | `glbpage` | `tests/probes.py::glb_ingame` | legacy 页面（等 KINDS 13 种 `__glbState=ok/fail` 后再量；长度容差 4.5%） |
-| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision`） | `select.section`：hud / camera / floor / eat / codex / perf / separation / predator / hud_views / shaft_black / rock_collision；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含） |
+| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision`） | `select.section`：hud / camera / floor / eat / codex（v5.7 图鉴已移除 → 断言无图鉴/不剧透）/ perf / separation / predator / hud_views / shaft_black / rock_collision；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含） |
 
 新增探针：在 `tests/probes.py` 写 `async def xxx(base_index, root_url)` 返回 dict，注册进 `PROBES`，再在 `run_tests.py::_probe_eval` 加一个 `section` 分支。
 

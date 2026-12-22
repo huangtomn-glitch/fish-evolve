@@ -370,133 +370,6 @@ window.DSF = window.DSF || {};
     } catch (e) { window.__zoneErr = String(e && e.stack || e); return false; }
   };
 
-  // ---------- 图鉴（v4.5）：真实游戏状态（遇见/吞食计数、到过的形态与分区），localStorage 持久化 ----------
-  const CODEX_KEY = 'dsf.codex.v1';
-  const ZONE_NAMES_FALLBACK = ['核心珊瑚礁', '沉船沙地', '海藻森林', '珊瑚花园', '深海岩廊'];
-  const codex = { seen: {}, eaten: {}, maxStage: 0, zones: {} };
-  try {
-    const c = JSON.parse(localStorage.getItem(CODEX_KEY) || 'null');
-    if (c && typeof c === 'object') {
-      if (c.seen && typeof c.seen === 'object') codex.seen = c.seen;
-      if (c.eaten && typeof c.eaten === 'object') codex.eaten = c.eaten;
-      if (Number.isFinite(c.maxStage)) codex.maxStage = clamp(c.maxStage | 0, 0, 999);
-      if (c.zones && typeof c.zones === 'object') codex.zones = c.zones;
-    }
-  } catch (e) { /* ignore */ }
-  let codexSaveT = 0, codexOpen = false, codexDirty = true, codexLastSig = '', codexZoneT = 0;
-  function codexSave() {
-    clearTimeout(codexSaveT);
-    codexSaveT = setTimeout(() => { try { localStorage.setItem(CODEX_KEY, JSON.stringify(codex)); } catch (e) { /* ignore */ } }, 250);
-  }
-  function codexSee(kind) {
-    if (!kind || codex.seen[kind] || !fishSys.SPECIES[kind]) return;
-    codex.seen[kind] = 1; codexDirty = true; codexSave();
-  }
-  function codexEat(kind) {
-    if (!kind) return;
-    codex.seen[kind] = 1; codex.eaten[kind] = (codex.eaten[kind] | 0) + 1;
-    codexDirty = true; codexSave();
-  }
-  function codexReach(stage) {
-    if (stage > (codex.maxStage | 0)) { codex.maxStage = stage; codexSave(); }
-    const st = STAGES[stage]; if (st) codexSee(st.kind);
-    codexDirty = true;
-  }
-  function codexTick(dt) {
-    codexZoneT -= dt; if (codexZoneT > 0) return; codexZoneT = 0.5;
-    if (!game.started || !player.alive) return;
-    const zs = (zones && zones.zones) || null;
-    if (!zs) return;
-    for (let k = 0; k < zs.length; k++) {
-      const z = zs[k], dx = player.x - z.x, dz = player.z - z.z;
-      if (dx * dx + dz * dz <= z.r * z.r && !codex.zones[z.name]) { codex.zones[z.name] = 1; codexDirty = true; codexSave(); }
-    }
-  }
-  function codexSig() {
-    const ek = Object.keys(codex.eaten).sort().map(k => k + ':' + (codex.eaten[k] | 0)).join(',');
-    const sk = Object.keys(codex.seen).sort().join(',');
-    const zk = Object.keys(codex.zones).sort().join(',');
-    return [player.stage, Math.round(player.len * 100), player.frenzyT > 0 ? 1 : 0, codex.maxStage | 0, ek, sk, zk].join('|');
-  }
-  function codexZoneList() {
-    if (zones && zones.zones && zones.zones.length) return zones.zones;
-    return ZONE_NAMES_FALLBACK.map(n => ({ name: n, r: 0 }));
-  }
-  // 图鉴「可吃 / 危险」：不按物种基准体长判定，而是按「该种在游戏里实际出没的体型区间」对比「玩家当前实际长度阈值」。
-  //   猎物池（PREY_POOL）刷鱼：target = player.len × rand(0.30, 0.86)，scale = clamp(target/base, 0.26, 1.05) → 实际体长 = clamp(target, base×0.26, base×1.05)
-  //   掠食池（PRED_POOL）刷鱼：target = player.len × rand(1.16, 1.72)，scale = clamp(target/base, 0.50, 1.70) → 实际体长 = clamp(target, base×0.50, base×1.70)
-  //   事件鲨鱼：base × 0.55~1.0（已含在掠食池区间内）；两个池都不在的鱼种（水母/河豚/金龙鱼）只以基准体长出现。
-  function speciesLenRange(kind) {
-    const s = fishSys.SPECIES[kind];
-    const base = s ? s.len : 1;
-    let lo = Infinity, hi = -Infinity;
-    const add = (a, b) => { if (a < lo) lo = a; if (b > hi) hi = b; };
-    if (PREY_POOL.indexOf(kind) >= 0) {
-      const A = base * 0.26, B = base * 1.05;
-      add(clamp(player.len * 0.30, A, B), clamp(player.len * 0.86, A, B));
-    }
-    if (PRED_POOL.indexOf(kind) >= 0) {
-      const A = base * 0.50, B = base * 1.70;
-      add(clamp(player.len * 1.16, A, B), clamp(player.len * 1.72, A, B));
-    }
-    if (kind === 'shark') add(base * 0.55, base * 1.0);
-    if (lo === Infinity) add(base, base);
-    if (hi - lo < 0.05) { const m = (hi + lo) * 0.5; lo = m; hi = m; }
-    return { min: lo, max: hi, base: base };
-  }
-  function codexVerdict(kind, eatMax, dngMin) {
-    const r = speciesLenRange(kind);
-    const edible = r.max <= eatMax;                         // 最大个体也吃得下 → 可吃
-    const danger = !edible && r.min >= dngMin;              // 最小个体也 ≥ 危险阈值 → 危险
-    const mixed = !edible && !danger && (r.min <= eatMax || r.max >= dngMin);   // 区间跨阈值 → 看个体
-    return { r: r, state: edible ? 'eat' : (danger ? 'danger' : (mixed ? 'mix' : 'no')), label: edible ? '可吃' : (danger ? '危险' : (mixed ? '看个体' : '不可吃')) };
-  }
-  function renderCodex() {
-    const body = $('codex-body'), sub = $('codex-sub');
-    if (!body) return;
-    const sp = fishSys.SPECIES;
-    const kinds = Object.keys(sp).sort((a, b) => sp[a].len - sp[b].len || String(sp[a].zh || sp[a].name).localeCompare(String(sp[b].zh || sp[b].name), 'zh'));
-    const seenN = kinds.filter(k => codex.seen[k]).length, eatenN = kinds.reduce((s, k) => s + (codex.eaten[k] | 0), 0);
-    const zl = codexZoneList(), zGot = zl.filter(z => codex.zones[z.name]).length;
-    const curStage = player.stage, maxSt = Math.min(codex.maxStage | 0, Math.max(0, STAGES.length - 1));
-    const curSt = STAGES[curStage];
-    if (sub) sub.innerHTML = '已遇见 <b>' + seenN + '</b> / ' + kinds.length + ' 种 · 累计吞下 <b>' + eatenN + '</b> 条 · 最远到达 第 ' + (maxSt + 1) + ' 形态（' + STAGES[maxSt].name + '） · 到过 ' + zGot + ' / ' + zl.length + ' 个海域分区';
-    let h = '';
-    // 1) 进化阶段（4 大阶段 × 真实鱼名）
-    h += '<div class="cx-sec"><div class="cx-h">进化阶段<small>4 大阶段 · ' + STAGE_SEQ.length + ' 个预设形态 · 第 ' + STAGE_SEQ.length + ' 形态后进入「远古·XX」无尽循环</small></div>';
-    for (let p = 0; p < EVO_PHASES.length; p++) {
-      const ph = EVO_PHASES[p]; let got = 0, chips = '';
-      for (let i = ph.from; i <= ph.to; i++) {
-        const st = STAGES[i]; if (i <= codex.maxStage) got++;
-        const cls = 'cx-chip' + (i === curStage ? ' cur' : (i <= codex.maxStage ? ' got' : ''));
-        chips += '<span class="' + cls + '">' + st.name + '<em>' + st.kind + '</em></span>';
-      }
-      h += '<div class="cx-phase' + (curSt.phase === ph.id ? ' cur' : '') + '"><div class="cx-ph"><b>' + ph.name + '</b><span>第 ' + (ph.from + 1) + '–' + (ph.to + 1) + ' 形态 · 已到达 ' + got + ' / ' + (ph.to - ph.from + 1) + '</span></div><div class="cx-chips">' + chips + '</div></div>';
-    }
-    h += '</div>';
-    // 2) 海域分区
-    h += '<div class="cx-sec"><div class="cx-h">海域分区<small>已到过 ' + zGot + ' / ' + zl.length + '（游到分区半径内即记录）</small></div><div class="cx-zones">';
-    for (let k = 0; k < zl.length; k++) { const z = zl[k], got = !!codex.zones[z.name]; h += '<span class="cx-zone' + (got ? ' got' : '') + '">' + (got ? '✓ ' : '○ ') + z.name + '</span>'; }
-    h += '</div></div>';
-    // 3) 鱼种图鉴（全部 34 种：真实名 / 可否吃·危险 / 已吞次数 / 是否遇见）
-    h += '<div class="cx-sec"><div class="cx-h">鱼种图鉴<small>按你当前实际长度 ' + player.len.toFixed(1) + 'm 的阈值（≤' + (player.len * 0.92).toFixed(1) + 'm 可吃 · ≥' + predThr().toFixed(1) + 'm 危险）× 该种实际出没体型判定 · 狂暴时可吞上限 ×1.6' + (player.frenzyT > 0 ? '（生效中）' : '') + '</small></div><div class="cx-fish-grid">';
-    const eatMax = preyThr(), dngMin = predThr();
-    for (let k = 0; k < kinds.length; k++) {
-      const kind = kinds[k], s = sp[kind], zh = s.zh || s.name, seen = !!codex.seen[kind];
-      const v = codexVerdict(kind, eatMax, dngMin), lr = v.r;
-      const stCls = 'st-' + v.state;
-      const sizeTxt = (lr.max - lr.min) > 0.05 ? (lr.min.toFixed(1) + '–' + lr.max.toFixed(1) + 'm') : lr.base.toFixed(1) + 'm';
-      const tip = zh + '：基准 ' + lr.base.toFixed(1) + 'm，实际出没 ' + lr.min.toFixed(1) + '–' + lr.max.toFixed(1) + 'm；你当前 ' + player.len.toFixed(1) + 'm → 可吃 ≤' + eatMax.toFixed(1) + 'm，危险 ≥' + dngMin.toFixed(1) + 'm';
-      h += '<div class="cx-fish ' + (seen ? 'seen' : 'unseen') + '" title="' + tip + '"><div class="fn"><span>' + zh + '</span>' + (seen ? '' : '<em>未遇见</em>') + '</div><div class="fm"><span class="' + stCls + '">' + v.label + '</span> · 体型 ' + sizeTxt + ' · 已吞 ' + (codex.eaten[kind] | 0) + ' 次</div></div>';
-    }
-    h += '</div><div class="cx-note">数据来自真实游戏状态：遇见 = 进入你 20m 视野内 / 吞食累计 / 到达过的形态与分区；「可吃 / 危险」按你当前实际长度阈值 × 各鱼种实际出没体型区间判定（刷鱼按你体型缩放）：可吃 = 最大个体也吃得下 / 危险 = 最小个体也 ≥ 危险阈值 / 看个体 = 区间跨阈值 / 不可吃 = 区间落在两阈值之间。</div></div>';
-    body.innerHTML = h;
-    codexDirty = false; codexLastSig = codexSig();
-  }
-  function openCodex() { const el = $('codex'); if (!el) return; codexOpen = true; el.classList.remove('hidden'); codexDirty = true; renderCodex(); }
-  function closeCodex() { const el = $('codex'); if (el) el.classList.add('hidden'); codexOpen = false; }
-  function toggleCodex() { if (codexOpen) closeCodex(); else openCodex(); }
-
   const view = { halfW: 16, halfH: 10 };
   // 360° 环绕镜头：yaw=水平绕玩家，pitch=俯仰，dist=距离；右键/双指拖动可转视角，鱼游动时镜头缓慢跟到鱼尾后方
   const cam = { yaw: 0, pitch: 0.26, dist: 19, lx: 0, ly: 1.2, lz: 0, manualT: -9, mode: 'follow', foX: 0, foY: 0, foZ: 0, fitM: 0 };   // follow=鱼尾后方的第三人称视角；orbit=固定方位环绕
@@ -649,7 +522,7 @@ window.DSF = window.DSF || {};
   }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
   const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
-  const predThr = () => player.len * (isFinal() ? 999 : 1.02);   // 与掠食者 PRED_EDIBLE_K=1.02 统一（图鉴『可吃/看个体/危险』阈值 = AI 可猎阈值）
+  const predThr = () => player.len * (isFinal() ? 999 : 1.02);   // 与掠食者 PRED_EDIBLE_K=1.02 统一（锁定/小地图『可吃/危险』阈值 = AI 可猎阈值）
   function coverAt(x, y, z) { const pad = Math.max(1.5, (player.len || 2) * 0.6); for (const c of covers) { const dx = x - c.x, dz = z - c.z, rr = c.r + pad; if (dx * dx + dz * dz < rr * rr && y < c.top + 0.6) return c; } return null; }   // 贴近礁石塔的一圈就算隐蔽（碰撞会把鱼推到塔边）
 
   // ---------- 生态事件计数（NPC 互食 / 小鱼逃散；自动化验收读取） ----------
@@ -801,7 +674,6 @@ window.DSF = window.DSF || {};
     if ($('btn-stealth')) $('btn-stealth').classList.remove('on');
     player.stamina = player.maxStamina = 100; player.trailT = 0;
     makePlayerFish();
-    codexReach(player.stage);
   }
 
   // ---------- 刷鱼 ----------
@@ -1794,7 +1666,6 @@ window.DSF = window.DSF || {};
     f.state = 'caught'; f.caughtT = 0; f.speed = 1.2; f.baseSpeed = 0;
     if (lock === f) { lock = null; updateLockInfo(true); }
     player.eaten += 1; player.xp += 1;
-    codexEat(f.kind);
     player.combo = player.comboT > 0 ? player.combo + 1 : 1;
     player.comboT = 2.6;
     if (player.combo > player.bestCombo) player.bestCombo = player.combo;
@@ -1828,12 +1699,10 @@ window.DSF = window.DSF || {};
     player.invuln = Math.max(player.invuln, 1.4);
     player.score += 200;
     makePlayerFish();
-    codexReach(player.stage);
     const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     const ev = $('evolve');
-    const evNext = stageAt(player.stage + 1);
     $('ev-name').textContent = st.name;
-    $('ev-sub').textContent = st.phaseName + ' · 体型 ' + stageLen(st).toFixed(1) + 'm · 生命 ' + st.hp + ' · 速度 ' + st.speed.toFixed(1) + ' · 下一形态：' + evNext.name;
+    $('ev-sub').textContent = st.phaseName + ' · 体型 ' + stageLen(st).toFixed(1) + 'm · 生命 ' + st.hp + ' · 速度 ' + st.speed.toFixed(1);
     ev.classList.remove('hidden'); void ev.offsetWidth;
     ev.style.animation = 'none'; void ev.offsetWidth; ev.style.animation = '';
     clearTimeout(evolveTimer); evolveTimer = setTimeout(() => ev.classList.add('hidden'), 1900);
@@ -1845,7 +1714,7 @@ window.DSF = window.DSF || {};
     game.evoZoomT = 1.0;
     ringAt(player.x, player.y, player.z, (player.stage + 1) % STAGE_SEQ.length === 0 ? 0xffd166 : 0x7ff0ff, 7);
     const newZones = takeNewZoneUnlocks();
-    toast('进化！你现在是 ' + st.name + ' · 下一形态：' + evNext.name + (newZones.length ? ' · 🌊 解锁海域：' + newZones.join('、') : ''));
+    toast('进化！你现在是 ' + st.name + (newZones.length ? ' · 🌊 解锁海域：' + newZones.join('、') : ''));
     if (newZones.length) audio.jackpot();
     if (player.stage === STAGE_SEQ.length - 1) {         // 走完 20 形态食物链（虎鲸）：清场庆祝；之后是「远古·XX」继续变大的无尽阶段
       for (const f of fishSys.list.slice()) {
@@ -2109,21 +1978,8 @@ window.DSF = window.DSF || {};
   if (window.ResizeObserver) { try { new ResizeObserver(syncHudTop).observe(hudTlEl); } catch (e) {} }
   const HINT_NARROW = '(max-width: 860px)';
   function hintMs() { return (window.matchMedia && window.matchMedia(HINT_NARROW).matches) ? 2600 : 8000; }   // 手机窄屏：操作说明 2.6s 后自动淡出
-  // 顶部真实鱼名路线：当前 → 下一 → … → 顶级（虎鲸）；虎鲸之后显示 远古循环
-  let chainCache = '';
-  function chainHtml() {
-    const fin = STAGE_SEQ.length - 1;
-    const cur = STAGES[player.stage], nxt = stageAt(player.stage + 1);
-    if (player.stage >= fin) return '<span class="cur">' + cur.name + '</span><i>→</i><span>' + nxt.name + '</span><i>→</i><span class="gold">∞ 远古</span>';
-    let h = '<span class="cur">' + cur.name + '</span><i>→</i>';
-    if (player.stage + 1 < fin) h += '<span>' + nxt.name + '</span><i>→</i><i>…</i><i>→</i>';
-    h += '<span class="gold">' + STAGES[fin].name + '</span>';
-    return h;
-  }
   function updateHUD() {
     const st = STAGES[player.stage];
-    const nxt = stageAt(player.stage + 1);
-    const curLen = stageLen(st), nxtLen = stageLen(nxt);
     const curPh = evoPhase(Math.min(player.stage, STAGE_SEQ.length - 1));
     const nxtPh = evoPhase(Math.min(player.stage + 1, STAGE_SEQ.length - 1));
     $('p-stage').textContent = st.name;
@@ -2136,7 +1992,7 @@ window.DSF = window.DSF || {};
     $('stfill').classList.toggle('low', sta < DASH_MIN_STAMINA);
     $('sttext').textContent = String(Math.round(sta));
     $('xp-label').textContent = '进化 ' + player.xp + ' / ' + player.need;
-    $('xp-next').textContent = '下一形态：' + nxt.name;
+    $('xp-next').textContent = '下一形态：？？？';
     $('xpfill').style.width = clamp(player.xp / player.need * 100, 0, 100) + '%';
     const left = Math.max(0, player.need - player.xp);
     const hintEl = $('xp-hint');
@@ -2144,8 +2000,7 @@ window.DSF = window.DSF || {};
     const unlockEl = $('xp-unlock');
     if (unlockEl) {
       const isPhaseUp = nxtPh.id !== curPh.id && player.stage < STAGE_SEQ.length;
-      const dLen = Math.round((nxtLen / curLen - 1) * 100);
-      unlockEl.textContent = (isPhaseUp ? '▲ 进阶 ' + nxtPh.name + ' · ' : '') + '解锁能力：体型 ' + curLen.toFixed(1) + '→' + nxtLen.toFixed(1) + 'm (' + (dLen > 0 ? '+' + dLen + '%' : '持平') + ') · 生命上限 ' + nxt.hp + ' · 速度 ' + nxt.speed.toFixed(1) + ' · 可吞食 ≤' + (nxtLen * 0.92).toFixed(1) + 'm';
+      unlockEl.textContent = isPhaseUp ? '▲ 进阶 ' + nxtPh.name : '';   // 只提示跨阶段，不剧透下一形态/能力
       unlockEl.classList.toggle('phase', isPhaseUp);
     }
     $('buffs').innerHTML = (player.shieldT > 0 ? '<span class="buff">🛡 ' + player.shieldT.toFixed(1) + 's</span>' : '') + (player.frenzyT > 0 ? '<span class="buff">⚡ ' + player.frenzyT.toFixed(1) + 's</span>' : '');
@@ -2173,8 +2028,6 @@ window.DSF = window.DSF || {};
     if (sbtn) { sbtn.classList.toggle('on', !!player.stealth); sbtn.classList.toggle('low', player.stamina < STEALTH_DRAIN); }
     $('eaten').textContent = String(player.eaten);
     $('score').textContent = Math.round(player.score).toLocaleString('en-US');
-    const hChain = chainHtml();
-    if (hChain !== chainCache) { chainCache = hChain; $('chain').innerHTML = hChain; }
     const db = $('btn-dash');
     db.classList.toggle('ready', player.dashCd <= 0 && player.stamina >= DASH_MIN_STAMINA);
     db.style.opacity = player.dashCd > 0 ? String(0.5 + 0.5 * (1 - player.dashCd / 1.8)) : (player.stamina >= DASH_MIN_STAMINA ? '1' : '0.55');
@@ -2402,7 +2255,6 @@ window.DSF = window.DSF || {};
       const ddx = f.x - player.x, ddy = f.y - player.y, ddz = f.z - player.z;
       const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
       if (dist > 20) continue;
-      codexSee(f.kind);   // 图鉴：进入 20m 视野即记为「已遇见」
       let it = _lblItems[ni];
       if (!it) { it = { x: 0, y: 0, name: '', lock: false, big: false, small: false, far: false }; _lblItems[ni] = it; }
       ni++;
@@ -2470,7 +2322,6 @@ window.DSF = window.DSF || {};
       updateSpawner(dt);
       updateFishAI(dt);
     }
-    codexTick(dt);
     if (game.overT > 0) { game.overT -= dt; if (game.overT <= 0) showOver(); }
     // 360° 环绕相机：平滑跟随玩家；鱼游动时（3 秒没手动转视角）镜头缓慢绕到鱼尾后方
     {
@@ -2588,7 +2439,6 @@ window.DSF = window.DSF || {};
     if (lockInfoT <= 0) { lockInfoT = 0.2; updateLockInfo(); }
     hudT -= dt;
     if (hudDirty || hudT <= 0) { hudDirty = false; hudT = 0.1; updateHUD(); }
-    if (codexOpen && (codexDirty || codexSig() !== codexLastSig)) renderCodex();
     mmT -= dt;
     if (mmT <= 0) { mmT = 0.12; drawMinimap(); }
     updateDepthEnv(player.y);   // 深度环境色：浅处偏青亮、深处偏深蓝暗
@@ -2611,10 +2461,6 @@ window.DSF = window.DSF || {};
   $('btn-again').onclick = startGame;
   $('btn-sound').onclick = toggleMute;
   $('btn-dash').onclick = (e) => { e.stopPropagation(); dash(); };
-  if ($('btn-codex')) $('btn-codex').onclick = (e) => { e.stopPropagation(); toggleCodex(); };
-  if ($('codex-close')) $('codex-close').onclick = (e) => { e.stopPropagation(); closeCodex(); };
-  if ($('codex')) $('codex').addEventListener('click', (e) => { if (e.target === $('codex')) closeCodex(); });
-  window.addEventListener('keydown', (e) => { if ((e.key === 'Escape' || e.key === 'c' || e.key === 'C') && codexOpen) closeCodex(); });
   if ($('btn-stealth')) $('btn-stealth').onclick = (e) => { e.stopPropagation(); setStealth(!player.stealth); };
   window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); resizePost(); applyCamera(); });
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -2685,16 +2531,18 @@ window.DSF = window.DSF || {};
     const presetOk = presets.filter(r => r.speciesExists && r.zhField && r.nameOk && r.glb).length;
     const mismatches = rows.filter(r => !(r.speciesExists && r.zhField && r.nameOk && r.glb)).map(r => r.i + ':' + r.kind);
     const nxt = stageAt(player.stage + 1);
+    const xpNextTxt = $('xp-next') ? $('xp-next').textContent : '';
     const ui = {
-      pStage: $('p-stage').textContent, pForm: $('p-form').textContent, chain: $('chain').textContent,
-      xpLabel: $('xp-label').textContent, xpNext: $('xp-next').textContent,
+      pStage: $('p-stage').textContent, pForm: $('p-form').textContent,
+      xpLabel: $('xp-label').textContent, xpNext: xpNextTxt,
       xpHint: $('xp-hint') ? $('xp-hint').textContent : '', xpUnlock: $('xp-unlock') ? $('xp-unlock').textContent : '',
       playerStage: player.stage, playerStageName: STAGES[player.stage].name, playerModelKind: player.f ? player.f.kind : null,
       nextName: nxt.name, nextKind: nxt.kind,
       uiNameMatchesStage: $('p-stage').textContent === STAGES[player.stage].name,
       uiModelMatchesStage: !!player.f && player.f.kind === STAGES[player.stage].kind,
-      uiNextMatchesNext: $('xp-next').textContent === '下一形态：' + nxt.name,
-      noQuestionMarks: ($('chain').textContent + $('xp-next').textContent + $('chain').innerHTML + document.getElementById('start-chain').textContent).indexOf('？') < 0,
+      uiNextHidden: xpNextTxt === '下一形态：？？？',   // 不再向玩家展示下一形态名
+      uiNoCodex: !$('btn-codex') && !$('codex') && !$('chain') && !$('start-chain'),
+      uiNoUnlockSpoiler: (($('xp-unlock') ? $('xp-unlock').textContent : '') + ($('ev-sub') ? $('ev-sub').textContent : '')).indexOf('解锁能力') < 0,
     };
     const base = {
       preset: STAGE_SEQ.length, total: STAGES.length, ok, allOk: ok === STAGES.length,
@@ -2761,7 +2609,7 @@ window.DSF = window.DSF || {};
     perf: () => ({ win: PERF.win, acc: PERF.acc, frames: PERF.frames, lowT: PERF.lowT, hidden: document.hidden, vis: document.visibilityState }),
     countCalls,
     get info() { return countCalls(); },   // __evo.info → { meshes, callsApprox, trisApprox }
-    codex, openCodex, closeCodex, toggleCodex, renderCodex, isCodexOpen: () => codexOpen, audit: evoAudit, evoPhases: EVO_PHASES,
+    audit: evoAudit, evoPhases: EVO_PHASES,
     depthEnv: () => ({ y: player.y, fogHex: '#' + scene.fog.color.getHexString(), fogDensity: scene.fog.density, uFogCol: post.mat.uniforms.uFogCol.value.toArray(), exposure: renderer.toneMappingExposure, sun: env.lights ? env.lights.sun.intensity : 0 }),
   };
 })();

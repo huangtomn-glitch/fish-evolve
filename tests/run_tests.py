@@ -359,18 +359,27 @@ def static_index_refs(ctx):
     html = open(os.path.join(ROOT, "index.html")).read()
     srcs = re.findall(r'<script[^>]+src="([^"]+)"', html)
     missing = [s for s in srcs if not s.startswith("http") and not os.path.exists(os.path.join(ROOT, s))]
-    anchors = ["labels", "toast", "hud-tl", "btn-stealth", "btn-dash", "mm-wrap", "move-pad", "zone-lock", "hidden-tag"]
+    anchors = ["labels", "toast", "hud-tl", "btn-stealth", "btn-dash", "mm-wrap", "move-pad", "zone-lock", "hidden-tag", "xp-next", "xp-hint"]
     miss_anchor = [a for a in anchors if ('id="%s"' % a) not in html]
-    qm = "？？？" in html
+    banned = []
+    if 'id="btn-codex"' in html: banned.append("btn-codex 按钮")
+    if 'id="codex"' in html: banned.append("codex 面板")
+    if 'id="chain"' in html: banned.append("chain 路线条")
+    if 'id="start-chain"' in html: banned.append("start-chain 路线")
+    if "解锁能力" in html: banned.append("解锁能力预告")
+    # ？？？ 只允许出现在「下一形态：？？？」（不剧透下一形态名）
+    qm_bad = "？？？" in html.replace('<span id="xp-next">下一形态：？？？</span>', "")
     fails = []
     if missing:
         fails.append("缺 script: " + ",".join(missing))
     if miss_anchor:
         fails.append("缺锚点: " + ",".join(miss_anchor))
-    if qm:
-        fails.append("index.html 含 ？？？")
+    if banned:
+        fails.append("含已移除/剧透元素: " + ",".join(banned))
+    if qm_bad:
+        fails.append("index.html ？？？ 只应出现在 xp-next")
     ok = not fails
-    return (STATUS_PASS if ok else STATUS_FAIL), f"script {len(srcs)} 个均存在; 锚点 {len(anchors)} 个; 无？？？" + ("" if ok else " | " + format_fails(fails))
+    return (STATUS_PASS if ok else STATUS_FAIL), f"script {len(srcs)} 个均存在; 锚点 {len(anchors)} 个; 无图鉴/路线/解锁能力剧透; ？？？仅下一形态" + ("" if ok else " | " + format_fails(fails))
 
 
 def static_smoothstep(ctx):
@@ -409,9 +418,9 @@ def static_codex_threshold(ctx):
     a = float(m1.group(1)) if m1 else None
     b = float(m2.group(1)) if m2 else None
     ok = a is not None and b is not None and abs(a - b) < 1e-9
-    ev = f"PRED_EDIBLE_K={a} vs 图鉴/UI predThr={b}"
+    ev = f"PRED_EDIBLE_K={a} vs UI predThr={b}"
     if not ok:
-        ev += f" → 不一致（差 {abs((a or 0)-(b or 0)):.2f}）：1.02~1.08× 玩家体长的鱼，图鉴标『看个体/不可吃』但掠食者 AI 会扑咬（d1 已知取舍）"
+        ev += f" → 不一致（差 {abs((a or 0)-(b or 0)):.2f}）：1.02~1.08× 玩家体长的鱼，锁定条标『看个体/不可吃』但掠食者 AI 会扑咬"
     return (STATUS_PASS if ok else STATUS_FAIL), ev
 
 
@@ -1133,25 +1142,31 @@ def _probe_eval(case, res):
         return ok, trunc(ev, 1500)
     if sec == "codex":
         c = res.get("codex") or {}
-        s0 = (c.get("s0") or {}).get("pick") or {}
-        s8 = (c.get("s8") or {}).get("pick") or {}
-        exp0 = {"沙丁鱼": "可吃", "小丑鱼": "可吃", "大白鲨": "危险", "虎鲸": "危险", "海月水母": "危险", "龙胆石斑鱼": "看个体"}
+        dom = c.get("dom") or {}
+        h0 = c.get("h0") or {}
+        h1 = c.get("h1") or {}
+        au = c.get("audit") or {}
         fails = []
-        if (c.get("s0") or {}).get("n") != 34 or (c.get("s8") or {}).get("n") != 34:
-            fails.append(f"cards s0={(c.get('s0') or {}).get('n')} s8={(c.get('s8') or {}).get('n')}")
-        for k, v in exp0.items():
-            if s0.get(k) != v:
-                fails.append(f"stage0 {k}={s0.get(k)} 期望 {v}")
-        if s8.get("海月水母") != "可吃":
-            fails.append(f"stage8 海月水母={s8.get('海月水母')} 期望 可吃")
-        if s8.get("沙丁鱼") != "可吃":
-            fails.append(f"stage8 沙丁鱼={s8.get('沙丁鱼')}")
-        if not (4.0 <= (c.get("len8") or 0) <= 4.6):
-            fails.append(f"len8={c.get('len8')}")
+        if dom.get("btnCodex") is not False or dom.get("panel") is not False or dom.get("chain") is not False or dom.get("startChain") is not False:
+            fails.append(f"图鉴/路线 DOM 仍在: {dom}")
+        if dom.get("cxFish") != 0 or (dom.get("apis") or []) != []:
+            fails.append(f"图鉴接口仍在: cxFish={dom.get('cxFish')} apis={dom.get('apis')}")
+        if (dom.get("startRoute") or []) != []:
+            fails.append(f"开始页剧透: {dom.get('startRoute')}")
+        if h0.get("xpNext") != "下一形态：？？？" or not h0.get("noUnlock") or not h0.get("noNextName"):
+            fails.append(f"开局 HUD 剧透: {h0}")
+        if h0.get("xpUnlock"):
+            fails.append(f"xp-unlock 不应预告能力: {h0.get('xpUnlock')!r}")
+        if h1.get("xpNext") != "下一形态：？？？" or not h1.get("noNextInToast") or not h1.get("noUnlockInEv"):
+            fails.append(f"进化后剧透: {h1}")
+        if not au.get("allOk") or not au.get("uiNextHidden") or not au.get("uiNoCodex") or not au.get("uiNoUnlockSpoiler"):
+            fails.append(f"audit: {au}")
         if errs:
             fails.append("errors=" + str(errs[:2]))
         ok = not fails
-        ev = f"stage0(1.6m): 沙丁鱼={s0.get('沙丁鱼')} 小丑鱼={s0.get('小丑鱼')} 海月水母={s0.get('海月水母')} 大白鲨={s0.get('大白鲨')} 龙胆石斑鱼={s0.get('龙胆石斑鱼')}; stage8({c.get('len8')}m): 海月水母={s8.get('海月水母')} 大白鲨={s8.get('大白鲨')}; cards=34"
+        ev = (f"无图鉴/路线 DOM（btnCodex={dom.get('btnCodex')} panel={dom.get('panel')} chain={dom.get('chain')} startChain={dom.get('startChain')} apis={dom.get('apis')}）; "
+              f"开始页路线={dom.get('startRoute')}; 开局 xpNext={h0.get('xpNext')} xpLabel={h0.get('xpLabel')} xpUnlock={h0.get('xpUnlock')!r}; "
+              f"进化后 toast={h1.get('toast')} evSub={h1.get('evSub')}; audit uiNextHidden={au.get('uiNextHidden')} uiNoCodex={au.get('uiNoCodex')} noUnlockSpoiler={au.get('uiNoUnlockSpoiler')}")
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 1500)

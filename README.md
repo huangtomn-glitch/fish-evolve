@@ -8,7 +8,7 @@
 - **一片海域地图**：世界约 92 × 16（5 个多屏幕宽），镜头抬高俯视 + 平滑跟随（海床有透视纵深，前景海带/光束掠过镜头，鱼在海底有影子）；光标指向哪里鱼就游到哪个世界坐标并停住。左下角「海域地图」小地图显示整片海：金色圆点是你，青点是能吃的，红点是比你大、正在追你的大鱼，白框是当前视野，深色块是礁石柱，绿点是道具。
 - **吃掉比你小的鱼**：靠近后自动吞下，体型变大、进化进度 +1。小鱼看到你会掉头逃跑。
 - **小心比你大的鱼**：靠近 7 格才会盯上你，追你时速度比你慢一点（约 0.76~0.88 倍），一直往前游就能拉开、冲刺更快甩掉；追 4 秒还追不到就会放弃、转身游开，之后 2~3 秒不再理你。被咬到掉血（6~30，看鱼大小）并有 1.1 秒无敌 + 击退。血空了游戏结束。
-- **无限进化（真实名明示）**：20 个预设形态（沙丁鱼→小丑鱼→蝴蝶鱼→蓝吊鱼→隆头鱼→真鲷→笛鲷→小丑炮弹→鹦嘴鱼→狮子鱼→石斑鱼→鲯鳅→梭鱼→金枪鱼→翻车鱼→蝠鲼→锤头鲨→鲸鲨→鲨鱼→虎鲸），分为 4 大进化阶段（小型鱼 7 / 中型鱼 5 / 大型掠食者 4 / 顶级掠食者 4），之后继续循环出「远古·XX」越吃越大，**永不封顶**；HUD 实时显示当前形态、下一形态（真实名）、当前进度 x/y、还差几次捕食（= 经验）可进化、下一形态解锁的体型/生命/速度/可吞食上限，顶部是「当前 → 下一 → … → 虎鲸」真实名路线。攒满进度就进化，回一部分血、+200 分、短暂无敌。
+- **无限进化（不剧透）**：吃掉足够的鱼就会进化成下一条更强的鱼（20 个预设形态，之后继续循环「远古·XX」越吃越大，**永不封顶**）；HUD 只显示当前形态、进度 `x / y`、下一形态一律「？？？」、还差几次捕食（= 经验）可进化，跨阶段时只提示「▲ 进阶 第X阶段」。不再向玩家展示进化路线（当前 → 下一 → … → 虎鲸）、下一形态真实名与下一形态的能力预告（体型/生命/速度/可吞食上限）——进化成什么鱼，进化那一刻才揭晓。攒满进度就进化，回一部分血、+200 分、短暂无敌。
 
   | 阶段 | 鱼 | 速度 | 生命 | 需要吞下 |
   |---|---|---|---|---|
@@ -644,3 +644,16 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
   - 帧率（同机交替 A/B、各 3 轮 × 2.5s，headless）：旧 9.6/11.8/10.7 中位 10.7 → 新 8.6/11.6/9.9 中位 9.9（**−7.5%**，≤10%；碰撞每帧新增约 100 次圆检测，GPU 主导，绝对值噪声大）。
   - 回归：`python3 tests/run_tests.py --fast` **27/27 PASS**（原 26 + WORLD-008，0 FAIL / 0 KNOWN_FAIL）；`node --check` main/zones 与 min 均通过，`min/main.js`、`min/zones.js` 已按 terser -c -m 重压（STATIC-008 一致）。
 - **文件**：`zones.js`、`main.js`、`min/zones.js`、`min/main.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`README.md`、`tests/report*.{md,json}`。
+
+## v5.7：移除图鉴 + 不再向玩家剧透进化路线（分支 fish/u2）
+- **移除图鉴**：删除右侧「📖 图鉴」按钮（`#btn-codex`）、整个 `#codex` 面板及其 CSS/DOM/事件（按钮、✕、遮罩点击、Esc/C 关闭）与 `localStorage['dsf.codex.v1']` 读写；`main.js` 去掉 `codexSee/codexEat/codexReach/codexTick/renderCodex/openCodex/closeCodex/toggleCodex` 与主循环/朝向更新里的调用；`__evo` 不再导出图鉴接口。图鉴外功能（海域、隐蔽、连吃、小地图、锁定条、3D 鱼名标签）不动。
+- **不剧透进化路线**：
+  - 顶部左侧删除「进化路线 chain」条（「当前 → 下一 → … → 虎鲸」及 `chainHtml()`）；`#xp-next` 固定显示「下一形态：？？？」，保留「进化 x / y」进度条与「还差 N 次捕食（N 经验）可进化」。
+  - `#xp-unlock` 不再写「解锁能力：体型 a→b (+p%) · 生命上限 · 速度 · 可吞食 ≤…」，只在跨阶段时显示「▲ 进阶 第X阶段 · 阶段名」（不涉及具体鱼种）。
+  - 进化瞬间横幅 `#ev-sub` 去掉「· 下一形态：Y」；toast 改为「进化！你现在是 X」（跨阶段解锁海域提示保留）。
+  - 开始页去掉 4 阶段真实鱼名路线图 `#start-chain`，文案改为「捕食成长、不断进化，一路向上（永不封顶）」。
+  - 世界里的 NPC 鱼名标签（`#labels`）与当前形态名保留（可见信息，不改）；`EVO_PHASES`/`STAGES` 内部数据不变。
+- **`__evo.audit`**：保留名称一致性（`ok/presetOk/mismatches`）；UI 字段改为 `uiNextHidden`（`下一形态：？？？`）、`uiNoCodex`（无 `#btn-codex/#codex/#chain/#start-chain`）、`uiNoUnlockSpoiler`（`xp-unlock`/`ev-sub` 不含「解锁能力」），去掉 `chain`/`noQuestionMarks`/`uiNextMatchesNext`。
+- **同步测试**：`tools/f1_regression.py` 的 `H_codex` → `H_nocodex`（断言无图鉴 DOM/接口、开始页无路线、HUD 下一形态？？？、toast/横幅不含下一形态名/解锁能力）；`A_boot`/`A_start`/`C_evolve_chain`/`I_lite_high_vertex` 改为不剧透断言（看 `#hud` 可见文本，不扫 `#labels` 鱼名）；`tests/probes.py` `mobile_core` 的 codex 段改为无图鉴/不剧透探针；`tests/run_tests.py` `static_index_refs` 禁止 `#btn-codex/#codex/#chain/#start-chain/解锁能力`（？？？只允许 `xp-next`）、`STATIC-015` 文案改 UI `predThr`；`tests/suite.json` 更新 UI-001/002/004、BOOT-001、EVOLVE-001、STATIC-012/015、MOBILE-001 标题/期望（用例总数仍 66、`--fast` 27）。
+- **验证**：`shots2/u2_hud_desktop.png`（1280×800 ?q=high）、`shots2/u2_hud_mobile.png`（390×844 ?q=medium）开局实拍：无图鉴按钮/面板、无路线条、无下一形态鱼名、无解锁能力预告，HUD 无重叠（390×844 逐对 rect 0 重叠、scrollWidth=390），零 console/page 报错。
+- **文件**：`index.html`、`main.js`、`min/main.js`、`tools/f1_regression.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/issues_registry.md`、`tests/report*.{md,json}`、`shots2/u2_hud_{desktop,mobile}.png`、`README.md`。

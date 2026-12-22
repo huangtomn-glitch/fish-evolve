@@ -8,12 +8,12 @@
 逐项（桌面 1280×800 = ?q=high；手机 390×844 = ?q=medium；另加手机 ?q=high&lite=1 顶点注入/水面着色器编译）:
   A 开局：零报错、__glbReady=34、__envGlb 14/14 ok、__evoAudit() 全过、页面文本无「？」
   B 三档画质 q=low/medium/high 切换：无报错、qualityInfo 有值、水面网格/微法线/云层档位正确（手机封顶 48²/2/2）
-  C 进化链：stage 0→26 逐个 evolve：HUD 下一形态名与 STAGES 一致、模型 kind 与 UI 名一致、无报错、无「？」
+  C 进化链：stage 0→26 逐个 evolve：HUD 当前形态名与 STAGES 一致、下一形态恒为？？？、模型 kind 与 UI 名一致、无报错、toast/横幅不泄露下一形态名
   D 捕食/被咬/张嘴：__evo.eat（+1 经验/分数、_biteT=0.66、uJaw 升到 ~0.9 再咬合）、__evo.bite（扣血、_jawSoft、掠食者 _biteT、uJaw 上升）
   E 隐蔽：开关、体力 -10/s、地形/速度 → 探测距离（开阔 ×0.9、高速 ×1.25、detectK≤1）、HUD 提示、被咬/啃咬自动解除
   F 海域解锁：stage1 推向海藻森林被挡+提示；stage10 进入深海岩廊
   G NPC 互食：10s 游戏时间内 npcEat>0、badTargets=0、玩家 alive/state=player、npcEat(player.f) 拒绝
-  H 图鉴：开/关/再开、34 卡、4 选项标签、手机 2 列不溢出、✕ 在视口内；成长后「海月水母」按新阈值翻转为可吃
+  H 无图鉴/不剧透：无图鉴按钮/面板/接口、无路线条、下一形态=？？？、无解锁能力预告、toast/横幅不出现下一形态名
   I 顶点注入/水面着色器：?q=high&lite=1（手机 390×844，assets/fish_m + env_m，水面 high 封顶 48²/2/2）零警告/零报错
 输出 shots2/f1_regression.json + shots2/f1_regression.md（逐项 PASS/FAIL）
 """
@@ -129,17 +129,22 @@ JS_BOOT = r"""(() => {
       base: window.__envGlb.base, lite: window.__envGlb.lite, fallback: window.__envGlb.fallback, instances: window.__envGlb.instances, wreckOk: window.__envGlb.wreckOk },
     zones: !!window.__zones, zoneN: window.__zones ? window.__zones.zones.length : 0,
     q: { tier: q.tier, source: q.source, pr: q.pixelRatio, db: q.drawingBuffer, water: q.water, rays: q.uRays, dof: q.uDof, shafts: q.shafts, shv: q.shaftsVisible, particles: q.envParticles, pd: q.envParticlesDrawn, viewport: q.viewport },
-    audit: { preset: a.preset, total: a.total, ok: a.ok, allOk: a.allOk, presetOk: a.presetOk, presetAllOk: a.presetAllOk, mismatches: a.mismatches, uiValid: a.ui.noQuestionMarks },
+    audit: { preset: a.preset, total: a.total, ok: a.ok, allOk: a.allOk, presetOk: a.presetOk, presetAllOk: a.presetAllOk, mismatches: a.mismatches,
+      uiNextHidden: a.ui.uiNextHidden, uiNoCodex: a.ui.uiNoCodex, noUnlockSpoiler: a.ui.uiNoUnlockSpoiler },
+    dom: { btnCodex: !!document.getElementById('btn-codex'), codex: !!document.getElementById('codex'), chain: !!document.getElementById('chain'), startChain: !!document.getElementById('start-chain') },
+    nextNameLeak: tb.indexOf(a.ui.nextName) >= 0, routeLeak: ['鲸鲨', '大白鲨', '虎鲸', '大魣', '→'].filter(w => tb.indexOf(w) >= 0),
     qm: (tb.match(/[?？]/g) || []).length, viewport: [innerWidth, innerHeight], aspect: +(innerWidth / innerHeight).toFixed(3), ua: navigator.userAgent.slice(0, 60) }); })()"""
 
 JS_START = r"""(async () => {
   const E = window.__evo; E.startGame(); await new Promise(r => setTimeout(r, 1300));
-  const a = E.audit(); const tb = document.body.innerText;
+  const a = E.audit(); const hudTxt = document.getElementById('hud').innerText;
   return JSON.stringify({ started: E.game.started, alive: E.player.alive, stage: E.player.stage, len: +E.player.len.toFixed(2),
     pStage: document.getElementById('p-stage').textContent,
     auditUi: { stage: a.ui.playerStage, name: a.ui.playerStageName, kind: a.ui.playerModelKind, nameOk: a.ui.uiNameMatchesStage, modelOk: a.ui.uiModelMatchesStage,
-      nextOk: a.ui.uiNextMatchesNext, noQm: a.ui.noQuestionMarks, pForm: a.ui.pForm, xpLabel: a.ui.xpLabel, xpNext: a.ui.xpNext, chain: a.ui.chain },
-    qm: (tb.match(/[?？]/g) || []).length,
+      nextHidden: a.ui.uiNextHidden, noCodex: a.ui.uiNoCodex, noUnlock: a.ui.uiNoUnlockSpoiler, pForm: a.ui.pForm, xpLabel: a.ui.xpLabel, xpNext: a.ui.xpNext },
+    nextName: a.ui.nextName,
+    leak: { nextName: hudTxt.indexOf(a.ui.nextName) >= 0, unlock: hudTxt.indexOf('解锁能力') >= 0, arrow: hudTxt.indexOf('→') >= 0, btnCodex: !!document.getElementById('btn-codex') },
+    qm: (document.body.innerText.match(/[?？]/g) || []).length,
     hudVisible: !document.getElementById('hud').classList.contains('hidden'), startHidden: document.getElementById('start').classList.contains('hidden'),
     hint: document.getElementById('hint').textContent.slice(0, 60), fishN: E.fishSys.list.length,
     player: { glb: !!(E.player.f && E.player.f.glb), jaw: !!(E.player.f && E.player.f.jaw), skin: E.player.f ? E.player.f.kind : null } }); })()"""
@@ -156,12 +161,16 @@ JS_EVOLVE = r"""(async () => {
   const E = window.__evo; const sleep = ms => new Promise(r => setTimeout(r, ms));
   E.startGame(); await sleep(260);
   const rows = [];
+  const hudTxt = () => (document.getElementById('hud').classList.contains('hidden') ? '' : document.getElementById('hud').innerText)
+    + (document.getElementById('toast').classList.contains('show') ? '\n' + document.getElementById('toast').textContent : '')
+    + (document.getElementById('evolve').classList.contains('hidden') ? '' : '\n' + document.getElementById('evolve').innerText);
   for (let n = 0; n < 27; n++) {
     await sleep(160);
-    const a = E.audit(); const st = E.STAGES[E.player.stage]; const nxt = E.STAGES[E.player.stage + 1];
+    const a = E.audit(); const st = E.STAGES[E.player.stage]; const nxt = E.STAGES[E.player.stage + 1]; const ht = hudTxt();
     rows.push({ stage: E.player.stage, kind: st.kind, zh: st.zh, name: st.name, expName: (n >= 20 ? '远古·' : '') + st.zh, len: +E.player.len.toFixed(3), stageLen: +st.len.toFixed(3),
-      uiStage: a.ui.pStage, uiNameOk: a.ui.uiNameMatchesStage, uiModelOk: a.ui.uiModelMatchesStage, uiNextOk: a.ui.uiNextMatchesNext, modelKind: a.ui.playerModelKind,
-      nextName: a.ui.nextName, xpNext: a.ui.xpNext, noQm: a.ui.noQuestionMarks, chain: a.ui.chain.slice(0, 80), bodyQm: (document.body.innerText.match(/[?？]/g) || []).length,
+      uiStage: a.ui.pStage, uiNameOk: a.ui.uiNameMatchesStage, uiModelOk: a.ui.uiModelMatchesStage, uiNextHidden: a.ui.uiNextHidden, uiNoCodex: a.ui.uiNoCodex,
+      uiNoUnlock: a.ui.uiNoUnlockSpoiler, modelKind: a.ui.playerModelKind,
+      nextName: a.ui.nextName, xpNext: a.ui.xpNext, xpUnlock: a.ui.xpUnlock, leakNext: ht.indexOf(a.ui.nextName) >= 0, leakUnlock: ht.indexOf('解锁能力') >= 0,
       modelGlb: !!(E.player.f && E.player.f.glb), modelState: E.player.f ? E.player.f.state : null });
     E.evolve();
   }
@@ -284,47 +293,47 @@ JS_NPC = r"""(async () => {
   res.guardRet = E.npcEat(P.f, pred); res.guardBadDelta = E.npcEatInfo().badTargets - bad0; res.playerStateAfter = P.f ? P.f.state : null; res.playerAliveAfter = P.alive;
   return JSON.stringify(res); })()"""
 
-JS_CODEX = r"""(async () => {
+JS_NOCODEX = r"""(async () => {
   const E = window.__evo, P = E.player, sleep = ms => new Promise(r => setTimeout(r, ms));
-  E.startGame(); await sleep(280);
-  const snap = () => {
-    const cards = Array.from(document.querySelectorAll('.cx-fish')); const labels = {}; const byName = {};
-    cards.forEach(c => { const nm = c.querySelector('.fn span').textContent; const sp = c.querySelector('.fm span'); const txt = sp ? sp.textContent : '?';
-      labels[txt] = (labels[txt] || 0) + 1; byName[nm] = { label: txt, fm: c.querySelector('.fm').textContent, title: c.title, cls: sp ? sp.className : '' }; });
-    const b = document.getElementById('codex-body'); const panel = document.querySelector('.codex-panel').getBoundingClientRect(); const cb = document.getElementById('codex-close').getBoundingClientRect();
-    const grid = document.querySelector('.cx-fish-grid'); const el = document.getElementById('codex');
-    return { cards: cards.length, labels, sample: { '沙丁鱼': byName['沙丁鱼'], '小丑鱼': byName['小丑鱼'], '龙胆石斑鱼': byName['龙胆石斑鱼'], '大白鲨': byName['大白鲨'], '虎鲸': byName['虎鲸'], '海月水母': byName['海月水母'] },
-      chips: document.querySelectorAll('.cx-chip').length, zones: document.querySelectorAll('.cx-zone').length,
-      overflowX: b.scrollWidth - b.clientWidth, scroll: [b.scrollHeight, b.clientHeight],
-      panel: [panel.left, panel.top, panel.right, panel.bottom].map(Math.round), close: [cb.left, cb.top, cb.right, cb.bottom].map(Math.round),
-      closeInView: cb.left >= 0 && cb.top >= 0 && cb.right <= innerWidth && cb.bottom <= innerHeight,
-      panelInView: panel.left >= -1 && panel.top >= -1 && panel.right <= innerWidth + 1 && panel.bottom <= innerHeight + 1,
-      cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
-      header: (function () { const s = document.querySelectorAll('.cx-h small'); return Array.from(s).map(x => x.textContent).join(' || '); })(),
-      sub: document.getElementById('codex-sub').textContent, note: (document.querySelector('.cx-note') || {}).textContent || '',
-      qm: (el.innerText.match(/[?？]/g) || []).length, bodyQm: (document.body.innerText.match(/[?？]/g) || []).length, len: +P.len.toFixed(2) };
+  const startTxt = document.getElementById('start').innerText;
+  const dom = {
+    btnCodex: !!document.getElementById('btn-codex'), codex: !!document.getElementById('codex'),
+    chain: !!document.getElementById('chain'), startChain: !!document.getElementById('start-chain'),
+    cxFish: document.querySelectorAll('.cx-fish').length,
+    apis: ['openCodex', 'closeCodex', 'toggleCodex', 'isCodexOpen', 'renderCodex'].filter(k => typeof E[k] !== 'undefined'),
+    startRoute: ['小丑鱼', '鲸鲨', '大白鲨', '虎鲸', '大魣', '→'].filter(w => startTxt.indexOf(w) >= 0),
   };
-  E.openCodex(); await sleep(220);
-  const open1 = { isOpen: E.isCodexOpen(), hidden: document.getElementById('codex').classList.contains('hidden') };
-  const s1 = snap();
-  E.closeCodex(); await sleep(160); const closed = { isOpen: E.isCodexOpen(), hidden: document.getElementById('codex').classList.contains('hidden') };
-  E.toggleCodex(); await sleep(180); const reopened = E.isCodexOpen(); E.toggleCodex(); await sleep(140);
-  const closed2 = !E.isCodexOpen() && document.getElementById('codex').classList.contains('hidden');
-  for (let i = 0; i < 8; i++) E.evolve(); await sleep(260);
-  const len2 = +P.len.toFixed(2);
-  E.openCodex(); await sleep(220); const s2 = snap(); E.closeCodex(); await sleep(140);
-  E.startGame(); await sleep(200);
-  return JSON.stringify({ open1, closed, reopened, closed2, s1, grown: { stage: 8, len: len2, s2 } }); })()"""
+  // Esc / C 按键不再有图鉴绑定，且不得报错（C 仍是切视角）
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+  E.startGame(); await sleep(420);
+  const hud = () => ({
+    xpNext: document.getElementById('xp-next').textContent,
+    xpLabel: document.getElementById('xp-label').textContent,
+    xpHint: document.getElementById('xp-hint').textContent,
+    xpUnlock: document.getElementById('xp-unlock').textContent,
+    chain: !!document.getElementById('chain'), btnCodex: !!document.getElementById('btn-codex'),
+    noUnlock: document.getElementById('hud').innerText.indexOf('解锁能力') < 0,
+    noNextName: document.getElementById('hud').innerText.indexOf(E.audit().ui.nextName) < 0,
+  });
+  const h0 = hud();
+  E.evolve(); await sleep(140);
+  const a1 = E.audit();
+  const evSub = document.getElementById('ev-sub').textContent, toastTxt = document.getElementById('toast').textContent;
+  const h1 = { xpNext: document.getElementById('xp-next').textContent, xpLabel: document.getElementById('xp-label').textContent, evSub, evName: document.getElementById('ev-name').textContent, toast: toastTxt,
+    noNextInToast: toastTxt.indexOf('下一形态') < 0 && toastTxt.indexOf('解锁能力') < 0,
+    noNextNameInToast: toastTxt.indexOf(a1.ui.nextName) < 0 && toastTxt.indexOf(a1.ui.nextName.slice(3)) < 0,
+    noUnlockInEv: evSub.indexOf('下一形态') < 0 && evSub.indexOf('解锁能力') < 0 && evSub.indexOf('→') < 0 };
+  await sleep(220);
+  const a = E.audit();
+  return JSON.stringify({ dom, h0, h1, audit: { allOk: a.allOk, uiNextHidden: a.ui.uiNextHidden, uiNoCodex: a.ui.uiNoCodex, uiNoUnlockSpoiler: a.ui.uiNoUnlockSpoiler, xpNext: a.ui.xpNext, xpUnlock: a.ui.xpUnlock, xpLabel: a.ui.xpLabel, xpHint: a.ui.xpHint } });
+})()"""
 
 JS_LITE = r"""(async () => {
   const E = window.__evo, P = E.player, sleep = ms => new Promise(r => setTimeout(r, ms));
   E.startGame(); await sleep(900);
   const q = E.qualityInfo();
-  E.openCodex(); await sleep(200);
-  const b = document.getElementById('codex-body'); const cards = document.querySelectorAll('.cx-fish').length;
-  const cols = getComputedStyle(document.querySelector('.cx-fish-grid')).gridTemplateColumns.split(' ').length;
-  const ov = { cards, cols, overflowX: b.scrollWidth - b.clientWidth };
-  E.closeCodex(); await sleep(120);
+  const ov = { btnCodex: !!document.getElementById('btn-codex'), panel: !!document.getElementById('codex'), chain: !!document.getElementById('chain'), cxFish: document.querySelectorAll('.cx-fish').length };
   // 顶点注入现状：玩家鱼 uJaw uniform + 体波（waveU.vert）+ NPC glb 鱼
   const npcWave = E.fishSys.list.filter(f => f.glb && f.glb.wave).length;
   return JSON.stringify({ lite: window.__glbLite, glbBase: window.__glbBase, glbReady: window.__glbReady, glbFailed: window.__glbFailed,
@@ -332,7 +341,7 @@ JS_LITE = r"""(async () => {
     q: { tier: q.tier, pr: q.pixelRatio, db: q.drawingBuffer, rays: q.uRays, water: q.water, shafts: q.shafts, shv: q.shaftsVisible },
     programs: E.renderer.info.programs ? E.renderer.info.programs.length : -1,
     playerJaw: !!(P.f && P.f.jaw), playerWave: !!(P.f && P.f.glb && P.f.glb.wave), npcGlbWave: npcWave, npcN: E.fishSys.list.length,
-    codex: ov, auditAllOk: E.audit().allOk, qm: (document.body.innerText.match(/[?？]/g) || []).length }); })()"""
+    nocodex: ov, auditAllOk: E.audit().allOk, auditUiNextHidden: E.audit().ui.uiNextHidden }); })()"""
 
 
 async def wait_boot(b, timeout=90):
@@ -368,11 +377,7 @@ async def run_suite(base, w, h, tag, q, screens_dir=None, is_lite=False):
             res["stealth"] = await b.ev(JS_STEALTH)
             res["zones"] = await b.ev(JS_ZONES)
             res["npc"] = await b.ev(JS_NPC)
-            res["codex"] = await b.ev(JS_CODEX)
-            if screens_dir:
-                await b.ev("(async()=>{ const E=window.__evo; E.openCodex(); await new Promise(r=>setTimeout(r,250)); return 'ok'; })()")
-                await b.shot(os.path.join(screens_dir, f"f1_{tag}_codex.png"))
-                await b.ev("(async()=>{ window.__evo.closeCodex(); return 'ok'; })()")
+            res["nocodex"] = await b.ev(JS_NOCODEX)
         res["errors"] = {"cdp": b.errs[:], "consoleErrors": b.console_errors[:], "consoleWarnings": b.console_warnings[:], "pageErrors": await b.ev("JSON.stringify(window.__errs || [])")}
     except Exception as e:
         res["exception"] = repr(e)[:500]
@@ -410,8 +415,10 @@ def judge(d):
         chk(boot.get("glbReady") == 34 and boot.get("glbFailed") == 0, f"__glbReady={boot.get('glbReady')} failed={boot.get('glbFailed')} base={boot.get('glbBase')} lite={boot.get('lite')}"),
         chk(env.get("ready") == 14 and env.get("failed") == 0 and env.get("total") == 14 and all(v == "ok" for v in (env.get("state") or {}).values()), f"__envGlb {env.get('ready')}/{env.get('total')} ok failed={env.get('failed')} base={env.get('base')} state={env.get('state')}"),
         chk(boot.get("zoneN") == 5, f"zones={boot.get('zoneN')}"),
-        chk(aud.get("allOk") and aud.get("presetAllOk") and aud.get("mismatches") == [], f"audit ok={aud.get('ok')}/{aud.get('total')} presetOk={aud.get('presetOk')}/{aud.get('preset')} mismatches={aud.get('mismatches')} uiValid={aud.get('uiValid')}"),
-        chk(boot.get("qm") == 0, f"页面文本问号 {boot.get('qm')}"),
+        chk(aud.get("allOk") and aud.get("presetAllOk") and aud.get("mismatches") == [] and aud.get("uiNextHidden") and aud.get("uiNoCodex") and aud.get("noUnlockSpoiler"),
+            f"audit ok={aud.get('ok')}/{aud.get('total')} presetOk={aud.get('presetOk')}/{aud.get('preset')} mismatches={aud.get('mismatches')} uiNextHidden={aud.get('uiNextHidden')} uiNoCodex={aud.get('uiNoCodex')} noUnlockSpoiler={aud.get('noUnlockSpoiler')}"),
+        chk(boot.get("nextNameLeak") is False and (boot.get("routeLeak") or []) == [] and not any((boot.get("dom") or {}).values()),
+            f"不剧透: nextNameLeak={boot.get('nextNameLeak')} routeLeak={boot.get('routeLeak')} dom={boot.get('dom')}"),
         chk(errs_ok, "零报错 " + errs_msg),
     ]
     out["A_boot"] = items
@@ -426,8 +433,8 @@ def judge(d):
             chk(q.get("tier") == "high" and w.get("tier") == "high" and w.get("grid") == 48 and w.get("micro") == 2 and w.get("cloud") == 2 and w.get("mobile") is True,
                 f"?q=high&lite=1 quality tier={q.get('tier')} water={w} db={q.get('db')}"),
             chk(L.get("playerJaw") and L.get("playerWave") and L.get("npcGlbWave", 0) > 0, f"顶点注入: playerJaw={L.get('playerJaw')} playerWave={L.get('playerWave')} npcGlbWave={L.get('npcGlbWave')}/{L.get('npcN')} programs={L.get('programs')}"),
-            chk((L.get("codex") or {}).get("cards") == 34 and (L.get("codex") or {}).get("overflowX", 1) <= 0, f"codex cards={(L.get('codex') or {}).get('cards')} cols={(L.get('codex') or {}).get('cols')} overflowX={(L.get('codex') or {}).get('overflowX')}"),
-            chk(L.get("auditAllOk") is True and L.get("qm") == 0, f"auditAllOk={L.get('auditAllOk')} qm={L.get('qm')}"),
+            chk((L.get("nocodex") or {}).get("btnCodex") is False and (L.get("nocodex") or {}).get("panel") is False and (L.get("nocodex") or {}).get("chain") is False and (L.get("nocodex") or {}).get("cxFish") == 0, f"lite 无图鉴/路线: {L.get('nocodex')}"),
+            chk(L.get("auditAllOk") is True and L.get("auditUiNextHidden") is True, f"auditAllOk={L.get('auditAllOk')} uiNextHidden={L.get('auditUiNextHidden')}"),
             chk(errs_ok and not bad_warnings(e), "零报错/零着色器警告 " + errs_msg + " badWarnings=" + str(bad_warnings(e))),
         ]
         out["I_lite_high_vertex"] = items
@@ -435,10 +442,11 @@ def judge(d):
 
     st = d.get("start") or {}
     au = st.get("auditUi") or {}
+    lk = st.get("leak") or {}
     items = [
         chk(st.get("started") and st.get("alive") and st.get("stage") == 0, f"started={st.get('started')} alive={st.get('alive')} stage={st.get('stage')} pStage={st.get('pStage')}"),
-        chk(au.get("nameOk") and au.get("modelOk") and au.get("nextOk") and au.get("noQm"), f"ui nameOk={au.get('nameOk')} modelOk={au.get('modelOk')} nextOk={au.get('nextOk')} noQm={au.get('noQm')} next={au.get('xpNext')}"),
-        chk(st.get("qm") == 0, f"页面文本问号 {st.get('qm')}"),
+        chk(au.get("nameOk") and au.get("modelOk") and au.get("nextHidden") and au.get("noCodex") and au.get("noUnlock"), f"ui nameOk={au.get('nameOk')} modelOk={au.get('modelOk')} nextHidden={au.get('nextHidden')} noCodex={au.get('noCodex')} noUnlock={au.get('noUnlock')} xpNext={au.get('xpNext')}"),
+        chk(not lk.get("nextName") and not lk.get("unlock") and not lk.get("arrow") and not lk.get("btnCodex"), f"开局 HUD 不剧透: nextName({st.get('nextName')})={lk.get('nextName')} unlock={lk.get('unlock')} arrow={lk.get('arrow')} btnCodex={lk.get('btnCodex')}"),
         chk(st.get("hudVisible") and st.get("startHidden"), f"hud={st.get('hudVisible')} startHidden={st.get('startHidden')}"),
         chk((st.get("player") or {}).get("glb") and (st.get("player") or {}).get("jaw"), f"玩家 glb={st.get('player')}"),
         chk(errs_ok, "零报错 " + errs_msg),
@@ -462,30 +470,29 @@ def judge(d):
     rows = d.get("evolve") or []
     if not isinstance(rows, list):
         rows = []
-    bad_name, bad_kind, bad_next, bad_model, bad_qm, bad_len = [], [], [], [], [], []
+    bad_name, bad_kind, bad_next, bad_model, bad_leak, bad_len = [], [], [], [], [], []
     for i, r in enumerate(rows):
         expk = STAGE_SEQ[i % 20]
         if r.get("kind") != expk:
             bad_kind.append(i)
         if r.get("name") != r.get("expName") or not r.get("uiNameOk") or r.get("uiStage") != r.get("name"):
             bad_name.append(i)
-        nxt = rows[i + 1]["name"] if i + 1 < len(rows) else None
-        if not r.get("uiNextOk") or (nxt is not None and r.get("nextName") != nxt) or r.get("xpNext") != "下一形态：" + str(r.get("nextName")):
+        if (not r.get("uiNextHidden")) or r.get("xpNext") != "下一形态：？？？" or r.get("uiNoCodex") is not True:
             bad_next.append(i)
+        if r.get("leakNext") or r.get("leakUnlock") or r.get("uiNoUnlock") is not True or (r.get("xpUnlock") or "").find("解锁能力") >= 0:
+            bad_leak.append((i, r.get("nextName"), r.get("xpUnlock")))
         if (not r.get("uiModelOk")) or r.get("modelKind") != r.get("kind") or r.get("modelState") != "player" or not r.get("modelGlb"):
             bad_model.append(i)
-        if not r.get("noQm") or r.get("bodyQm", 1) != 0:
-            bad_qm.append(i)
         if abs((r.get("len") or 0) - (r.get("stageLen") or 0)) > 0.06:
             bad_len.append((i, r.get("len"), r.get("stageLen")))
     items = [
         chk(len(rows) == 27 and [r.get("stage") for r in rows] == list(range(27)), f"stage 0→26 共 {len(rows)} 行"),
         chk(not bad_kind, f"kind 与 STAGE_SEQ 一致（bad={bad_kind[:8]}）"),
         chk(not bad_name, f"HUD 当前形态名=STAGES 名（bad={bad_name[:8]}）"),
-        chk(not bad_next, f"HUD 下一形态名一致（bad={bad_next[:8]}）"),
+        chk(not bad_next, f"HUD 下一形态不剧透=？？？（bad={bad_next[:8]}）"),
+        chk(not bad_leak, f"HUD/横幅/toast 无下一形态名与能力预告（bad={bad_leak[:4]}）"),
         chk(not bad_model, f"模型 kind=UI 名 kind（bad={bad_model[:8]}）"),
         chk(not bad_len, f"player.len=STAGES.len（bad={bad_len[:5]}）"),
-        chk(not bad_qm, f"无「？」（bad={bad_qm[:8]}）"),
         chk(errs_ok, "零报错 " + errs_msg),
     ]
     out["C_evolve_chain"] = items
@@ -557,25 +564,25 @@ def judge(d):
     ]
     out["G_npc_eco"] = items
 
-    c = d.get("codex") or {}
-    s1 = c.get("s1") or {}
-    s2 = (c.get("grown") or {}).get("s2") or {}
-    smp = s1.get("sample") or {}
-    smp2 = s2.get("sample") or {}
+    c = d.get("nocodex") or {}
+    dom = c.get("dom") or {}
+    h0 = c.get("h0") or {}
+    h1 = c.get("h1") or {}
+    au = c.get("audit") or {}
     items = [
-        chk((c.get("open1") or {}).get("isOpen") and (c.get("open1") or {}).get("hidden") is False, f"打开: {c.get('open1')}"),
-        chk(s1.get("cards") == 34 and sum((s1.get("labels") or {}).values()) == 34, f"34 卡: cards={s1.get('cards')} labels={s1.get('labels')}"),
-        chk((smp.get("沙丁鱼") or {}).get("label") == "可吃" and (smp.get("小丑鱼") or {}).get("label") == "可吃" and (smp.get("大白鲨") or {}).get("label") == "危险" and (smp.get("虎鲸") or {}).get("label") == "危险" and (smp.get("海月水母") or {}).get("label") == "危险" and (smp.get("龙胆石斑鱼") or {}).get("label") == "看个体",
-            "判定(stage0, 1.6m): " + "; ".join(f"{k}={v.get('label')}" for k, v in smp.items())),
-        chk(s1.get("chips") == 20 and s1.get("zones") == 5, f"阶段 chips={s1.get('chips')} 分区={s1.get('zones')}"),
-        chk(s1.get("overflowX", 1) <= 0 and s1.get("panelInView") and s1.get("closeInView"), f"布局: overflowX={s1.get('overflowX')} panel={s1.get('panel')} close={s1.get('close')} inView={s1.get('panelInView')}/{s1.get('closeInView')} cols={s1.get('cols')}"),
-        chk((s1.get("cols") == 2) if kind == "mobile" else (s1.get("cols", 0) >= 2), f"列数 cols={s1.get('cols')} viewport={d['viewport']}"),
-        chk(s1.get("qm") == 0 and s1.get("bodyQm") == 0, f"问号 codex={s1.get('qm')} body={s1.get('bodyQm')}"),
-        chk((c.get("closed") or {}).get("isOpen") is False and (c.get("closed") or {}).get("hidden") is True and c.get("reopened") is True and c.get("closed2") is True, f"关/再开/再关: closed={c.get('closed')} reopened={c.get('reopened')} closed2={c.get('closed2')}"),
-        chk((smp2.get("海月水母") or {}).get("label") == "可吃" and (c.get("grown") or {}).get("stage") == 8, f"成长后按玩家实际长度阈值翻转: stage={ (c.get('grown') or {}).get('stage') } len={(c.get('grown') or {}).get('len')} 海月水母 {(smp.get('海月水母') or {}).get('label')}→{(smp2.get('海月水母') or {}).get('label')} 大白鲨→{(smp2.get('大白鲨') or {}).get('label')} 沙丁鱼→{(smp2.get('沙丁鱼') or {}).get('label')}"),
+        chk(dom.get("btnCodex") is False and dom.get("codex") is False and dom.get("chain") is False and dom.get("startChain") is False,
+            f"图鉴/路线 DOM 已移除: btnCodex={dom.get('btnCodex')} codex={dom.get('codex')} chain={dom.get('chain')} startChain={dom.get('startChain')}"),
+        chk(dom.get("cxFish") == 0 and (dom.get("apis") or []) == [], f"图鉴接口已移除: cxFish={dom.get('cxFish')} apis={dom.get('apis')}"),
+        chk((dom.get("startRoute") or []) == [], f"开始页不剧透路线: {dom.get('startRoute')}"),
+        chk(h0.get("xpNext") == "下一形态：？？？" and "可进化" in (h0.get("xpHint") or "") and (h0.get("xpLabel") or "").startswith("进化 ") and h0.get("noUnlock") and h0.get("noNextName"),
+            f"开局 HUD: xpNext={h0.get('xpNext')} xpLabel={h0.get('xpLabel')} xpHint={h0.get('xpHint')} xpUnlock={h0.get('xpUnlock')!r} noUnlock={h0.get('noUnlock')} noNextName={h0.get('noNextName')}"),
+        chk(h1.get("xpNext") == "下一形态：？？？" and h1.get("noNextInToast") and h1.get("noNextNameInToast") and h1.get("noUnlockInEv"),
+            f"进化后: xpNext={h1.get('xpNext')} evName={h1.get('evName')} evSub={h1.get('evSub')} toast={h1.get('toast')} noNextInToast={h1.get('noNextInToast')} noNextNameInToast={h1.get('noNextNameInToast')} noUnlockInEv={h1.get('noUnlockInEv')}"),
+        chk(au.get("allOk") and au.get("uiNextHidden") and au.get("uiNoCodex") and au.get("uiNoUnlockSpoiler") and au.get("xpNext") == "下一形态：？？？",
+            f"audit: allOk={au.get('allOk')} uiNextHidden={au.get('uiNextHidden')} uiNoCodex={au.get('uiNoCodex')} uiNoUnlockSpoiler={au.get('uiNoUnlockSpoiler')} xpNext={au.get('xpNext')} xpLabel={au.get('xpLabel')} xpUnlock={au.get('xpUnlock')!r}"),
         chk(errs_ok and not bad_warnings(e), "零报错/零着色器警告 " + errs_msg + " badWarnings=" + str(bad_warnings(e))),
     ]
-    out["H_codex"] = items
+    out["H_nocodex"] = items
     return out
 
 

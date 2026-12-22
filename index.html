@@ -44,10 +44,6 @@
   #p-stage { font-size: 19px; font-weight: 900; letter-spacing: 1px; color: #fff3d1; white-space: nowrap; flex: 0 0 auto; }
   #p-form { font-size: 11px; color: var(--cyan); opacity: 0.85; letter-spacing: 2px; border: 1px solid rgba(126,232,250,0.35); border-radius: 999px; padding: 1px 8px; white-space: nowrap; flex: 0 0 auto; }
   #ver { margin-left: auto; font-size: 10px; letter-spacing: 1px; color: rgba(200, 235, 250, 0.5); flex: 0 0 auto; }
-  #chain { display: flex; align-items: center; gap: 4px; font-size: 10px; color: rgba(200, 235, 250, 0.45); margin-bottom: 4px; white-space: nowrap; overflow: hidden; }
-  #chain span.cur { color: #ffd166; font-weight: 700; }
-  #chain span.gold { color: #ffd166; opacity: 0.92; }
-  #chain i { font-style: normal; opacity: 0.5; }
   #zone-cur { font-size: 10px; letter-spacing: 1px; color: rgba(170, 235, 255, 0.82); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #zone-cur b { color: #b8f4ff; font-weight: 700; }
   .hpbar { position: relative; height: 16px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.12); overflow: hidden; }
@@ -66,6 +62,7 @@
   #xpfill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #3fc9ff, #7ee8fa 60%, #fff3a6); transition: width 0.2s ease-out; }
   #xp-hint { margin-top: 5px; font-size: 11px; font-weight: 700; color: #ffe7a8; line-height: 1.35; }
   #xp-unlock { margin-top: 2px; font-size: 10px; color: rgba(200, 235, 250, 0.72); line-height: 1.45; }
+  #xp-unlock:empty { display: none; }
   #xp-unlock.phase { color: #ffd166; }
 
   #hud-tr { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; }
@@ -151,22 +148,7 @@
   .kicker { font-size: 12px; letter-spacing: 5px; color: var(--cyan); opacity: 0.85; }
   .brand { font-size: clamp(40px, 8vw, 66px); font-weight: 900; letter-spacing: 6px; margin: 8px 0 10px;
     background: linear-gradient(180deg, #fffdf0, #ffd166 52%, #ff9a1f); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 20px rgba(255, 180, 40, 0.35)); }
-  .tagline { font-size: 14px; line-height: 1.75; color: #cfe9f5; margin-bottom: 18px; }
-  .chain { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: #d8f1fb; margin-bottom: 22px; }
-  .chain span { background: rgba(126, 232, 250, 0.1); border: 1px solid rgba(126, 232, 250, 0.25); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
-  .chain span.gold { color: #ffe08a; border-color: rgba(255, 209, 102, 0.45); }
-  .chain i { font-style: normal; color: rgba(126, 232, 250, 0.6); }
-  #start-chain { align-items: stretch; gap: 5px 6px; margin-bottom: 18px; }
-  #start-chain i { align-self: center; }
-  #start-chain span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 10px; }
-  #start-chain span b { font-size: 12px; font-weight: 800; letter-spacing: 0.5px; }
-  #start-chain span small { font-size: 10px; color: rgba(216, 241, 251, 0.78); letter-spacing: 0; white-space: nowrap; }
-  @media (max-width: 560px) {
-    #start-chain { font-size: 11px; }
-    #start-chain span { padding: 4px 8px; }
-    #start-chain span b { font-size: 11px; }
-    #start-chain span small { font-size: 9px; }
-  }
+  .tagline { font-size: 14px; line-height: 1.75; color: #cfe9f5; margin-bottom: 24px; }
   .btn-main { padding: 15px 52px; border-radius: 999px; border: 0; cursor: pointer; font-size: 20px; font-weight: 900; letter-spacing: 4px; color: #3a2300; font-family: var(--font);
     background: linear-gradient(180deg, #ffe08a, #ffb703 55%, #ff9412); box-shadow: 0 10px 30px rgba(255, 170, 20, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 0 rgba(150, 80, 0, 0.35);
     transition: transform 0.15s ease, box-shadow 0.15s ease; }
@@ -179,56 +161,6 @@
   .stats > div { background: rgba(126, 232, 250, 0.07); border: 1px solid rgba(126, 232, 250, 0.18); border-radius: 14px; padding: 10px 6px; }
   .stats b { display: block; font-size: 24px; color: #ffd166; }
   .stats span { font-size: 11px; letter-spacing: 2px; color: rgba(210, 240, 252, 0.7); }
-
-  /* ---------- 图鉴面板（v5.6） ---------- */
-  #codex { z-index: 45; padding: 12px; }
-  .codex-panel { width: min(720px, 96vw); max-height: 88vh; padding: 0; text-align: left; display: flex; flex-direction: column; overflow: hidden; }
-  .codex-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid rgba(126, 232, 250, 0.16); flex: 0 0 auto; }
-  .codex-head .kicker { font-size: 10px; letter-spacing: 4px; }
-  .codex-title { font-size: 22px; font-weight: 900; letter-spacing: 3px; color: #fff3d1; margin: 2px 0 0; }
-  #codex-sub { font-size: 11px; line-height: 1.55; color: rgba(205, 238, 250, 0.78); margin-top: 4px; }
-  #codex-sub b { color: #ffd166; }
-  #codex-close { flex: 0 0 auto; width: 40px; height: 40px; font-size: 17px; cursor: pointer; }
-  #codex-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 18px; }
-  .cx-sec { margin-bottom: 16px; }
-  .cx-h { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ffd166; margin-bottom: 7px; }
-  .cx-h small { font-weight: 400; font-size: 10.5px; color: rgba(205, 238, 250, 0.6); letter-spacing: 0; margin-left: 6px; }
-  .cx-phase { border: 1px solid rgba(126, 232, 250, 0.16); border-radius: 12px; padding: 8px 10px; margin-bottom: 7px; background: rgba(126, 232, 250, 0.045); }
-  .cx-phase.cur { border-color: rgba(255, 209, 102, 0.55); background: rgba(255, 209, 102, 0.06); }
-  .cx-ph { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; margin-bottom: 6px; flex-wrap: wrap; }
-  .cx-ph b { color: #eaf8ff; }
-  .cx-ph span { font-size: 10px; color: rgba(205, 238, 250, 0.6); }
-  .cx-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-  .cx-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(126, 232, 250, 0.18); color: rgba(205, 238, 250, 0.5); background: rgba(3, 20, 34, 0.5); white-space: nowrap; }
-  .cx-chip.got { color: #d9f6ff; border-color: rgba(126, 232, 250, 0.4); }
-  .cx-chip.cur { color: #3a2300; background: linear-gradient(180deg, #ffe08a, #ffb703); border-color: transparent; font-weight: 800; }
-  .cx-chip em { font-style: normal; font-size: 9px; opacity: 0.5; margin-left: 4px; letter-spacing: 0; }
-  .cx-chip.cur em { opacity: 0.7; }
-  .cx-zones { display: flex; flex-wrap: wrap; gap: 6px; }
-  .cx-zone { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px dashed rgba(126, 232, 250, 0.25); color: rgba(205, 238, 250, 0.55); }
-  .cx-zone.got { border-style: solid; border-color: rgba(120, 240, 170, 0.5); color: #d6ffe6; background: rgba(30, 90, 60, 0.25); }
-  .cx-fish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
-  .cx-fish { border: 1px solid rgba(126, 232, 250, 0.14); border-radius: 10px; padding: 6px 8px; background: rgba(3, 20, 34, 0.45); }
-  .cx-fish.unseen { opacity: 0.6; border-style: dashed; }
-  .cx-fish.seen { border-color: rgba(126, 232, 250, 0.3); }
-  .cx-fish .fn { font-size: 12.5px; font-weight: 800; color: #eaf8ff; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-  .cx-fish.seen .fn { color: #fff3d1; }
-  .cx-fish .fn em { font-style: normal; font-weight: 400; font-size: 9.5px; color: rgba(205, 238, 250, 0.55); border: 1px solid rgba(126, 232, 250, 0.2); border-radius: 999px; padding: 0 5px; white-space: nowrap; }
-  .cx-fish .fm { font-size: 10px; color: rgba(205, 238, 250, 0.62); margin-top: 3px; line-height: 1.45; }
-  .cx-fish .st-eat { color: #9df7b8; }
-  .cx-fish .st-danger { color: #ff9aa6; }
-  .cx-fish .st-no { color: rgba(205, 238, 250, 0.65); }
-  .cx-fish .st-mix { color: #ffd166; }
-  .cx-note { font-size: 10px; color: rgba(205, 238, 250, 0.5); line-height: 1.55; margin-top: 7px; }
-  @media (max-width: 560px) {
-    .codex-panel { width: 96vw; max-height: 90vh; }
-    .codex-head { padding: 12px 12px 8px; }
-    .codex-title { font-size: 19px; }
-    #codex-body { padding: 10px 12px 16px; }
-    .cx-fish-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .cx-fish .fn { font-size: 11.5px; }
-    .cx-fish .fm { font-size: 9.5px; }
-  }
 
   /* 窄屏 / 手机：警告条（toast）与操作提示条移到左上状态卡正下方（--tl-b = 状态卡底边，由 main.js 实时写入），不再压住体力条/HP */
   @media (max-width: 1100px) {
@@ -253,7 +185,6 @@
     #hud-tl { width: min(236px, 50vw); padding: 8px 12px 10px; }   /* 50vw：4 位分数（「12 · 5,680」）时 hud-tr 左缘 ~231px，仍留 >20px 间距（p1 M3） */
     #p-stage { font-size: 17px; }
     #ver { display: none; }
-    #chain { font-size: 9px; }
     #btn-dash { width: 74px; height: 74px; bottom: max(26px, calc(env(safe-area-inset-bottom) + 14px)); }
     #btn-stealth { width: 56px; height: 56px; right: calc(max(16px, env(safe-area-inset-right)) + 84px); bottom: max(32px, calc(env(safe-area-inset-bottom) + 18px)); }
     #btn-stealth span { font-size: 18px; }
@@ -281,7 +212,6 @@
   .fl-label.lock { color: #fff3b0; border-color: #ffd166; background: rgba(60, 40, 4, .68); box-shadow: 0 0 10px rgba(255, 209, 102, .5); }
   #btn-cam { width: auto !important; height: 30px !important; border-radius: 15px !important; padding: 0 10px; font-size: 12px !important; font-weight: 600 !important; }
   #btn-cam.on { border-color: rgba(255, 209, 102, .8); color: #ffe6a0; }
-  #btn-codex { width: auto !important; height: 34px !important; border-radius: 17px !important; padding: 0 12px; font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: 1px; }
   #move-pad { position: absolute; left: 12px; bottom: 118px; display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 7px; z-index: 8; }
   #move-pad button { width: 52px; height: 52px; border-radius: 13px; border: 1px solid rgba(150, 230, 255, .4); background: rgba(6, 26, 40, .66); color: #d8f4ff; font: 700 19px/1 system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; }
   #move-pad button[data-k="fw"] { background: rgba(22, 96, 128, .78); font-size: 22px; }
@@ -290,7 +220,7 @@
   /* 矮横屏（手机横屏 844×390 等）：状态卡隐藏进阶说明行并压窄 + 方向键缩到 46px 上移 → hud-tl 不再压 move-pad（p1 M2） */
   @media (orientation: landscape) and (max-height: 520px) {
     #hud-tl { width: min(252px, 42vw); padding: 7px 10px 8px; }
-    #chain, #xp-hint, #xp-unlock { display: none; }
+    #xp-hint, #xp-unlock { display: none; }
     #hud-tl .p-title { margin-bottom: 4px; }
     #hud-tl .xprow { margin-top: 6px; }
     #move-pad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 6px; bottom: 114px; }
@@ -301,7 +231,7 @@
   }
   /* 小屏竖屏（360×640 / 375×667 等）：状态卡压缩（隐藏进阶说明行）+ 方向键缩到 46px，给状态卡下方的叠列让位 */
   @media (max-width: 560px) and (max-height: 700px) {
-    #chain, #xp-hint, #xp-unlock { display: none; }
+    #xp-hint, #xp-unlock { display: none; }
     #hud-tl .xprow { margin-top: 6px; }
     #move-pad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 6px; bottom: 112px; }
     #move-pad button { width: 46px; height: 46px; font-size: 17px; border-radius: 11px; }
@@ -339,15 +269,14 @@
 
 <div id="hud" class="hidden">
   <div id="hud-tl" class="glass">
-    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v5.6</span></div>
-    <div id="chain"></div>
+    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v5.7</span></div>
     <div id="zone-cur">🌊 当前海域：<b>核心珊瑚礁</b></div>
     <div class="hpbar"><div id="hpfill"></div><span id="hptext">100</span></div>
     <div class="strow"><span class="st-lab">体力</span><div class="stbar"><div id="stfill"></div></div><span id="sttext">100</span></div>
-    <div class="xprow"><span id="xp-label">进化 0 / 4</span><span id="xp-next">下一形态：小丑鱼</span></div>
+    <div class="xprow"><span id="xp-label">进化 0 / 4</span><span id="xp-next">下一形态：？？？</span></div>
     <div class="xpbar"><div id="xpfill"></div></div>
     <div id="xp-hint">还差 4 次捕食（4 经验）可进化</div>
-    <div id="xp-unlock">解锁能力：体型 1.6→1.8m (+13%) · 生命上限 120 · 速度 7.3 · 可吞食 ≤1.7m</div>
+    <div id="xp-unlock"></div>
     <div id="buffs"></div>
   </div>
   <div id="hud-tr">
@@ -360,7 +289,7 @@
   <div id="zone-lock"></div>
   <div id="combo-tag"></div>
   <div id="mm-wrap" class="glass"><canvas id="minimap" width="372" height="156"></canvas><span class="mm-label">海域地图 · 俯视</span></div>
-  <div id="zoom-pad"><button id="btn-codex" aria-label="图鉴" title="图鉴">📖 图鉴</button><button id="btn-cam" class="on" aria-label="视角">🎥 跟随</button><button id="btn-zoom-in" aria-label="拉近">+</button><button id="btn-zoom-out" aria-label="拉远">−</button></div>
+  <div id="zoom-pad"><button id="btn-cam" class="on" aria-label="视角">🎥 跟随</button><button id="btn-zoom-in" aria-label="拉近">+</button><button id="btn-zoom-out" aria-label="拉远">−</button></div>
   <div id="move-pad"><button data-k="tl" title="左转">↺</button><button data-k="fw" title="前进">▲</button><button data-k="tr" title="右转">↻</button><button data-k="u" title="上浮">升</button><button data-k="bk" title="后退">▼</button><button data-k="d" title="下潜">降</button></div>
   <button id="btn-dash" class="ready" title="冲刺"><span>⚡</span><small>冲刺</small></button>
   <button id="btn-stealth" title="隐蔽（H）"><span>🫥</span><small>隐蔽</small></button>
@@ -373,10 +302,9 @@
 
 <div id="start" class="overlay">
   <div class="panel">
-    <div class="kicker">DEEP SEA · EVOLUTION · v5.6</div>
+    <div class="kicker">DEEP SEA · EVOLUTION · v5.7</div>
     <h1 class="brand">深海进化</h1>
-    <p class="tagline">你从食物链最底端的一条沙丁鱼开始：吃掉比你小的动物就会长大，<br/>沿着 4 大进化阶段一路向上（永不封顶），直到成为海洋的顶级掠食者；<br/>遇到比你大的动物会被咬掉血 —— 躲开它，或者抢在它之前长大反超。</p>
-    <div class="chain" id="start-chain"><span><b>第一阶段 · 小型鱼</b><small>沙丁鱼 → 小丑鱼 → … → 红笛鲷</small></span><i>→</i><span><b>第二阶段 · 中型鱼</b><small>花斑拟鳞鲀 → … → 鲯鳅</small></span><i>→</i><span><b>第三阶段 · 大型掠食者</b><small>大魣 → 蓝鳍金枪鱼 → 翻车鲀 → 双吻前口蝠鲼</small></span><i>→</i><span class="gold"><b>第四阶段 · 顶级掠食者</b><small>无沟双髻鲨 → 鲸鲨 → 大白鲨 → 虎鲸</small></span></div>
+    <p class="tagline">你从食物链最底端的一条沙丁鱼开始：吃掉比你小的动物就会长大，<br/>捕食成长、不断进化，一路向上（永不封顶）；<br/>遇到比你大的动物会被咬掉血 —— 躲开它，或者抢在它之前长大反超。</p>
     <button id="btn-start" class="btn-main" disabled>加 载 中 …</button>
   </div>
 </div>
@@ -392,20 +320,6 @@
       <div><b id="o-best">0</b><span>最高分</span></div>
     </div>
     <button id="btn-again" class="btn-main">再 来 一 次</button>
-  </div>
-</div>
-
-<div id="codex" class="overlay hidden">
-  <div class="panel codex-panel">
-    <div class="codex-head">
-      <div>
-        <div class="kicker">CODEX · 图鉴</div>
-        <h2 class="codex-title">图鉴</h2>
-        <div id="codex-sub"></div>
-      </div>
-      <button id="codex-close" class="glass-btn" aria-label="关闭图鉴">✕</button>
-    </div>
-    <div id="codex-body"></div>
   </div>
 </div>
 
