@@ -986,3 +986,30 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - r4_check 的侧视投影口径下 5 种鱼 <1%（hammerhead/grouper/whaleshark/orca/shark 的 side 或 q45 其一），未调牙尺寸去迎合该视角度量；射线扫描 8/8 满足闭口 0% / 张口 1–6%。r4 原工具闭口分支有 NameError 从未产出 r4_check.json，故无 r4 分支旧数可对照。
 - 其余 26 种无 `maw` 的鱼未重烘（r4 改动只经 `cfg["maw"]` / mouth_mi 门控影响这 8 种；r6 已重烘的 11 种保留）。
 - hammerhead / whaleshark 合并后 lo_tris 5880（r6 五鳃裂 + r4 牙，Decimate 保险在 5880）；r4 原资产为 3 鳃裂版本。
+## v6.4：探索式 fuzz 修穿石 + 珊瑚/海草贴真实沙地（分支 fish/c4）
+
+> 只改 `zones.js` / `main.js` 碰撞与贴地部分 + 新测试/工具（不改玩法/数值/UI）；`min/*.js` 重压；新增 `tools/c4_fuzz.py`、`tools/c4_fuzz_js.js`、`tools/c4_shots.py`。
+
+### 1) 探索式 fuzz（5 区 × 30 点 × 阶段 0/8/14/20/26 × 每点 4s 随机操作）
+- 每点随机区内位置（离任意碰撞体表面 3~10m）/ 初始高度 / 朝向，每 0.2~0.5s 随机换键（W/S/A/D/Q/E/空格冲刺，45% 触发 r7 咬合 `_biteT=0.66`）。
+- 每帧采样：中心球（0.46L / H/2）、**渲染 root 的鼻/尾 ±0.5L（含俯仰/摆头）**、r7 咬合 lunge root 偏移 + 着色器头拉伸（0.15·uBite.x·L）对 `zones.solids` 多层圆柱；另用 3 向射线奇偶 + 最近面距离对 369008 三角真实渲染硬网格（活石 InstancedMesh + glb 珊瑚/礁石 + flora 硬珊瑚/小石）做点内判定。>0.02m 记事件。
+- 结果：`python3 tools/c4_fuzz.py` **150 点 0 事件**，最大残留 body=0 / tip=0.002m / visual=0；报告 `shots2/c4_fuzz_report.md`。
+- fuzz 抓到并修掉的漏网穿透（按发现顺序）：
+  1. **r7 咬合 lunge 前伸**：`driveJaw` root `translateX` ≤0.16L（后仰 −0.06L）+ 顶点着色器头拉伸 ≤0.15L，逻辑只核对 ±0.5L；大个体前扑 1.6m 时鼻尖入石 0.03~0.21m（stage20 cover 礁柱）。→ `main.js` 新增 `clampBiteLunge()`（玩家 + NPC）：按当前 `uBite.x` 算渲染鼻/尾，超界二分收回 `uBite.x` 并同步 root 位移；空间够时照常前扑。
+  2. **摆头与碰撞不同步**：root.rotation.y = yaw + sin·0.07；5m 半长 × 0.07 ≈ 0.35m。→ 最终鼻/尾核对改用渲染朝向（含同款摆头项），与 root 完全一致。
+  3. **大个体窄缝径向推出 A↔B 残留 0.02~0.09m**（stage14+ 体长 9~11m）。→ 推出轮数 6→10 + `escapeSolids()` 缝隙兜底（24 方向 2 档步长 + 向上找总穿透最小落点，≤1m/轮、≤8 轮；仅 `bodyR>0` 启用）。
+  4. **tip-only 复检把中心顶进石 3~5cm**：旧第二次仅鼻/尾校验传 `bodyR=0`。→ 复检同样带 `pr=0.46L` 并走同一兜底。
+  5. **俯仰 tilt（≤0.95rad）竖直/水平投影**：`root.rotation.z=tilt` → 鼻尖 y=o.y+sin(tilt)·0.5L（stage8 4.3m 鱼 ±1.7m）、水平伸距=0.5L·cos(tilt)（深俯冲缩短 42%）；旧端点只按身体半高判层 + 水平按全长 → 深俯冲鼻尖在身体层顶下方 1cm 处穿硬珊瑚 0.62~0.66m（stage8 body=0 / tip=0.66，brain），缩短后更靠内撞侧珊瑚（5~7 事件）。→ `resolveEntitySolids/pushOutSolid/pushTipOut/solidPenAt/escapeSolids` 增加 `sinT`：端点按自身 y 判层、xz 乘 cos(tilt)；`player.tilt` 更新提到碰撞前（同帧同值）。
+
+### 2) 珊瑚/海草悬浮地面
+- 根因：渲染沙地是粗网格线性插值（手机 110×44 段，格距约 4.2×8.0m；桌面 230×120），与解析 `seabedY` 差手机最大 ~0.3m、桌面 ~0.16m；按解析高度摆的珊瑚/海草/活石在丘顶/洼地悬空 0.05~0.21m（修前手机 11/312 实例 gap>0.05，最大 +0.206m；桌面 0/670）。
+- 修（`zones.js`）：启动时读场景沙地网格建逐三角形高度采样器 `sandH(x,z)`（实测与 Raycaster 误差 6.6e-6m），`env.seabedY = sandH`（玩家/鱼贴地、镜头避障、拾取物同步真实沙面）；zones/flora/glb 全部实例 y（含 v10 前景环带珊瑚/海草/海带）改用采样高度；`env/glowWorld` 已烘焙合并网格逐顶点按 (采样−解析) 对齐沙面。
+- 结果：悬浮 **桌面 0/670、手机 0/312**（桌面+手机各一轮）。
+
+### 3) 测试与验收
+- 新增 **WORLD-009**（`tests/probes.py` `c4_fuzz` + `tests/run_tests.py` 判定 + `tests/suite.json`，`fast:true`）：沙面基准 `maxDiff<=0.005m`（n=60 射线对照）、桌/手悬浮=0、桌面 20 点 + 手机 10 点快速 fuzz 事件=0、真实网格 vfuzz（10 点）事件=0/`maxPen<=0.02`、stage26 lunge 定点 `maxBody/maxTip<=0.01`、boot 正常。
+- 同步修正 `WORLD-008` 探针的 `tipPen`：按真实渲染 root 端点（含 tilt/摆头 + 端点球 0.04L）测量（旧口径按 `P.yaw` 全长 + 身体半高，会把俯仰/摆头后的画面量成假穿透）；数值仍全部 0。
+- `python3 tests/run_tests.py --fast --no-shots`：**29/29 PASS**（339.4s；零 console/page 错误）。
+- fps（同机 headless 交替 `E.measureFps(2500)`×2）：基线 9.9~13.5 fps，c4 10.3~14.3 fps——无下降。
+- 截图（`shots2/` gitignore）：`c4_floor_desktop.png`、`c4_floor_mobile.png`（近景海底珊瑚/海草贴地）；数据：`c4_fuzz_report.md`。
+- 文件：`zones.js`、`main.js`、`min/{zones,main}.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/report*.{md,json}`、`tools/c4_fuzz.py`、`tools/c4_fuzz_js.js`、`tools/c4_shots.py`、`README.md`。

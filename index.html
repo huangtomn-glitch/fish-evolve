@@ -260,7 +260,7 @@
       radial-gradient(66% 52% at 50% 46%, rgba(1, 12, 22, 0.64) 0%, rgba(1, 12, 22, 0.30) 58%, rgba(1, 12, 22, 0) 100%),
       radial-gradient(130% 90% at 50% 112%, rgba(1, 9, 16, 0.54) 0%, rgba(2, 14, 26, 0.15) 48%, rgba(2, 14, 26, 0) 72%),
       linear-gradient(180deg, rgba(2, 14, 26, 0.22) 0%, rgba(2, 12, 22, 0.04) 30%, rgba(1, 10, 18, 0.10) 62%, rgba(1, 8, 15, 0.46) 100%); }
-  /* v6.4：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
+  /* v6.5：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
      现在直接透出实时 3D 海底（更清晰），靠上面四层渐变压暗 + 标题重投影保证可读；隐藏时 .hidden(display:none) + main.js 再写 inline display:none。 */
   #start::before { content: ""; position: absolute; inset: -14% -18%; z-index: 0; pointer-events: none; filter: blur(5px);
     background:
@@ -471,7 +471,7 @@
   window.addEventListener('unhandledrejection', function (ev) { var r = ev.reason; var msg = String((r && (r.message || r)) || ''); if (/Load failed|Failed to fetch|NetworkError|load failed|abort/i.test(msg)) return; window.__errShow('Promise错误: ' + (r && (r.stack || r.message) || r)); });
   setTimeout(function () { if (!window.__evo) window.__loadHint('正在生成海底世界…'); }, 1200);
   setTimeout(function () { if (!window.__evo) window.__loadHint('还在加载：网络或设备较慢时可能要 10 秒以上，请稍候…'); }, 9000);
-  // v6.4 启动性能打点（window.__perfT，只写不参与逻辑；README 有字段说明）：
+  // v6.5 启动性能打点（window.__perfT，只写不参与逻辑；README 有字段说明）：
   //   t0 首段内联脚本时刻 / startVisible 开始页首帧可见 / startClick 开始按钮可点 / gameStart 点击后可操作 / firstFish / glb10 / allFish / envAll / bytes
   window.__perfT = { t0: Math.round(performance.now()) };
   (function () {
@@ -494,7 +494,7 @@
 
 <div id="hud" class="hidden">
   <div id="hud-tl" class="glass">
-    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v6.4</span></div>
+    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v6.5</span></div>
     <div id="zone-cur">🌊 当前海域：<b>核心珊瑚礁</b></div>
     <div class="hpbar"><div id="hpfill"></div><span id="hptext">100</span></div>
     <div class="strow"><span class="st-lab">体力</span><div class="stbar"><div id="stfill"></div></div><span id="sttext">100</span></div>
@@ -539,7 +539,7 @@
       <p class="cover-tips"><span><b>WASD</b> / 拖动画面 游动</span><i>·</i><span>点鱼 锁定追踪</span><i>·</i><span>点空白 冲刺</span><i>·</i><span><b>H</b> 隐蔽</span></p>
     </div>
   </div>
-  <div class="cover-ver">v6.4 · DEEP SEA</div>
+  <div class="cover-ver">v6.5 · DEEP SEA</div>
 </div>
 
 <div id="over" class="overlay hidden">
@@ -556,7 +556,7 @@
   </div>
 </div>
 
-<!-- v6.4 启动优化：defer 不阻塞解析/首次绘制；全部走 min/ 压缩版（首屏 JS 原始 1.56MB → ~1.0MB，gzip 441KB → ~330KB） -->
+<!-- v6.5 启动优化：defer 不阻塞解析/首次绘制；全部走 min/ 压缩版（首屏 JS 原始 1.56MB → ~1.0MB，gzip 441KB → ~330KB） -->
 <script defer src="lib/three.min.js"></script>
 <script defer src="min/gltf_loader.js"></script>
 <script defer src="min/audio.js"></script>
@@ -570,7 +570,7 @@
 (function () {
   function load(src) { return new Promise(function (res) { var s = document.createElement('script'); s.src = src; s.async = false; s.onload = res; s.onerror = res; document.body.appendChild(s); }); }
   function go() { setTimeout(function () { load('min/flora.js').then(function () { return load('min/wreck.js'); }).then(function () { return load('min/zones.js'); }).then(function () { if (window.__buildZones) window.__buildZones(); }); }, 700); }
-  /* v6.4：核心脚本改为 defer 后必须等它们执行完（DOMContentLoaded）再加载扩展海域，否则慢网下 flora/wreck 会先于 three.min.js 执行 → THREE is not defined */
+  /* v6.5：核心脚本改为 defer 后必须等它们执行完（DOMContentLoaded）再加载扩展海域，否则慢网下 flora/wreck 会先于 three.min.js 执行 → THREE is not defined */
   if (document.readyState === 'complete' || document.readyState === 'interactive') go();
   else window.addEventListener('DOMContentLoaded', go, { once: true });
 })();

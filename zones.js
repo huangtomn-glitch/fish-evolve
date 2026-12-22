@@ -111,6 +111,105 @@
     }
     const rng = mulberry(20261218);
     const rr = (a, b) => a + rng() * (b - a);
+    // ============================================================ v6.4 地面基准：真实渲染沙地网格高度
+    //   env.seabedY 是解析函数；渲染沙地是粗网格线性插值（手机 110×44 段，格距约 4.2×8.0m）→ 解析高度与画面沙面差可达 0.2~0.4m，
+    //   贴着 seabedY 摆的珊瑚/海草/活石/玩家与鱼底在丘顶/洼地会悬空或陷沙。这里直接读场景里的沙地网格（逐三角形精确插值）建采样器：
+    //   · zones/flora/glb 实例 y 一律改用采样高度；· env.seabedY 替换为采样器（main 的玩家/鱼贴地、镜头避障、拾取物同步用真实沙面）；
+    //   · env/glowWorld 已烘焙合并网格（沙地珊瑚站位/海草/礁石装饰）逐顶点按 (采样−解析) 对齐沙面。
+    const sb0 = env.seabedY;
+    let sandH = sb0, sandMeshRef = null;
+    (function buildSandSampler() {
+      let mesh = null;
+      scene.traverse(o => {
+        if (mesh || !o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+        if (o.parent && o.parent.name === 'reefwater') return;
+        if (o.geometry.attributes.position.count < 3000) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox;
+        if (bb.max.y < 0 && bb.max.x - bb.min.x > 300 && bb.max.z - bb.min.z > 200) mesh = o;
+      });
+      if (!mesh) return;
+      sandMeshRef = mesh;
+      mesh.updateMatrixWorld(true);
+      const mw = mesh.matrixWorld, geo = mesh.geometry, pa = geo.attributes.position, n = pa.count, me = mw.elements;
+      const haveMw = !!(me[12] || me[13] || me[14] || me[0] !== 1 || me[5] !== 1 || me[10] !== 1);
+      const gx = new Float32Array(n), gy = new Float32Array(n), gz = new Float32Array(n);
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < n; i++) {
+        v.fromBufferAttribute(pa, i); if (haveMw) v.applyMatrix4(mw);
+        gx[i] = v.x; gy[i] = v.y; gz[i] = v.z;
+        if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
+      }
+      const ux = new Set(), uz = new Set();
+      for (let i = 0; i < n; i++) { ux.add(Math.round(gx[i] * 1000)); uz.add(Math.round(gz[i] * 1000)); }
+      const NX = ux.size, NZ = uz.size;
+      if (NX < 2 || NZ < 2) return;
+      const dx = (x1 - x0) / (NX - 1), dz = (z1 - z0) / (NZ - 1);
+      if (!(dx > 0) || !(dz > 0)) return;
+      const H = new Float32Array(NX * NZ), vix = new Int16Array(n), viz = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
+        let ix = Math.round((gx[i] - x0) / dx), iz = Math.round((gz[i] - z0) / dz);
+        ix = ix < 0 ? 0 : ix >= NX ? NX - 1 : ix; iz = iz < 0 ? 0 : iz >= NZ ? NZ - 1 : iz;
+        vix[i] = ix; viz[i] = iz; H[ix * NZ + iz] = gy[i];
+      }
+      const cells = new Array((NX - 1) * (NZ - 1));
+      const putTri = (a, b, c) => {
+        const ax = vix[a], az = viz[a], bx = vix[b], bz = viz[b], cx2 = vix[c], cz2 = viz[c];
+        const mi = Math.min(ax, bx, cx2), mj = Math.min(az, bz, cz2);
+        if (mi < 0 || mj < 0 || mi >= NX - 1 || mj >= NZ - 1) return;
+        const k = mi * (NZ - 1) + mj; let arr = cells[k]; if (!arr) arr = cells[k] = [];
+        arr.push(ax, az, bx, bz, cx2, cz2);
+      };
+      const idx = geo.index;
+      if (idx) { const ia = idx.array; for (let t = 0; t + 2 < ia.length; t += 3) putTri(ia[t], ia[t + 1], ia[t + 2]); }
+      else for (let t = 0; t + 2 < n; t += 3) putTri(t, t + 1, t + 2);
+      sandH = function (x, z) {
+        if (!(x >= x0 && x <= x1 && z >= z0 && z <= z1)) return sb0(x, z);
+        const fx = (x - x0) / dx, fz = (z - z0) / dz;
+        let ci = Math.floor(fx), cj = Math.floor(fz);
+        if (ci < 0) ci = 0; else if (ci > NX - 2) ci = NX - 2;
+        if (cj < 0) cj = 0; else if (cj > NZ - 2) cj = NZ - 2;
+        const arr = cells[ci * (NZ - 1) + cj];
+        if (arr) for (let k = 0; k + 5 < arr.length; k += 6) {
+          const ax = arr[k], az = arr[k + 1], bx = arr[k + 2], bz = arr[k + 3], cx2 = arr[k + 4], cz2 = arr[k + 5];
+          const den = (bz - cz2) * (ax - cx2) + (cx2 - bx) * (az - cz2);
+          if (Math.abs(den) < 1e-9) continue;
+          const w0 = ((bz - cz2) * (fx - cx2) + (cx2 - bx) * (fz - cz2)) / den;
+          const w1 = ((cz2 - az) * (fx - cx2) + (ax - cx2) * (fz - cz2)) / den;
+          const w2 = 1 - w0 - w1;
+          if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) return w0 * H[ax * NZ + az] + w1 * H[bx * NZ + bz] + w2 * H[cx2 * NZ + cz2];
+        }
+        const tx = Math.max(0, Math.min(1, fx - ci)), tz = Math.max(0, Math.min(1, fz - cj));
+        const h00 = H[ci * NZ + cj], h10 = H[(ci + 1) * NZ + cj], h01 = H[ci * NZ + cj + 1], h11 = H[(ci + 1) * NZ + cj + 1];
+        return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+      };
+      // env/glowWorld 已烘焙的合并网格（珊瑚站位/海带/海草/礁石附着装饰）：逐顶点按地形差对齐到真实沙面（0.5m 网格缓存 delta）
+      const dCache = new Map();
+      const deltaAt = (x, z) => {
+        const k = Math.round(x * 2) + ',' + Math.round(z * 2);
+        let d = dCache.get(k); if (d === undefined) { d = sandH(x, z) - sb0(x, z); dCache.set(k, d); }
+        return d;
+      };
+      const fixList = [];
+      scene.traverse(o => {
+        if (!o.isMesh || o.isInstancedMesh || o.geometry === geo) return;
+        if (o.parent !== scene && !(o.parent && o.parent.name === 'glowWorld')) return;
+        const m = o.material; if (!m || !m.vertexColors) return;
+        const p2 = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!p2) return;
+        fixList.push([p2, m]);
+      });
+      for (let fi = 0; fi < fixList.length; fi++) {
+        const p2 = fixList[fi][0]; let ch = false;
+        for (let i = 0; i < p2.count; i++) {
+          const d = deltaAt(p2.getX(i), p2.getZ(i));
+          if (Math.abs(d) > 1e-4) { p2.setY(i, p2.getY(i) + d); ch = true; }
+        }
+        if (ch) { p2.needsUpdate = true; }
+      }
+    })();
+    if (sandMeshRef) env.seabedY = sandH;
+    env.sandY = sandH; window.__sandY = sandH;
     const sb = (x, z) => env.seabedY(x, z);
     const CELL = 96;
     const buckets = new Map();

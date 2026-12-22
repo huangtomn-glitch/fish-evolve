@@ -1472,6 +1472,61 @@ def _probe_eval(case, res):
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 1600)
+    if sec == "c4_fuzz":
+        d = res.get("desktop") or {}
+        m = res.get("mobile") or {}
+        fails = []
+        evs = []
+        if res.get("boot") is not True:
+            fails.append("desktop boot timeout")
+        if res.get("m_boot") is not True:
+            fails.append("mobile boot timeout")
+        for nm, x, need_fl, need_pts in (("desktop", d, 660, 20), ("mobile", m, 300, 10)):
+            if not isinstance(x, dict) or x.get("err"):
+                fails.append(f"{nm} probe err={str(x)[:120]}")
+                continue
+            sd = x.get("sand") or {}
+            if sd.get("maxDiff", 9) > 0.005:
+                fails.append(f"{nm} env.seabedY vs 渲染沙面 maxDiff={sd.get('maxDiff')}m > 0.005（贴地基准错）")
+            fl = x.get("floating") or {}
+            if fl.get("float", 99) != 0:
+                fails.append(f"{nm} 珊瑚/海草悬浮 {fl.get('float')}/{fl.get('total')} {str(fl.get('list'))[:180]}")
+            if fl.get("total", 0) < need_fl:
+                fails.append(f"{nm} 贴地审计实例不足 {fl.get('total')} < {need_fl}")
+            fz = x.get("fuzz") or {}
+            if fz.get("events"):
+                fails.append(f"{nm} fuzz 穿透事件 {len(fz.get('events'))}: {str(fz.get('events')[:2])[:220]}")
+            if fz.get("badPoints", 99) != 0:
+                fails.append(f"{nm} fuzz badPoints={fz.get('badPoints')} (maxPen={fz.get('maxPen')})")
+            if fz.get("points", 0) < need_pts:
+                fails.append(f"{nm} fuzz 点数 {fz.get('points')} < {need_pts}")
+            vf = x.get("vfuzz") or {}
+            if not vf or vf.get("err"):
+                fails.append(f"{nm} 真实网格视觉 fuzz 缺结果 {str(vf)[:120]}")
+            else:
+                if vf.get("events"):
+                    fails.append(f"{nm} 视觉网格穿透事件 {str(vf.get('events')[:2])[:220]}")
+                if vf.get("points", 0) < 10:
+                    fails.append(f"{nm} 视觉 fuzz 点数 {vf.get('points')} < 10")
+                if (vf.get("maxPen") or 0) > 0.02:
+                    fails.append(f"{nm} 视觉 fuzz maxPen={vf.get('maxPen')} > 0.02")
+            lg = x.get("lunge") or []
+            if not lg:
+                fails.append(f"{nm} 缺 r7 lunge 定点")
+            for r in lg:
+                if r.get("err"):
+                    fails.append(f"{nm} lunge {r}")
+                elif r.get("maxTip", 9) > 0.02 or r.get("maxBody", 9) > 0.02:
+                    fails.append(f"{nm} lunge 穿透 {r}")
+            evs.append(f"{nm}: 沙面基准误差={sd.get('maxDiff')}m; 贴地 {fl.get('total')} 实例悬浮={fl.get('float')}; fuzz {fz.get('points')} 点/{fz.get('frames')} 帧事件={len(fz.get('events') or [])} maxPen={fz.get('maxPen')}；视觉网格 fuzz {vf.get('points')} 点/{vf.get('tri')} 三角事件={len(vf.get('events') or [])}；lunge maxTip={max([r.get('maxTip', 0) for r in lg if not r.get('err')] or [0])} maxBody={max([r.get('maxBody', 0) for r in lg if not r.get('err')] or [0])}")
+        errs = res.get("errors") or []
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1600)
     return False, f"未知 probe section: {sec}"
 
 
