@@ -762,7 +762,7 @@ window.DSF = window.DSF || {};
     brainA: { groove: CS(0x38342a), ridge: CS(0xc8a86a), base: CS(0x6a5b4a) },
     brainB: { groove: CS(0x3a2e28), ridge: CS(0xd08a5e), base: CS(0x7a5746) },
     tableA: { dark: CS(0x4c3430), mid: CS(0xa8745e), rim: CS(0xe8b890), under: CS(0xc0a890) },
-    tableB: { dark: CS(0x2c4440), mid: CS(0x4a9a86), rim: CS(0x9adcc4), under: CS(0x8ab8a4) },
+    tableB: { dark: CS(0x3a2440), mid: CS(0x8a4a9a), rim: CS(0xd6a4e6), under: CS(0xa282b0) },   // v11：青绿 → 紫（青绿不再一色）
     fanA: { dark: CS(0x4a2228), mid: CS(0xa83c30), tip: CS(0xf08058) },
     fanB: { dark: CS(0x3e2a46), mid: CS(0x8a44a0), tip: CS(0xd098e0) },
     tubeA: { dark: CS(0x3a2a44), mid: CS(0x8a5aa8), lip: CS(0xe6c0e8), inner: CS(0x150c16), inner2: CS(0x241626) },

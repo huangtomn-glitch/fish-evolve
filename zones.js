@@ -142,12 +142,17 @@
       }
     }
     const CORAL_KINDS = ['branch', 'brain', 'table', 'fan', 'tube', 'anemone', 'soft'];
+    // v11：珊瑚主色板（紫 / 品红 / 橙 / 粉 / 黄 / 红 / 蓝紫 轮换；青绿 + 黄绿各 1，占 12.5%）—— 去「青一色」
+    const CORAL_TINTS = [
+      0xff7ab8, 0xffa05a, 0xc28cff, 0xffe066, 0xff7060, 0xffa8cc, 0x8a9cff, 0xf58ce0,
+      0xffc070, 0xd9b8ff, 0xff8a70, 0xfff08a, 0x9d8cff, 0xffc490, 0x6fe6d2, 0xc2e67a,
+    ];
     function addCoral(x, z, sc, kind, tintHex) {
       const k = kind || CORAL_KINDS[Math.floor(rng() * CORAL_KINDS.length)];
       const gs = F.geo.coral[k]; if (!gs || !gs.length) return;
       const v = Math.floor(rng() * gs.length) % gs.length;
       const mat = F.mat.coral[k];
-      const tint = tintHex || [0xffffff, 0xffd4e2, 0xffe0c2, 0xe6d2ff, 0xc8f4e0, 0xfff0a8, 0xffc6b4, 0xd0e4ff, 0xf0d0ff, 0xc2ffe6][Math.floor(rng() * 10)];   // v9：珊瑚多色调（粉/橙/紫/青绿/黄/红/蓝/品红/薄荷），原白模仍保留；v10：前景环带可传更鲜明的指定色
+      const tint = tintHex || CORAL_TINTS[Math.floor(rng() * CORAL_TINTS.length)];   // v11：原 10 色粉彩（薄荷/浅蓝/白占 40%）→ 16 色紫/橙/粉/黄/红/蓝紫主调
       push('coral' + k + v, gs[v], mat, x, sb(x, z) - 0.05, z, sc, sc * rr(0.85, 1.25), sc, rng() * 6.28, rr(-0.22, 0.22), rr(-0.22, 0.22), tint);
       flora.coral.push({ x: x, z: z, r: sc });
     }
@@ -581,7 +586,7 @@
         }
         return null;
       };
-      const VIVID = [0xff9db8, 0xffae78, 0xcf9dff, 0x8cffcf, 0xffd95f, 0xff8f80, 0x95c4ff, 0xff95dd, 0x9cffae, 0xffeab0];   // 更鲜明的多色珊瑚（粉/橙/紫/青绿/黄/红/蓝/品红/薄荷/奶白）
+      const VIVID = CORAL_TINTS;   // v11：与主色板同一套 16 色（紫/品红/橙/粉/黄/红/蓝紫 + 2 冷色），前景环带不再偏薄荷/浅蓝
       const RING_KINDS = ['branch', 'branch', 'table', 'fan', 'brain', 'tube', 'anemone', 'soft', 'soft'];
       const nFC = MOBILE ? 16 : 48, placed = [];
       for (let i = 0; i < nFC; i++) {

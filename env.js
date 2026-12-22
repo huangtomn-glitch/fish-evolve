@@ -490,9 +490,16 @@ window.DSF = window.DSF || {};
       { dark: C(0x5c4a10), mid: C(0xd2a224), tip: C(0xffe070), pale: C(0xfff6c8) }, // 黄
       { dark: C(0x661c1c), mid: C(0xc03a2e), tip: C(0xff8a68), pale: C(0xffcdb4) }, // 红
       { dark: C(0x1c2f6e), mid: C(0x4660c0), tip: C(0x9ab4ff), pale: C(0xd8e4ff) }, // 蓝紫
-      { dark: C(0x3a5a14), mid: C(0x7fae2e), tip: C(0xd0ee7a), pale: C(0xf2ffc8) }, // 嫩绿
+      { dark: C(0x5c1a46), mid: C(0xd0468e), tip: C(0xffb0dc), pale: C(0xffe4f2) }, // v11：品红（原嫩绿，去绿一色）
       { dark: C(0x7a1f4a), mid: C(0xe0559a), tip: C(0xffc0e0), pale: C(0xffe8f4) }, // w5：桃红
       { dark: C(0x16485e), mid: C(0x36a2cc), tip: C(0xa8e8ff), pale: C(0xe0f8ff) }, // w5：海蓝
+    ];
+    // v11：管状海绵专用调色板 —— 不再借珊瑚 PAL（去掉荧光青绿/嫩绿），改海藻绿 / 棕紫 / 赭 / 灰粉，饱和度更低
+    const SPONGE_PALS = [
+      { dark: C(0x2b3320), mid: C(0x63703c), tip: C(0xb4b274), pale: C(0xdfd8a8) }, // 海藻绿
+      { dark: C(0x2e2429), mid: C(0x6e5668), tip: C(0xc2a6b8), pale: C(0xe6d6de) }, // 棕紫
+      { dark: C(0x352718), mid: C(0x7e5e34), tip: C(0xd4ac74), pale: C(0xf0d6ae) }, // 赭
+      { dark: C(0x34242c), mid: C(0x845266), tip: C(0xdfaab4), pale: C(0xf2d6dc) }, // 灰粉
     ];
     const FAN_PAL = [
       { dark: C(0x5a2428), mid: C(0xb04438), tip: C(0xf08a68) },
@@ -603,22 +610,24 @@ window.DSF = window.DSF || {};
     // ---- 管状海绵（成簇长管 + 管口暗内壁 + 浅色唇缘）
     function tubeSpongeGeo(scale, seed, pal) {
       const B = makeBuilder();
-      const n = 4 + Math.floor(hash(seed, 10) * 3);
+      // v11：v5.5 实拍里 7 棱粗管 + 青绿/嫩绿 → 像「堆叠的荧光绿方块柱」。
+      //     改 10 棱圆管、更细更矮、5~7 根一簇，高度/倾斜错开（不再排排站）
+      const n = 5 + Math.floor(hash(seed, 10) * 3);
       for (let i = 0; i < n; i++) {
-        const h = (0.8 + hash(i, seed + 1) * 1.3) * scale;
-        const rr = (0.19 + hash(i, seed + 2) * 0.10) * scale;
-        const ang = i * 2.1 + seed, rad = (0.24 + hash(i, seed + 5) * 0.16) * scale;
+        const h = (0.52 + hash(i, seed + 1) * 1.02) * scale;
+        const rr = (0.125 + hash(i, seed + 2) * 0.065) * scale;
+        const ang = i * 2.1 + seed, rad = (0.20 + hash(i, seed + 5) * 0.15) * scale;
         const bx = Math.cos(ang) * rad, bz = Math.sin(ang) * rad;
-        const tx = bx + (hash(i, seed + 3) - 0.5) * 0.34 * h + (hash(i, seed + 7) - 0.5) * 0.14 * scale;
-        const tz = bz + (hash(i, seed + 4) - 0.5) * 0.34 * h;
+        const tx = bx + (hash(i, seed + 3) - 0.5) * 0.46 * h + (hash(i, seed + 7) - 0.5) * 0.16 * scale;
+        const tz = bz + (hash(i, seed + 4) - 0.5) * 0.46 * h;
         const cBot = pal.dark.clone().multiplyScalar(0.85);
         const cTop = pal.mid.clone().lerp(pal.tip, hash(i, seed + 6) * 0.6);
-        addTubeGeo(B, bx, 0, bz, tx, h, tz, rr * 0.62, rr * 1.04, 7, cBot, cTop, {});
+        addTubeGeo(B, bx, 0, bz, tx, h, tz, rr * 0.62, rr * 1.04, 10, cBot, cTop, {});
         // 管口唇缘
-        const lipH = Math.max(0.05, rr * 0.26);
-        addTubeGeo(B, tx, h - 0.04, tz, tx, h + lipH, tz, rr * 1.06, rr * 0.94, 7, pal.pale.clone().lerp(pal.tip, 0.4), pal.tip, {});
+        const lipH = Math.max(0.04, rr * 0.26);
+        addTubeGeo(B, tx, h - 0.04, tz, tx, h + lipH, tz, rr * 1.06, rr * 0.94, 10, pal.pale.clone().lerp(pal.tip, 0.4), pal.tip, {});
         // 内壁（反向绕序，暗）
-        addTubeGeo(B, tx, h + lipH * 0.5, tz, tx, Math.max(0.08, h - rr * 1.6), tz, rr * 0.88, rr * 0.66, 7, C(0x140b11), C(0x1e1218), { inward: true });
+        addTubeGeo(B, tx, h + lipH * 0.5, tz, tx, Math.max(0.08, h - rr * 1.6), tz, rr * 0.88, rr * 0.66, 10, C(0x140b11), C(0x1e1218), { inward: true });
       }
       return finishBuilder(B);
     }
@@ -803,7 +812,7 @@ window.DSF = window.DSF || {};
       { r: C(0x1a2a12), m: C(0x486026), t: C(0xa09a4c) },   // 黄绿（原）
       { r: C(0x0f2a16), m: C(0x2b7030), t: C(0x7fce58) },   // 深绿 → 亮绿
       { r: C(0x1f2a10), m: C(0x5e6a20), t: C(0xd2b64e) },   // 橄榄金
-      { r: C(0x0c2a22), m: C(0x1e6f5c), t: C(0x66cfa6) },   // 青绿
+      { r: C(0x1c2e10), m: C(0x557a26), t: C(0xc4d05c) },   // v11：嫩黄绿（原青绿，海草转黄绿/橄榄系）
     ];
     // w5：海带 3 色调（深橄榄 / 褐绿 / 亮青绿）
     const KELP_PALS = [
@@ -947,7 +956,7 @@ window.DSF = window.DSF || {};
       // 顶部附生：扇珊瑚 + 鹿角/脑/管状海绵 + 小海草
       addFan(cx - r * 0.34, top + capR * 0.35, cz + 0.05, 0.62 + hash(i, 10) * 0.22, seed + 1.1, i % FAN_PAL.length, (hash(i, 11) - 0.5) * 1.0);
       const palTop = PAL[(i + 1) % PAL.length];
-      coralParts.push({ geo: tubeSpongeGeo(0.62 + hash(i, 14) * 0.25, seed + 4.4, PAL[(i + 3) % PAL.length]), matrix: trs(cx + r * 0.18, top + capR * 0.45, cz - 0.35, 0, hash(i, 15) * TAU, 0) });
+      coralParts.push({ geo: tubeSpongeGeo(0.62 + hash(i, 14) * 0.25, seed + 4.4, SPONGE_PALS[i % SPONGE_PALS.length]), matrix: trs(cx + r * 0.18, top + capR * 0.45, cz - 0.35, 0, hash(i, 15) * TAU, 0) });
       coralParts.push({ geo: branchCoralGeo(0.62 + hash(i, 16) * 0.25, seed + 6.6, PAL[(i + 2) % PAL.length]), matrix: trs(cx - r * 0.22, top + capR * 0.42, cz - 0.25, 0, hash(i, 17) * TAU, 0) });
       // 塔脚海带/海草
       addKelpCluster(cx + r * 0.95, cz + 0.2, 2, 3.6, 5.6, 0.46, 0.62, i * 5 + 71, false);
@@ -975,13 +984,13 @@ window.DSF = window.DSF || {};
       } else if (kind === 3) {
         addFan(x, y - 0.05, z, sc * 1.0, seed, Math.floor(hash(seed, 6.1) * FAN_PAL.length));
       } else if (kind === 4) {
-        coralParts.push({ geo: tubeSpongeGeo(sc, seed, pal), matrix: trs(x, y - 0.05, z, 0, rot, 0) });
+        coralParts.push({ geo: tubeSpongeGeo(sc, seed, SPONGE_PALS[Math.floor(hash(seed, 5.9) * SPONGE_PALS.length)]), matrix: trs(x, y - 0.05, z, 0, rot, 0) });
         addShadow(x, z, sc * 0.85, 0.85);
       } else if (kind === 5) {
         addAnemone(x, y - 0.02, z, sc, seed, pal);
       } else {
         // 小型组合：管状海绵 + 鹿角小枝
-        coralParts.push({ geo: tubeSpongeGeo(sc * 0.7, seed + 1.2, PAL[(Math.floor(seed) + 4) % PAL.length]), matrix: trs(x, y - 0.04, z, 0, rot, 0) });
+        coralParts.push({ geo: tubeSpongeGeo(sc * 0.7, seed + 1.2, SPONGE_PALS[Math.floor(hash(seed, 6.9) * SPONGE_PALS.length)]), matrix: trs(x, y - 0.04, z, 0, rot, 0) });
         coralParts.push({ geo: branchCoralGeo(sc * 0.5, seed + 3.4, PAL[(Math.floor(seed) + 1) % PAL.length]), matrix: trs(x + sc * 0.55, y - 0.05, z + sc * 0.2, 0, rot * 1.7, 0) });
         addShadow(x, z, sc * 0.9, 0.8);
       }
@@ -1977,9 +1986,17 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
   const MOSS_TONES = [
     [C(0x1f4a2a), C(0x4f8a44)], [C(0x2a4a3a), C(0x5a9460)], [C(0x3a2f52), C(0x6c5a8a)], [C(0x2e5248), C(0x5c9a82)],
   ];
+  // v11：管状海绵专用调色板（海藻绿 / 棕紫 / 赭 / 灰粉；去荧光青绿）
+  const SPONGE_PALS = [
+    { dark: C(0x2b3320), mid: C(0x63703c), tip: C(0xb4b274), pale: C(0xdfd8a8) },
+    { dark: C(0x2e2429), mid: C(0x6e5668), tip: C(0xc2a6b8), pale: C(0xe6d6de) },
+    { dark: C(0x352718), mid: C(0x7e5e34), tip: C(0xd4ac74), pale: C(0xf0d6ae) },
+    { dark: C(0x34242c), mid: C(0x845266), tip: C(0xdfaab4), pale: C(0xf2d6dc) },
+  ];
+  // v11：海草保绿但向黄绿 / 橄榄偏（2 绿 + 1 黄绿 + 1 橄榄，亮度压低去荧光）
   const GRASS_PALS = [
-    [C(0x173a20), C(0x3a7a3e), C(0x8cc468)],
-    [C(0x1a3a2c), C(0x3f8468), C(0x96d2a2)],
+    [C(0x173a20), C(0x3a7a3e), C(0x84b45e)],
+    [C(0x22361a), C(0x4e7a34), C(0x98bc5c)],
     [C(0x263a16), C(0x5c8232), C(0xb0c86a)],
     [C(0x3a2414), C(0x7a5a2c), C(0xc0a060)],
   ];
@@ -2112,20 +2129,21 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
   // ---- 管状海绵：一簇中空长管（外倾 + 浅色唇缘 + 暗内壁） ----
   function spongeGeo(scale, seed, pal) {
     const B = mkB();
-    const n = MOBILE ? 3 : 4;
+    // v11：5 棱粗管 → 9 棱细圆管；更矮、根数更多、高矮错落（去「方块柱」感）
+    const n = MOBILE ? 4 : 5;
     for (let i = 0; i < n; i++) {
-      const h = (0.85 + hash(i, seed + 1) * 1.15) * scale;
-      const rr = (0.17 + hash(i, seed + 2) * 0.08) * scale;
-      const ang = i * 2.1 + seed, rad = (0.2 + hash(i, seed + 5) * 0.15) * scale;
+      const h = (0.52 + hash(i, seed + 1) * 0.98) * scale;
+      const rr = (0.115 + hash(i, seed + 2) * 0.06) * scale;
+      const ang = i * 2.1 + seed, rad = (0.18 + hash(i, seed + 5) * 0.14) * scale;
       const bxx = Math.cos(ang) * rad, bzz = Math.sin(ang) * rad;
-      const tx = bxx * 1.5 + (hash(i, seed + 3) - 0.5) * 0.35 * h;
-      const tz = bzz * 1.5 + (hash(i, seed + 4) - 0.5) * 0.35 * h;
+      const tx = bxx * 1.5 + (hash(i, seed + 3) - 0.5) * 0.46 * h;
+      const tz = bzz * 1.5 + (hash(i, seed + 4) - 0.5) * 0.46 * h;
       const cBot = pal.dark.clone().multiplyScalar(0.82);
       const cTop = pal.mid.clone().lerp(pal.tip, hash(i, seed + 6) * 0.55);
-      bTube(B, bxx, -0.12 * scale, bzz, tx, h, tz, rr * 0.55, rr, 5, cBot, cTop, {});
-      const lipH = Math.max(0.05, rr * 0.28);
-      bTube(B, tx, h - 0.04 * scale, tz, tx, h + lipH, tz, rr * 1.05, rr * 0.88, 5, pal.pale.clone().lerp(pal.tip, 0.4), pal.tip, {});
-      bTube(B, tx, h + lipH * 0.6, tz, tx, Math.max(0.05 * scale, h - rr * 2.2), tz, rr * 0.82, rr * 0.55, 5, C(0x140c12), C(0x1d1219), { inward: true });
+      bTube(B, bxx, -0.12 * scale, bzz, tx, h, tz, rr * 0.55, rr, 9, cBot, cTop, {});
+      const lipH = Math.max(0.04, rr * 0.28);
+      bTube(B, tx, h - 0.04 * scale, tz, tx, h + lipH, tz, rr * 1.05, rr * 0.88, 9, pal.pale.clone().lerp(pal.tip, 0.4), pal.tip, {});
+      bTube(B, tx, h + lipH * 0.6, tz, tx, Math.max(0.05 * scale, h - rr * 2.2), tz, rr * 0.82, rr * 0.55, 9, C(0x140c12), C(0x1d1219), { inward: true });
     }
     return bFinish(B);
   }
@@ -2277,25 +2295,28 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
   // ---------- 2) 海带林（宽长条带、弯曲下垂、叶缘波浪、中脉两侧明暗）----------
   (function kelp() {
     const parts = [];
-    const N = MOBILE ? 34 : 56;
+    const N = MOBILE ? 30 : 46;
     for (let i = 0; i < N; i++) {
       const q = scatterPoint(i, 21.7);
-      const blades = MOBILE ? 2 + Math.floor(hash(i, 3.3) * 2) : 3 + Math.floor(hash(i, 3.3) * 2);
+      // v11：v5.5 实拍「荧光绿方块柱子」真因 —— glowWorld 的宽海带条带（低模平面片）4.6~11.4m 高 × 0.6~1.1m 宽、
+      //     黄绿高亮色，从侧面看就是一排竖着的亮矩形板（堆叠在礁石后面）。改细长叶片（宽 0.24~0.42m）+ 强弯曲/扭转
+      //     + 更深橄榄绿，每丛多几片、总丛数略减。
+      const blades = MOBILE ? 4 + Math.floor(hash(i, 3.3) * 2) : 5 + Math.floor(hash(i, 3.3) * 3);
       for (let k = 0; k < blades; k++) {
-        const h = 4.6 + hash(i * 3 + k, 6.6) * 6.8;
-        const w = 0.62 + hash(i * 5 + k, 4.4) * 0.48;
+        const h = 3.4 + hash(i * 3 + k, 6.6) * 4.4;
+        const w = 0.24 + hash(i * 5 + k, 4.4) * 0.18;
         const seed = i * 2.7 + k * 3.1 + 0.5;
         const geo = ribbonGeo({
           h: h, w: w, rows: MOBILE ? 6 : 9, cols: 4,
-          bend: 0.5 + hash(i + k, 9.9) * 0.55,
+          bend: 0.85 + hash(i + k, 9.9) * 0.80,
           bendPow: 1.15 + hash(i * 2 + k, 5.5) * 0.35,
           bendZ: (hash(i * 3 + k, 8.2) - 0.5) * 0.28,
           wobble: 0.5,
-          twist: (hash(i * 3 + k, 8.8) - 0.5) * 1.9,
+          twist: (hash(i * 3 + k, 8.8) - 0.5) * 2.8,
           ruffle: 0.14, ruffleFreq: 8.5, waveZ: 0.2,
           tipTaper: 0.5, sideShade: 0.28, midrib: 0.34,
           seed: seed,
-          cRoot: C(0x232a12), cMid: C(0x4c6a24), cTip: C(0x93a63c),
+          cRoot: C(0x1b2612), cMid: C(0x3a5826), cTip: C(0x70893c),
         });
         const a = hash(i * 5 + k, 4.1) * TAU, rr = hash(i * 7 + k, 2.2) * 1.3;
         const bx = q.x + Math.cos(a) * rr, bz = q.z + Math.sin(a) * rr;
@@ -2442,7 +2463,8 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     }
 
     function addCoralItem(an, size, seed, id) {
-      const pal = CORAL_PALS[Math.floor(hash(seed, 4.4) * CORAL_PALS.length)];
+      // v11：管状海绵（id 4）改专用低饱和海绵色板，不再落到青绿/嫩绿珊瑚色
+      const pal = id === 4 ? SPONGE_PALS[Math.floor(hash(seed, 14.4) * SPONGE_PALS.length)] : CORAL_PALS[Math.floor(hash(seed, 4.4) * CORAL_PALS.length)];
       let geo;
       if (id === 0) geo = staghornGeo(size * 0.78, seed + 0.7, pal, 4, 2);
       else if (id === 1) geo = brainGeo(size * 0.60, seed + 1.1, pal);
@@ -2455,13 +2477,15 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     }
 
     function addGrass(an, size, seed, nb, gp) {
+      // v11：v5.5 实拍「荧光绿方块柱子」真因之一 —— 这里的海草 ribbon 被 baseSize 放大成 5~7m 高、1m 宽的平板，
+      //     从侧面看就是竖着的绿色矩形柱。改为细窄叶片（高 ≤2m、宽 5~30cm）+ 每丛多几片，不再是「柱子」
       for (let k = 0; k < nb; k++) {
-        const h = size * (1.5 + hash(seed + k, 2.9) * 1.4);
-        const w = size * (0.30 + hash(seed + k, 3.3) * 0.18);
+        const h = size * (0.80 + hash(seed + k, 2.9) * 0.62);
+        const w = size * (0.17 + hash(seed + k, 3.3) * 0.09);
         const geo = ribbonGeo({
-          h: h, w: w, rows: MOBILE ? 5 : 7, cols: 3,
-          bend: 0.55 + hash(seed + k, 4.1) * 0.45, bendPow: 1.35,
-          twist: (hash(seed + k, 7.6) - 0.5) * 1.1,
+          h: h, w: w, rows: MOBILE ? 4 : 6, cols: 3,
+          bend: 0.55 + hash(seed + k, 4.1) * 0.55, bendPow: 1.35,
+          twist: (hash(seed + k, 7.6) - 0.5) * 1.3,
           ruffle: 0.15, ruffleFreq: 6.2, waveZ: 0.15,
           tipTaper: 0.78, sideShade: 0.18, midrib: 0,
           seed: seed + k * 1.37,
@@ -2516,7 +2540,7 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
           for (let k = 0; k < nt; k++) {
             const an = anchorOnRock(cx, cy, cz, rx, ry, rz, seed + k * 5.1 + 31.3);
             const gp = GRASS_PALS[Math.floor(hash(seed + k + nGrass, 17.4) * GRASS_PALS.length)];
-            addGrass(an, baseSize * (0.85 + hash(seed + k, 18.7) * 0.4), seed + k * 9.1 + 3.3, MOBILE ? 2 : 3, gp);
+            addGrass(an, baseSize * (0.52 + hash(seed + k, 18.7) * 0.22), seed + k * 9.1 + 3.3, MOBILE ? 4 : 5, gp);
           }
           nGrass++;
         }
