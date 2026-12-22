@@ -325,9 +325,9 @@
       "expectation": "6 条同点刷出 3s 后 minD/体长 >= 0.5、全部存活"
     },
     {
-      "id": "WORLD-008", "title": "探针岩石碰撞不穿模（r3+v5.10）：穷举可见石头覆盖 + stage0/14 撞石 + dash 防隧穿 + 手机", "category": "world", "severity": "high", "mode": "browser",
+      "id": "WORLD-008", "title": "探针岩石/硬质珊瑚碰撞不穿模（r3+v5.10+v6.1）：穷举可见石头+硬质珊瑚覆盖 + stage0/14/20 撞石撞珊瑚 + 鼻/尾端点 + dash 防隧穿 + 手机", "category": "world", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "rock_collision", "section": "rock_collision"}, "fast": true,
-      "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；手机同验；零报错"
+      "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石/硬质珊瑚视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05 且鼻/尾端点<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；v6.1：硬质珊瑚入碰撞与审计——glb brain/table/staghorn 22/10 实例、flora branch/brain/table/tube ≥0.6m 145/72 实例按世界顶点轮廓多层圆柱；审计桌面 262 块、手机 128 块 bad=0；硬质珊瑚 7 类样本 stage0/14/20（手机 0/14）直游+dash（含斜向俯冲）maxPen<=0.01、鼻/尾端点<=0.01 且至少 5 类贴到轮廓；原地转身（stage14/20）鼻/尾端点=0；手机同验；零报错"
     },
     {
       "id": "AI-006", "title": "探针掠食者主动猎杀：ALERT→HUNT/ATTACK、咬中/冷却 1.0s、发现 8.2–13.5m、不穿身", "category": "ai", "severity": "high", "mode": "browser",

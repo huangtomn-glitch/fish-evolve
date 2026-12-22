@@ -7,6 +7,8 @@
    + 高模活石 7 种（reef_rock_a..g，2500~3100 三角 / 1024 贴图，env_m 512 JPEG）：r3 起全量顶替旧低模岩石——
    隐藏 zones 5 区全部尺度≥1.2 的旧岩石实例（缩 0 埋地，移除对应 solids）、env.js 核心礁石带 20 槽位 / 8 根掩体礁柱 / 扩展层 72 块礁石丘（env 只给槽位），
    摆 80 个（桌面）/ 37 个（手机）2.2~9m 活石（核心礁 28 / 花园 18 / 沉船 8 / 开阔 10 / 岩廊 10 / 海藻 6 桌面；手机 18/8/4/4/2/1）。
+   v6.1 碰撞：glb 硬质珊瑚 brain/table/staghorn（桌面 22 / 手机 10）与 flora 程序化硬质珊瑚 branch/brain/table/tube（水平尺度≥0.6m；桌面 145 / 手机 72）
+   逐实例按世界顶点轮廓补 2~4 层圆柱（16 带剖面×1.02，含倾斜/非均匀缩放）；seafan、海草、anemone、soft、fan 保持可穿。
    异步加载不阻塞开局：先按原程序化逻辑建好场景与碰撞，glb 到货后再加入 group（按分区 visible 裁剪）；
    沉船加载失败 → 回退 DSF.buildWreck；珊瑚/礁石加载失败 → 保留原程序化实例（没有半成品）。
    手机/窄屏（UA 手机或 min(innerWidth,innerHeight)<600）默认加载 assets/env_m/（贴图 wreck 1024²、珊瑚 512²，JPEG，总 ~4.8MB），
@@ -21,6 +23,9 @@
   const ENV_DIR_LITE = 'assets/env_m/';
   const ENV_KINDS = ['wreck', 'staghorn', 'brain', 'seafan', 'table', 'rock_a', 'rock_b', 'reef_rock_a', 'reef_rock_b', 'reef_rock_c', 'reef_rock_d', 'reef_rock_e', 'reef_rock_f', 'reef_rock_g'];
   const ENV_CORAL_KINDS = ['staghorn', 'brain', 'seafan', 'table', 'rock_a', 'rock_b'];
+  const HARD_CORAL_KINDS = { staghorn: 1, brain: 1, table: 1 };   // v6.1：硬质珊瑚（鹿角/脑/桌形）→ 按视觉轮廓建碰撞；seafan 薄扇保持可穿
+  const FLORA_HARD_KINDS = { branch: 1, brain: 1, table: 1, tube: 1 };   // flora 程序化硬质珊瑚（≥0.6m 逐实例补圆柱）；海草/anemone/soft/fan 保持可穿
+  const ROCK_PROFILE_NB = 16;
   const ENV_ROCK_KINDS = ['reef_rock_a', 'reef_rock_b', 'reef_rock_c', 'reef_rock_d', 'reef_rock_e', 'reef_rock_f', 'reef_rock_g'];   // 高模活石 7 种（build_rocks.py；e 平顶礁台 / f 碎礁堆 / g 海蚀礁柱）
   const WRECK_ROT_Y = -0.62, WRECK_ROT_Z = 0.1;     // 与旧代码一致：group.rotation.y=-0.62, rotation.z=0.1
   const ENVGLB = {
@@ -117,6 +122,43 @@
       return item;
     }
     const procRocks = [];   // 程序化礁石实例记录（供高模 glb 活石「顶替 + 隐藏重叠旧石」用；idx 10 = 1 → 实例隐藏）
+    // v6.1：世界空间视觉轮廓 → 多层圆柱（顶点全部经实例矩阵后按世界高度分带；含倾斜/非均匀缩放 → 轮廓严格包含视觉）
+    //   供 flora 硬质珊瑚实例与 glb 硬质珊瑚复用（与活石 rockProfile 同一套 16 带剖面；半径 ×margin）
+    function worldProfileSolids(worldFlat, ox, oz, margin) {
+      const pr = rockProfile(worldFlat);
+      const layers = [];
+      let reach = 0, top = -1e9, bot = 1e9;
+      for (let li = 0; li < pr.layers.length; li++) {
+        const pl = pr.layers[li], lr = +(pl.r * margin).toFixed(2);
+        layers.push({ x: +pr.cx.toFixed(2), z: +pr.cz.toFixed(2), y0: +pl.y0.toFixed(2), y1: +pl.y1.toFixed(2), r: lr });
+        const q = lr + Math.hypot(pr.cx - ox, pr.cz - oz);   // 含层心偏移的等效半径：空间哈希不漏查
+        if (q > reach) reach = q;
+        if (pl.y1 > top) top = pl.y1;
+        if (pl.y0 < bot) bot = pl.y0;
+      }
+      return { layers: layers, r: +reach.toFixed(2), y0: +bot.toFixed(2), top: +top.toFixed(2) };
+    }
+    // 程序化珊瑚几何的局部顶点缓存（每个几何体只取一次）
+    const coralFlatCache = new Map();
+    function coralFlatOf(geo) {
+      let fl = coralFlatCache.get(geo);
+      if (fl !== undefined) return fl;
+      try {
+        const pa = geo.attributes.position, n = pa.count;
+        fl = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { fl[i * 3] = pa.getX(i); fl[i * 3 + 1] = pa.getY(i); fl[i * 3 + 2] = pa.getZ(i); }
+      } catch (e) { fl = null; }
+      coralFlatCache.set(geo, fl);
+      return fl;
+    }
+    function worldFlatOf(localFlat, mat) {   // 局部顶点 → 世界顶点（实例矩阵，含倾斜/缩放）
+      const n = localFlat.length / 3 | 0, out = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        V.set(localFlat[i * 3], localFlat[i * 3 + 1], localFlat[i * 3 + 2]).applyMatrix4(mat);
+        out[i * 3] = V.x; out[i * 3 + 1] = V.y; out[i * 3 + 2] = V.z;
+      }
+      return out;
+    }
     function addRock(x, z, sc, o) {
       o = o || {};
       const v = Math.floor(rng() * F.geo.rock.length) % F.geo.rock.length;
@@ -650,12 +692,28 @@
       ENVGLB.foreground = { ring: [SPAWN_R0, SPAWN_R1], corridor: { x: [-1.0, CORRIDOR_X], hw: CORRIDOR_HW }, coral: placed.length, kelp: kelpPlaced.length };
     }
 
+    // ============================================================ v6.1 glb 硬质珊瑚碰撞占位（放在前景布置之后 → 不改 rngF 布局）
+    //   glb 硬质珊瑚（staghorn/brain/table，桌面 22 / 手机 12）规划期先占 1 条圆柱（main 在 buildZones 返回时按引用拷走 zones.solids）；
+    //   到货后 addGlbInstances 按视觉轮廓多层圆柱原地更新。seafan 薄扇保持可穿。
+    if (GLB_ON) {
+      for (let i = 0; i < glbPlan.length; i++) {
+        const p = glbPlan[i];
+        if (!HARD_CORAL_KINDS[p.kind]) continue;
+        const so = { x: p.x, z: p.z, r: +(0.45 * p.sc).toFixed(2), top: +(p.y + 0.8 * p.sc).toFixed(2), y0: +(p.y - 0.5).toFixed(2), placeholder: true, hardCoral: p.kind };
+        solids.push(so); p.solidRef = so;
+      }
+    }
+
     // ============================================================ 实例化
     let inst = 0;
     for (const [key, b] of buckets.entries()) {
       const mesh = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
       mesh.frustumCulled = true;
       const col = new THREE.Color();
+      const bcol = key.split('|'), bkind = bcol.length > 1 ? bcol[1] : '';
+      const coralKind = bkind.indexOf('coral') === 0 ? bkind.slice(5).replace(/\d+$/, '') : '';
+      const hardFlora = FLORA_HARD_KINDS[coralKind] === 1;
+      const cFlat = hardFlora ? coralFlatOf(b.geo) : null;
       for (let i = 0; i < b.items.length; i++) {
         const it = b.items[i];
         if (it[10]) {                       // 被 glb 高模活石顶替的旧低模大石：实例缩 0 并埋到地下 500m（visible=false 等价；solids 不变）
@@ -670,6 +728,11 @@
         M.compose(V.set(it[0], it[1], it[2]), Q, SC.set(it[3], it[4], it[5]));
         mesh.setMatrixAt(i, M);
         col.setHex(it[9]); mesh.setColorAt(i, col);
+        // v6.1：flora 硬质珊瑚（branch/brain/table/tube，水平尺度 ≥0.6m）逐实例补多层圆柱（世界顶点分带 → 含倾斜/缩放严格覆盖视觉）
+        if (cFlat && Math.max(Math.abs(it[3]), Math.abs(it[5])) >= 0.6) {
+          const ws = worldProfileSolids(worldFlatOf(cFlat, M), it[0], it[2], 1.02);
+          solids.push({ x: it[0], z: it[2], r: ws.r, top: ws.top, y0: ws.y0, layers: ws.layers, hardFlora: coralKind });
+        }
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -709,7 +772,6 @@
     }
     // 活石视觉轮廓剖面（r3 碰撞修复）：按网格顶点逐高度带量包围盒中心的水平半径 → 2~4 段圆柱（每段 r = 该高度带视觉半径，含 ±1 细带余量）。
     // 高柱（g/d，aspect≥1.35）4 层，中等 3 层，扁平（e/a 等）2 层；层 y 范围 = 视觉模型底~顶（不缩水）。
-    const ROCK_PROFILE_NB = 16;
     function rockProfile(flat) {
       const n = flat.length / 3 | 0;
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -734,7 +796,7 @@
         for (let b = Math.max(0, b0 - 2); b < Math.min(NB, b1 + 2); b++) if (band[b] > r) r = band[b];
         layers.push({ y0: y0 + span * l / L, y1: y0 + span * (l + 1) / L, r: r });
       }
-      return { cx: cx, cz: cz, y0: y0, y1: y1, layers: layers, maxR: Math.max.apply(null, layers.map(q => q.r)) };
+      return { cx: cx, cz: cz, y0: y0, y1: y1, x0: x0, x1: x1, z0: z0, z1: z1, layers: layers, maxR: Math.max.apply(null, layers.map(q => q.r)) };
     }
     function flatFromSrc(src) {
       src.updateMatrixWorld(true);
@@ -752,9 +814,10 @@
       src.updateMatrixWorld(true);
       tuneGlbMaterials(src);
       const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3());
-      // glb 珊瑚礁石（rock_a/rock_b）：同样量视觉轮廓剖面（多层圆柱碰撞），不再只 push 到 zones.solids 而 main 收不到
+      // glb 珊瑚礁石（rock_a/rock_b）与 v6.1 硬质珊瑚（staghorn/brain/table）：都量视觉轮廓剖面 → 多层圆柱碰撞
+      const hardCoral = HARD_CORAL_KINDS[kind] === 1;
       let rprof = null;
-      if (kind === 'rock_a' || kind === 'rock_b') { try { rprof = rockProfile(flatFromSrc(src)); } catch (e) { rprof = null; } }
+      if (kind === 'rock_a' || kind === 'rock_b' || hardCoral) { try { rprof = rockProfile(flatFromSrc(src)); } catch (e) { rprof = null; } }
       const items = glbPlan.filter(p => p.kind === kind);
       for (let i = 0; i < items.length; i++) {
         const p = items[i];
@@ -807,6 +870,20 @@
           }
           if (p.solidRef) { const so = p.solidRef; so.x = p.x; so.z = p.z; so.r = +rr.toFixed(2); so.top = +ttop.toFixed(2); so.y0 = +bbot.toFixed(2); so.layers = layers; so.placeholder = false; }
           else solids.push({ x: p.x, z: p.z, r: +rr.toFixed(2), top: +ttop.toFixed(2), y0: +bbot.toFixed(2), layers: layers });
+        } else if (hardCoral) {                // v6.1：glb 硬质珊瑚（规划期已占位 p.solidRef）按世界顶点轮廓多层圆柱原地更新
+          let layers = null, rr = 0, ttop = -1e9, bbot = 1e9;
+          wrap.updateMatrixWorld(true);
+          let ws = null;
+          if (rprof && rprof.layers && rprof.layers.length) { try { ws = worldProfileSolids(flatFromSrc(wrap), p.x, p.z, 1.02); } catch (e) { ws = null; } }
+          if (ws && ws.layers && ws.layers.length) {
+            layers = ws.layers; rr = ws.r; ttop = ws.top; bbot = ws.y0;
+          } else {
+            rr = Math.max(size.x, size.z) * 0.5 * p.sc * 0.98;
+            ttop = wrap.position.y + box.max.y * p.sc;
+            bbot = wrap.position.y + box.min.y * p.sc;
+          }
+          if (p.solidRef) { const so = p.solidRef; so.x = p.x; so.z = p.z; so.r = +rr.toFixed(2); so.top = +ttop.toFixed(2); so.y0 = +bbot.toFixed(2); so.layers = layers; so.placeholder = false; }
+          else solids.push({ x: p.x, z: p.z, r: +rr.toFixed(2), top: +ttop.toFixed(2), y0: +bbot.toFixed(2), layers: layers, hardCoral: kind });
         }
         ENVGLB.instances++;
       }

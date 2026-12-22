@@ -473,13 +473,29 @@ window.DSF = window.DSF || {};
     return _nearSolids;
   }
   // 把实体 o {x,y,z,vx,vz} 从单个碰撞体推出；命中时写 o._hitNx/_hitNz（最近一次法线，供 NPC 正面撞石掉头判定）
-  function pushOutSolid(s, o, bodyR, halfH) {
+  // v6.1 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
+  //   入则把整体沿径向推出到端点在外 —— 细长鱼（鲨鱼/金枪鱼/鳗/海马等）拐弯时鼻尖/尾尖不刺入石面。
+  function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR) {
     let hit = false;
+    for (let sg = -1; sg <= 1; sg += 2) {
+      const rx = o.x + hx * tipLen * sg - cx, rz = o.z + hz * tipLen * sg - cz, rr = rad + tipR, d2 = rx * rx + rz * rz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2), ux = d > 1e-4 ? rx / d : 1, uz = d > 1e-4 ? rz / d : 0, push = rr - d;
+      o.x += ux * push; o.z += uz * push;
+      if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
+      hit = true;
+    }
+    return hit;
+  }
+  function pushOutSolid(s, o, bodyR, halfH, hx, hz, tipLen, tipR) {
+    let hit = false;
+    const hasTip = tipLen > 0;
     const layers = (s.layers && s.layers.length) ? s.layers : null;
     if (layers) {
       for (let k = 0; k < layers.length; k++) {
         const L = layers[k];
         if (o.y - halfH >= L.y1 || o.y + halfH <= L.y0) continue;   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
+        if (hasTip && pushTipOut(L.x, L.z, L.r, o, hx, hz, tipLen, tipR)) hit = true;
         const rr = L.r + bodyR, dx = o.x - L.x, dz = o.z - L.z, d2 = dx * dx + dz * dz;
         if (d2 >= rr * rr) continue;
         const topLayer = (k === layers.length - 1);
@@ -496,6 +512,7 @@ window.DSF = window.DSF || {};
     } else {
       const y0 = s.y0 !== undefined ? s.y0 : -1e9, y1 = s.top !== undefined ? s.top : 1e9;
       if (o.y - halfH >= y1 || o.y + halfH <= y0) return false;
+      if (hasTip && pushTipOut(s.x, s.z, s.r, o, hx, hz, tipLen, tipR)) hit = true;
       const rr = s.r + bodyR, dx = o.x - s.x, dz = o.z - s.z, d2 = dx * dx + dz * dz;
       if (d2 < rr * rr) {
         const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
@@ -512,12 +529,12 @@ window.DSF = window.DSF || {};
     const h = (f && f.parts && f.parts.H) ? f.parts.H : ((f && f.len) || 1) * 0.4;
     return h * 0.5 * sc;
   }
-  // 迭代推出：最多 3 轮（≥2，防止被 A 石推出又贴进 B 石 / 多层圆柱间互推）；无命中提前结束
+  // 迭代推出：最多 6 轮（v6.1：硬质珊瑚让礁石密度升高，3 轮在密集珊瑚丛里对大鱼不够 → 6 轮；无命中提前结束）
   // v5.10 子步防隧穿：冲刺（2.15× 速度）在低帧率 dt=0.05 下单帧位移可达 ~1.0m，一步从石缘跨过薄层/细顶会被推到另一侧。
   //   本帧位移 > 0.6m（且 ≤ 8m，超过视为传送/瞬移不重放）时按 ≤0.6m 拆 2~4 步，从上一位置逐段前进并每段推出。
   //   prev 由调用方给（玩家=积分前位置；NPC=fishSys.update 前快照）→ 测试/重置里的瞬移不会被当成高速运动。
   const SOLID_SUBSTEP = 0.6, SOLID_SUBMAX = 4, SOLID_REPLAY_MAX = 8;
-  function resolveEntitySolids(o, bodyR, halfH, px, py, pz) {
+  function resolveEntitySolids(o, bodyR, halfH, px, py, pz, hx, hz, tipLen, tipR) {
     let any = false, steps = 1;
     const tx = o.x, ty = o.y, tz = o.z;
     if (px !== undefined) {
@@ -532,19 +549,19 @@ window.DSF = window.DSF || {};
       o.x = px; o.y = py; o.z = pz;
       for (let st = 1; st <= steps; st++) {
         o.x += dx; o.y += dy; o.z += dz;              // 从上一子步解算后的位置继续前进（被推出后不会重置回石内）
-        for (let pass = 0; pass < 3; pass++) {
+        for (let pass = 0; pass < 6; pass++) {
           let moved = false;
           const near = collectNearSolids(o.x, o.z, bodyR);
-          for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH)) moved = true;
+          for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR)) moved = true;
           if (!moved) break;
           any = true;
         }
       }
     } else {
-      for (let pass = 0; pass < 3; pass++) {
+      for (let pass = 0; pass < 6; pass++) {
         let moved = false;
         const near = collectNearSolids(o.x, o.z, bodyR);
-        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH)) moved = true;
+        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR)) moved = true;
         if (!moved) break;
         any = true;
       }
@@ -1179,7 +1196,8 @@ window.DSF = window.DSF || {};
     // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
     {
       const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
-      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0);
+      const pyaw = player.yaw || 0, phx = Math.cos(pyaw), phz = -Math.sin(pyaw);
+      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04));   // v6.1 鼻/尾端点同样不入石
     }
     // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1206,6 +1224,11 @@ window.DSF = window.DSF || {};
     if (player.hitFlash > 0) player.hitFlash -= dt;
     const horiz = Math.hypot(player.vx, player.vz);
     if (horiz > 0.7) { player.dir = player.vx >= 0 ? 1 : -1; player.yaw = Math.atan2(-player.vz, player.vx); }
+    // v6.1：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
+    {
+      const tyaw = player.yaw || 0;
+      resolveEntitySolids(player, 0, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.04));
+    }
     player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, horiz)), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);
     const f = player.f;
     if (f) {
@@ -1440,7 +1463,8 @@ window.DSF = window.DSF || {};
       const fl = f.len * (f.scale || 1), nbodyR = fl * 0.46 + 0.06, nhalfH = solidBodyHalfH(f);
       const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
       f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
-      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0)) {
+      const fyaw = (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw), fhx = Math.cos(fyaw), fhz = -Math.sin(fyaw);
+      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0, fhx, fhz, fl * 0.5, Math.max(0.05, fl * 0.04))) {
         f.laneZ = f.z - zWob;
         if (f._hitTop) f.laneY = f.y;                                 // 从上方落到石顶：锁在顶面以上
         if (!f._hitTop && Math.abs(f._hitNz) < 0.4 && Math.abs(f._hitNx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s
