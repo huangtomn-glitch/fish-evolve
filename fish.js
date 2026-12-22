@@ -6054,11 +6054,15 @@ window.DSF = window.DSF || {};
   let GLB_BASE = GLB_BASE_FULL;                                 // 当前默认前缀（由 ?lite / 设备决定；精简版失败时单种回退 FULL）
   const GLB_BONE_ORDER = ['bone_head', 'spine', 'spine2', 'tailbase', 'tail', 'tailfin'];   // 头 → 尾
   // v4.6 S 形身体行波：头 0.02 → 尾 0.28 rad 向尾端递增；每节相位滞后 0.62 rad（6 节累计 ~3.1 rad ≈ 半波）→ 头尾反相的 S 形
-  const GLB_BONE_AMP = [0.02, 0.055, 0.09, 0.14, 0.21, 0.28];    // 每根骨骼行波摆幅（rad），头→尾递增
+  const GLB_BONE_AMP = [0.026, 0.068, 0.108, 0.165, 0.25, 0.34];  // 每根骨骼行波摆幅（rad），头→尾递增（m3：前半身微扭 + 尾 2 骨 0.25/0.34）
   const GLB_BONE_LAG = 0.62;                                    // 每节相位滞后（rad）
   const GLB_WAVE_MAX = 4.5;                                     // 身体行波角速度上限（rad/s）：旧版小鱼 7~13 rad/s 摆太快，手机高反射鱼出虚影
-  const GLB_TURN_BEND = 0.12;                                   // 转弯弯身：每节最大 0.12 rad（尾端加权，向转弯内侧）
-  const GLB_WAVE_S = 0.030;                                     // 顶点着色器身体波幅（glb 单位≈体长比例，尾端最大）
+  const GLB_TURN_BEND = 0.16;                                   // 转弯弯身：每节最大 0.16 rad（尾端加权，向转弯内侧；m3 0.12→0.16）
+  const GLB_WAVE_S = 0.042;                                     // 顶点着色器身体波幅（glb 单位≈体长比例，尾端最大；m3 0.030→0.042）
+  const GLB_FIN_A = 0.055;                                      // 鳍区顶点驱动幅（glb 单位，×kAmp；胸鳍前后划 / 背臀鳍轻波 / 尾鳍加强）
+  const GLB_FIN_FREQ = 2.8;                                     // 鳍相位 = 体波相位 × 2.8（= 胸鳍 1.2~2.1Hz；随速）
+  const GLB_JAW_AMP = { shark: 0.085, hammerhead: 0.085, whaleshark: 0.080, angler: 0.085, barracuda: 0.070, grouper: 0.065, lionfish: 0.062, orca: 0.062 };   // uJaw=1 下颌下移（×体长）；掠食者张大嘴
+  const GLB_JAW_AMP_DEF = 0.06;
   const GLB = { tpl: {}, started: false, disabled: false, active: false, queue: [], busy: false, current: null, lite: false, src: {}, loader: null };
   const _glbQ = new THREE.Quaternion(), _glbWQ = new THREE.Quaternion();
   const _glbUp = new THREE.Vector3(0, 1, 0), _glbSide = new THREE.Vector3(0, 0, 1);
@@ -6179,12 +6183,17 @@ window.DSF = window.DSF || {};
         exoRest[b.name] = { restQ: restQ[i].clone(), restP: b.position.clone(), restS: b.scale.clone(), ax: exoAx[i] };
       }
     }
+    // m3 真实口部（掠食者）：Blender 在 lo 对象上写 extras.jawline = [zm, slope, rise, x1, xc, L]（glb 模型空间，Y 向上）
+    // → 顶点着色器按真实口裂线 zl(x)=zm+slope*(x-x1)+rise*t^1.8 判上下颌（旧版只有 jawGeo 近似横线）
+    let jawline = null;
+    src.traverse(o => { if (!jawline && o.userData && o.userData.jawline && o.userData.jawline.length >= 6) jawline = o.userData.jawline; });
     src.traverse(o => {
       if (!o.isMesh) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       ms.forEach(m => { if (m && m.isMeshStandardMaterial) m.envMapIntensity = 0.85; });
     });
-    GLB.tpl[kind] = { src, size, center, fixQ, boneNames: bones.map(b => b.name), restQ, axisUp, axisSide, amps, lag, exoRest, bodyBox };
+    GLB.tpl[kind] = { src, size, center, fixQ, boneNames: bones.map(b => b.name), restQ, axisUp, axisSide, amps, lag, exoRest, bodyBox,
+      jaw: jawline ? { zm: jawline[0], slope: jawline[1], rise: jawline[2], x1: jawline[3], xc: jawline[4], L: jawline[5] } : null };
   }
 
   // 简化版 SkeletonUtils.clone：克隆层级后重建每个 SkinnedMesh 的 Skeleton（骨骼指向克隆体、共享 boneInverses），
@@ -6217,18 +6226,29 @@ window.DSF = window.DSF || {};
     // 每条鱼独立材质（setFlash 逐条闪烁；贴图/骨骼逆矩阵与模板共享 → remove() 不 dispose 贴图）
     const mats = [];
     let bodyMat = null;
-    // 顶点着色器「身体行波」+「口裂/下颌开合」（只给鱼形 glb 材质注入；异形骨架（海龟/蝠鲼/水母…）不注入）
+    // 顶点着色器「身体行波」+「鳍区驱动」+「口裂/下颌开合」（只给鱼形 glb 材质注入；异形骨架（海龟/蝠鲼/水母…）不注入）
     // 每帧 uniform 由 wagGlb / driveJaw 写入（g.wave）；每条鱼独立一份 waveU（材质每条鱼 clone → uJaw 互不串改）
-    // uJaw：0 = 闭口 → 1 = 大张；jawGeo = (躯干 x0, 躯干长, 口裂线 y, 半体高)，jawAmp = 0.06×体长（glb 单位）
+    // uJaw：0 = 闭口 → 1 = 大张；jawGeo = (躯干 x0, 躯干长, 口裂线 y, 半体高)（无 jawline 时的兜底）；
+    // jawLine = (zm, slope, rise, x1) + jawX = (xc, L)：Blender extras 导出的真实口裂线（U 形：吻端→眼下方口角），
+    //   tpl.jaw 为空（旧 glb）→ jawX.y=0 → 走旧 jawGeo 兜底（口裂暗带纯着色照旧）；
+    // _jaw（顶点属性 −1 上颌/0 皮肤/+1 下颌：牙与口腔内壁跟随上下颌）、_fin（1 胸 2 腹 3 背 4 臀 5 尾）、_tip（0 鳍根→1 鳍缘）
+    const tplJaw = tpl.jaw;
+    const _bb = tpl.bodyBox;
+    const _jawGeoZ = _bb ? _bb.yc - _bb.hh * 0.20 : tpl.center.y - tpl.size.y * 0.10;
     const waveU = !tpl.exoRest ? {
       phase: { value: 0 }, amp: { value: 0 }, vert: { value: 0 },
       jaw: { value: 0 },
       jawGeo: { value: new THREE.Vector4(
-        tpl.bodyBox ? tpl.bodyBox.x0 : tpl.center.x - tpl.size.x * 0.5,
-        tpl.bodyBox ? tpl.bodyBox.x1 - tpl.bodyBox.x0 : tpl.size.x,
-        tpl.bodyBox ? tpl.bodyBox.yc - tpl.bodyBox.hh * 0.20 : tpl.center.y - tpl.size.y * 0.10,
-        tpl.bodyBox ? tpl.bodyBox.hh : tpl.size.y * 0.5) },
-      jawAmp: { value: tpl.size.x * 0.06 },
+        _bb ? _bb.x0 : tpl.center.x - tpl.size.x * 0.5,
+        _bb ? _bb.x1 - _bb.x0 : tpl.size.x,
+        _jawGeoZ,
+        _bb ? _bb.hh : tpl.size.y * 0.5) },
+      jawLine: { value: tplJaw ? new THREE.Vector4(tplJaw.zm, tplJaw.slope, tplJaw.rise, tplJaw.x1)
+                               : new THREE.Vector4(_jawGeoZ, 0, 0, _bb ? _bb.x1 : tpl.center.x + tpl.size.x * 0.5) },
+      jawX: { value: tplJaw ? new THREE.Vector2(tplJaw.xc, Math.max(1e-4, tplJaw.L)) : new THREE.Vector2(0, 0) },
+      jawOpen: { value: Math.max(0.008, (_bb ? _bb.hh : tpl.size.y * 0.5) * 0.11) },
+      jawAmp: { value: tpl.size.x * (GLB_JAW_AMP[kind] || GLB_JAW_AMP_DEF) },
+      fin: { value: new THREE.Vector3(0, 0, 0) },      // x = 鳍幅, y = 鳍相位
     } : null;
     function injectWave(c) {
       c.onBeforeCompile = function (shader) {
@@ -6237,34 +6257,79 @@ window.DSF = window.DSF || {};
         shader.uniforms.uWaveV = waveU.vert;
         shader.uniforms.uJaw = waveU.jaw;
         shader.uniforms.uJawGeo = waveU.jawGeo;
+        shader.uniforms.uJawLine = waveU.jawLine;
+        shader.uniforms.uJawX = waveU.jawX;
+        shader.uniforms.uJawOpen = waveU.jawOpen;
         shader.uniforms.uJawAmp = waveU.jawAmp;
+        shader.uniforms.uFin = waveU.fin;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uWavePhase;\nuniform float uWaveAmp;\nuniform float uWaveV;\nuniform float uJaw;\nuniform float uJawAmp;\nuniform vec4 uJawGeo;\nvarying vec3 vJawP;')
+          .replace('#include <common>', '#include <common>\nuniform float uWavePhase;\nuniform float uWaveAmp;\nuniform float uWaveV;\nuniform float uJaw;\nuniform float uJawAmp;\nuniform float uJawOpen;\nuniform vec4 uJawGeo;\nuniform vec4 uJawLine;\nuniform vec2 uJawX;\nuniform vec3 uFin;\nattribute float _jaw;\nattribute float _fin;\nattribute float _tip;\nvarying vec3 vJawP;')
           .replace('#include <skinning_vertex>', [
             '#include <skinning_vertex>',
             '\tfloat _wx = clamp(0.52 - transformed.x, 0.0, 1.0);',
             '\tfloat _wv = sin(uWavePhase - _wx * 3.6) * uWaveAmp * _wx * _wx;',
             '\ttransformed.z += _wv * (1.0 - uWaveV);',
             '\ttransformed.y += _wv * uWaveV;',
-            // ---- 下颌/口裂开合：仅头端 u>0.55（u=(x−躯干后缘)/躯干长）生效；uJaw 0=闭 → 1=大张 ----
+            // ---- 鳍区顶点驱动（_fin 区域 / _tip 沿鳍 0→1）：无新骨骼，纯顶点形变 ----
+            '\tfloat _fr = _fin;',
+            '\tfloat _tp = clamp(_tip, 0.0, 1.0);',
+            '\tif (_fr > 0.5) {',
+            '\t  if (_fr < 1.5) {',                                   // 胸鳍：左右交替前后划（划桨）+ 外展/内收
+            '\t    float _sd = transformed.z > 0.0 ? 0.0 : 3.14159265;',
+            '\t    float _fa = uFin.y + _sd - transformed.x * 2.2;',
+            '\t    transformed.x += uFin.x * 0.62 * _tp * sin(_fa);',
+            '\t    transformed.z += sign(transformed.z) * uFin.x * 0.44 * _tp * cos(_fa);',
+            '\t    transformed.y += uFin.x * 0.22 * _tp * sin(_fa + 1.1);',
+            '\t  } else if (_fr < 2.5) {',                            // 腹鳍：小幅交替划
+            '\t    float _sd = transformed.z > 0.0 ? 0.0 : 3.14159265;',
+            '\t    float _fa = uFin.y * 0.9 + _sd + 0.9;',
+            '\t    transformed.x += uFin.x * 0.34 * _tp * sin(_fa);',
+            '\t    transformed.z += sign(transformed.z) * uFin.x * 0.26 * _tp * cos(_fa);',
+            '\t  } else if (_fr < 3.5) {',                            // 背鳍：顺着体波的轻波（尖端滞后）
+            '\t    float _fa = uWavePhase * 1.35 - transformed.x * 5.0 - _tp * 1.3;',
+            '\t    transformed.z += uFin.x * 0.55 * _tp * _tp * sin(_fa);',
+            '\t    transformed.x += uFin.x * 0.18 * _tp * _tp * sin(_fa + 1.2);',
+            '\t  } else if (_fr < 4.5) {',                            // 臀鳍：同背鳍、相位略反
+            '\t    transformed.z += uFin.x * 0.48 * _tp * _tp * sin(uWavePhase * 1.35 - transformed.x * 5.0 - _tp * 1.3 + 0.8);',
+            '\t  } else {',                                            // 尾鳍：尾缘滞后加强（水平尾叶种类改竖拍）
+            '\t    float _td = uFin.x * 0.85 * _tp * sin(uWavePhase - 4.4 - _tp * 0.7);',
+            '\t    transformed.z += _td * (1.0 - uWaveV);',
+            '\t    transformed.y += _td * uWaveV;',
+            '\t  }',
+            '\t}',
+            // ---- 下颌/口裂开合：uJaw 0=闭 → 1=大张 ----
             '\tvec3 _jpre = transformed;',
             '\tvJawP = _jpre;',
-            '\tfloat _ju = (_jpre.x - uJawGeo.x) / uJawGeo.y;',
-            '\tfloat _jw = clamp((_ju - 0.55) / 0.45, 0.0, 1.0);',
-            '\t_jw = _jw * _jw * (3.0 - 2.0 * _jw);',
-            '\tfloat _jm = (_jpre.y - uJawGeo.z) / uJawGeo.w;',                 // 距口裂线的有符号高度（半体高单位，+上 −下）
-            '\tfloat _jlo = smoothstep(0.0, 0.45, -_jm);',                     // 下颌（口裂线以下）
-            '\tfloat _jup = smoothstep(0.0, 0.50, _jm);',                      // 上颌（口裂线以上）
-            '\ttransformed.y -= _jw * _jlo * uJawAmp * uJaw;',                 // 下颌下移（张口主体）
-            '\ttransformed.x += _jw * _jlo * uJawAmp * 0.22 * uJaw;',          // 下颌略向前探
-            '\ttransformed.y += _jw * _jup * uJawAmp * 0.16 * uJaw;',          // 上颌微抬
+            '\tfloat _jw = 0.0; float _jlo = 0.0; float _jup = 0.0;',
+            '\tif (uJawX.y > 0.0) {',                                  // 真实口裂线：s = 距口裂线高度；口角后 1.0~1.30 段淡出（颚铰链）
+            '\t  float _raw = (uJawLine.w - _jpre.x) / uJawX.y;',
+            '\t  float _tc = clamp(_raw, 0.0, 1.7);',
+            '\t  float _zl = uJawLine.x + uJawLine.y * (_jpre.x - uJawLine.w) + uJawLine.z * pow(_tc, 1.8);',
+            '\t  float _s = _jpre.y - _zl;',
+            '\t  _jw = 1.0 - smoothstep(1.0, 1.30, _raw);',
+            '\t  _jlo = smoothstep(0.0, uJawOpen, -_s);',
+            '\t  _jup = smoothstep(0.0, uJawOpen * 0.8, _s);',
+            '\t} else {',                                              // 兜底：旧 jawGeo（头端 45% 一条横线）
+            '\t  float _ju = (_jpre.x - uJawGeo.x) / uJawGeo.y;',
+            '\t  _jw = smoothstep(0.55, 1.0, _ju);',
+            '\t  float _jm = (_jpre.y - uJawGeo.z) / uJawGeo.w;',
+            '\t  _jlo = smoothstep(0.0, 0.45, -_jm);',
+            '\t  _jup = smoothstep(0.0, 0.50, _jm);',
+            '\t}',
+            '\tfloat _fj = (_fr > 0.5 && abs(_jaw) < 0.5) ? 0.0 : 1.0;',   // 鳍不随颚动；牙/口腔（|_jaw|≥0.5）按属性跟上下颌
+            '\tfloat _qa = _jaw;',
+            '\tfloat _jloW = max(_jlo, max(_qa, 0.0)) * _jw * _fj;',
+            '\tfloat _jupW = max(_jup, max(-_qa, 0.0)) * _jw * _fj;',
+            '\ttransformed.y -= _jloW * uJawAmp * uJaw;',              // 下颌下移（张口主体）
+            '\ttransformed.x += _jloW * uJawAmp * 0.22 * uJaw;',       // 下颌略向前探
+            '\ttransformed.y += _jupW * uJawAmp * 0.16 * uJaw;',       // 上颌微抬
           ].join('\n'));
-        // 口裂暗带：uJaw>0.3 时在吻端沿口裂线加深成暗红口腔（纯着色，无需重烘贴图）
+        // 口裂暗带：仅旧口裂（无真实口腔几何）保留 uJaw>0.3 沿口裂线的暗红纯着色彩绘；有 jawline 的掠食者用烘焙的 maw/牙几何
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uJaw;\nuniform vec4 uJawGeo;\nvarying vec3 vJawP;')
+          .replace('#include <common>', '#include <common>\nuniform float uJaw;\nuniform vec4 uJawGeo;\nuniform vec2 uJawX;\nvarying vec3 vJawP;')
           .replace('#include <color_fragment>', [
             '#include <color_fragment>',
-            '{',
+            'if (uJawX.y <= 0.0) {',
             '  float _ju = (vJawP.x - uJawGeo.x) / uJawGeo.y;',
             '  float _fw = smoothstep(0.42, 0.74, _ju);',                       // 吻端权重（口角附近淡出）
             '  float _jm = (vJawP.y - uJawGeo.z) / uJawGeo.w;',
@@ -6639,14 +6704,17 @@ window.DSF = window.DSF || {};
         return;
       }
     }
-    // glb 骨骼鱼「S 形身体行波 + 转向弯身」（v4.6；n1 速度同步）：
+    // glb 骨骼鱼「S 形身体行波 + 转向弯身 + 鳍区顶点驱动」（v4.6；n1 速度同步；m3 加强）：
     //   · 行波：每根骨骼 quaternion = restQ · R(axis, A_i·aK·kAmp·sin(θ − lag_i) + bend_i)
-    //     A_i 头 0.02 → 尾 0.28 rad（GLB_BONE_AMP），lag 逐节 0.62 rad（6 节 ≈ 半波）→ 从头传到尾的 S 形；层级叠加后尾鳍摆幅最大
+    //     A_i 头 0.026 → 尾 0.34 rad（GLB_BONE_AMP，尾 2 骨 0.25/0.34），lag 逐节 0.62 rad（6 节 ≈ 半波）→ 从头传到尾的 S 形；层级叠加后尾鳍摆幅最大
     //   · θ：内部时钟 f._wPh，角速度 = 巡航拍频(2.2·freqK) × 实际速度比(spd)，封顶 GLB_WAVE_MAX=4.5 rad/s：
     //     慢游慢摆、冲刺(1.85×)/追猎(2.5×)快摆、停下(spd→0)渐停（旧版固定 flapBase×0.58，小鱼 7~13 rad/s 被压到 4.5 恒定，快慢没区别）
+    //     相位只按 rate×dt 积分 → 与帧率/步长无关（1/60×60、1/20×20、0.1×10 走 1s 结果一致）
     //   · 幅度 kAmp：SWIM.ampK × 速度淡入(spd/0.9) × 追击系数（_alerted/FLEE/HUNT/ATTACK/dash → ×1.2）
     //   · 异形骨架：内部时钟 f._wPh = f.flapBase×mult（蝠鲼/刺鳐×0.5）× 速度比（封顶 max(基准,4.5)）；幅度 (0.45+0.55·min(1,spd))×追击系数
-    //   · 转向：按 f.yawV（偏航角速度 rad/s）叠向转弯内侧的 C 形弯身（每节最大 GLB_TURN_BEND=0.12 rad，尾端加权），f._bendS 平滑衰减
+    //   · 转向：按 f.yawV（偏航角速度 rad/s）叠向转弯内侧的 C 形弯身（每节最大 GLB_TURN_BEND=0.16 rad，尾端加权），f._bendS 平滑衰减
+    //   · 顶点着色器（g.wave）：身体行波 GLB_WAVE_S=0.042×kAmp；鳍区按 _fin/_tip 属性驱动（GLB_FIN_A=0.055×kAmp，相位 θ×2.8）：
+    //     胸鳍左右交替前后划、腹鳍小幅划、背/臀鳍轻波、尾鳍尾缘滞后加强；_jaw 属性让牙/口腔随上下颌
     //   · SWIM.ampK：河豚(0.22)/翻车鱼(0.15)/狮子鱼(0.35) 只微动，鳗形放大；vertical（海豚/虎鲸）绕侧向轴上下拍
     //   · dt>0 推进内部时钟；dt=0 保持当前姿势；dt 未传（外部采样）→ 直接用 phase
     function wagGlb(f, phase, spdK, dt) {
@@ -6705,6 +6773,10 @@ window.DSF = window.DSF || {};
         g.wave.phase.value = th;
         g.wave.amp.value = GLB_WAVE_S * kAmp;
         g.wave.vert.value = swp.vertical ? 1 : 0;
+        if (g.wave.fin) {   // 鳍区顶点驱动：幅度随 kAmp（速度/追猎）；相位 = th×2.8（随速；停下随 th 停）
+          g.wave.fin.value.x = GLB_FIN_A * kAmp;
+          g.wave.fin.value.y = th * GLB_FIN_FREQ;
+        }
       }
     }
 

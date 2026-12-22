@@ -561,3 +561,46 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - **测试集与 r3 对齐**：env 11→**14** 种（含 reef_rock_e/f/g，`env_m` 上限 8.5MB）、活石实例 80/37、隐藏旧石 108/49、`env` 资源 14/28 文件；`r1_env_check.py` 的贴地量法对 InstancedMesh 改为**逐实例**（原来用整批并集 bbox → 假浮空 1.31m）；`r2_capture` 贴地改读 `zones.rockPlan` 逐实例 gap（全部 ≤ −0.185）。`KNOWN_FAIL` 全部清零。其它抖动/读回加固：`s2_check.H.sil` / `j1_check.H.jawProbe` 每帧双渲染 + 0 差分重试（WebGL 画布 `drawImage` 偶发同帧 → 34 种里 4~6 种轮廓 0）；j1 手机允许 1 种弱项（angler 下颌在 390px 屏仅 0~214px）+ rearPx 容差 3%+4px；探针吃鱼前清 9m 内野生鱼（避免 eaten+2）；v9 `meanL` 上限 130→140（w5/r3 提亮后 reef 实测 131）。
 - **开局机位诊断（未改）**：1280×800 `?q=high` 开局相机 dist 6.65 / pitch 0.24 / y ≈ 4.65，光柱/焦散已在画面内并可见 —— 同帧隐藏光柱斜束+光斑后 59% 像素变暗（均值 −6.4），`uCaust=0` 后 38% 像素变暗（均值 −4.6）；主要在画面中部/左下的沙面与中景，水面在画外。若想更醒目，可把开局 `cam.pitch` 0.24 略抬到 ~0.30，本轮未改（仅诊断）。
 - **文件**：`env.js`、`wreck.js`、`reefwater.js`、`main.js`、`index.html`、`min/*`（`sh tools/minify.sh` 重压）、`tools/f1_regression.py`、`tools/glb_ingame_check.html`、`tools/n1_check.py`、`tools/r1_env_check.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/issues_registry.md`、`tests/report*`。
+
+## m3：掠食者真实口部（口腔 + 上下颌尖牙）+ NPC 游动活力（分支 fish/m3）
+
+> 用户反馈「鲨鱼啥的，嘴巴都没有吗，牙齿都没有吗？NPC 没有关节吗？都不会动，不灵活，像个塑料玩具」。只动资产与生物动画：玩法数值/AI/UI/刷鱼/碰撞未改。指标与实拍见 `shots2/m3_report.md`、`shots2/m3_after_{desktop,mobile}.json`、`shots2/m3_before_desktop.json`。
+
+### A. 真实口部（花 min 工：8 种掠食者 shark / hammerhead / whaleshark / barracuda / angler / grouper / lionfish / orca）
+
+- **几何**（`tools/blender/build_fish.py::build_mouth_geo`，高/低模同一套，**Subsurf 之后** bmesh 并入最终网格 → 尖牙保持锐利，不进 5900 低模预算而是先扣三角数：`build_object` 目标 `6000 − mouth_tris`）：
+  - **口腔带 `maw` 材质**：沿口裂线 `zl(x)=zm+slope·(x−x1)+rise·t^1.8` 贴吻部体表（外扩 1.5%）的窄带（上缘唇上 `hu`、下缘唇下 `hl`，向口角收窄成尖）；闭口=一道暗红细缝，uJaw 张开时下缘随下颌下移、上缘留 → 拉出暗红口腔。
+  - **尖牙 `tooth` 材质**（奶白牙釉质，rough 0.30）：每侧 `n_up` 颗上牙（朝下）+ `n_lo` 颗下牙（朝上），大小交替（`alt`）、牙尖前探外翻（`fwd/out`），每颗 3 段 4 边锥管 20 三角。
+  - **`_jaw` 顶点属性**（−1 上颌 / +1 下颌 / 0 皮肤）+ **`extras.jawline = [zm, slope, rise, x1, xc, L]`**（写在 lo 对象上，`export_extras`）→ `registerGlb` 读入 `tpl.jaw`；没有 jawline 的旧 glb 走 `uJawGeo` 兜底（口裂暗带纯着色保留）。
+  - 新增两个 hi 材质 `tooth`/`maw`（`MAT_KEYS` → 7 槽，烘焙后低模仍只有 2 材质），重烘 basecolor/normal/roughness。
+  - 口裂加长（鲨鱼 13~14.5% 体长，在 12~18% 区间内；其余掠食者 11~13.5%，口角都在眼下方）：shark xc 0.415→0.350(13%)、hammerhead 0.400→0.315(14.5%)、whaleshark 0.410→0.325(14.5%)、barracuda 0.405→0.335(13.5%)、angler 0.360→0.275(12.5%)、grouper 0.372→0.330(13%)、lionfish 0.375→0.325、orca 0.410→0.340。
+  - hammerhead 口裂线从 `dz −0.10` 下移到 `−0.40`（落在锤头横梁腹面 z≈−0.036，前段从横梁下缘露出，不再埋在横梁里）。
+  - barracuda 旧的 `_BARRACUDA_TEETH` extras 小牙删除（由 8+7 尖牙取代）。
+
+| 种 | 口裂 L/体长 | 牙（每侧 上+下） | 低模三角 | mouth 三角 | 高模三角 |
+|---|---|---|---|---|---|
+| shark 大白鲨 | 13.0% | 8+7（th 0.050/r 0.013） | 5956 | 636 | 73084 |
+| hammerhead 锤头鲨 | 14.5% | 6+5（0.040） | 5976 | 476 | 75612 |
+| whaleshark 鲸鲨 | 14.5% | 7+6（0.038） | 5876 | 556 | 73004 |
+| barracuda 梭鱼 | 13.5% | 8+7（0.044，alt .55） | 4916 | 636 | 62716 |
+| angler 鮟鱇 | 12.5% | 7+7（0.058，alt .55） | 5048 | 596 | 61700 |
+| grouper 石斑 | 13.0% | 7+6（0.040） | 4612 | 556 | 57772 |
+| lionfish 狮子鱼 | 11.5% | 6+5（0.036） | 4532 | 476 | 57692 |
+| orca 虎鲸 | 11.0% | 8+7（0.034，alt .85） | 4020 | 636 | 45436 |
+
+- **顶点着色器（fish.js `injectWave`）**：真实口裂线 `uJawLine=(zm,slope,rise,x1)` + `uJawX=(xc,L)`：`s = y − zl(x)`，`_jlo=smoothstep(0,uJawOpen,−s)`、`_jup=smoothstep(0,0.8·uJawOpen,s)`（`uJawOpen=0.11·半体高`），`_jw=1−smoothstep(1.0,1.3,t)`（口角后是颚铰链）；`_jaw` 属性 `max(_jlo, +1)` / `max(_jup, −1)` 让牙与口腔随上下颌（鳍 `_fin>0` 且 `_jaw=0` 不随颚动）；`uJawAmp = 体长×GLB_JAW_AMP[kind]`（shark/hammerhead 0.085、whaleshark 0.080、angler 0.085、barracuda 0.070、grouper 0.065、lionfish/orca 0.062、其它 0.06）。有 jawline 的鱼不再用旧的纯着色口裂暗带。口内壁颜色选偏亮的暗红（linear 0.19/0.018/0.022）——水下青光会把深红压成青色，太深看起来像通到水里。
+- **`_fin` / `_tip` 顶点属性**（MB 里按鳍类型打标：1 胸 2 腹 3 背 4 臀 5 尾，`tip` 0 鳍根→1 鳍缘；`export_attributes=True` → glTF `_FIN/_TIP/_JAW`，three 几何 `_fin/_tip/_jaw`）。
+- **重生**：`build_fish.py all`（13 种）+ `build_fish_more.py all`（12 种）全量重烘 1024 贴图，`make_lite_glb.py --kind` 重生 **25 个 fish_m**（clown tang tuna sardine butterfly angel yellowtail snapper grouper lionfish puffer dolphin shark wrasse parrot triggerfish mahi barracuda golden eel angler sunfish hammerhead whaleshark orca）；9 种畸形骨架（turtle/manta/stingray/jelly/octopus/squid/seahorse/crab/shrimp）未动。`check_glb.py` 34/34 OK，`make_lite_glb --check --all` 34/34。
+- **验收**：`tools/m3_check.py`（真实 index.html，停 rAF 手推）；j1 COMBAT-003 仍在 `tests --fast` 里 PASS（6 种 headPx≥100、rearPx=0）。
+
+### B. NPC 游动更活（`fish.js` wagGlb + 顶点驱动，无新骨骼）
+
+- `GLB_BONE_AMP` `[0.02,0.055,0.09,0.14,0.21,0.28]` → **`[0.026,0.068,0.108,0.165,0.25,0.34]`**（前半身微扭、尾 2 骨 0.25/0.34）；`GLB_WAVE_S` 0.030 → **0.042**（顶点体波）；`GLB_TURN_BEND` 0.12 → **0.16** rad/节（转向弯身），`bendTgt=−yawV·0.085` 不变。
+- **鳍区顶点驱动**（`uFin=(幅, 相位)`，`幅=GLB_FIN_A·kAmp`（0.055×kAmp，随速/追猎），`相位=θ×GLB_FIN_FREQ(2.8)`（= 胸鳍 ~1.2–2.1 Hz，随速、停下随 θ 停），z=0 时用 ±π 让左右胸鳍交替）：
+  - 1 胸鳍：`x += 0.62·tp·sin(_fa)`、`z += sign(z)·0.44·tp·cos(_fa)`、`y += 0.22·tp·sin(_fa+1.1)`（前后划 + 外展）；
+  - 2 腹鳍：0.34/0.26 小幅交替；3 背 / 4 臀：`sin(θ·1.35 − x·5 − 1.3·tp)` 轻波（尖端滞后）；5 尾鳍：`0.85·tp·sin(θ − 4.4 − 0.7·tp)`，水平尾叶（海豚/虎鲸 `uWaveV=1`）改竖拍。
+- `dt` 无关：相位只按 `rate×dt` 积分（1/60×60、1/24×24、1/20×20、0.1×10 走 1s 相位差 maxDiff=0，桌面/手机）；封顶仍 `GLB_WAVE_MAX=4.5`。
+- 实测（`shots2/m3_report.md`）：尾尖横摆幅（÷体长）wrasse .1095→**.1312**、clown .1184→**.1418**、shark .0394→**.0474**、dolphin .0356→**.0429**（均 +20%，正弦拟合 R²=1.0，骨幅头→尾单调）；转向 `yawV=2` 尾端侧移 shark −.1229→**−.1609 L**（−0.12→−0.16 rad/节）；固定体波相位只开/关鳍幅：wrasse 5.48%、clown 5.54%、shark 1.86%、dolphin 1.25% 屏像素变化（鳍掩膜内 27.9/27.1/11.6/13.4%）；4 帧（θ=0/1.2/2.4/3.6）鳍区像素变化 17.5–90%（旧版靠体波已 >0.5%，新版叠加独立划水 + 尾巴更大幅）。
+- 帧率（`tools/m3_fps.py`，1280×800 ?q=high，3×2s 中位，headless）：旧 11.7 → 新 **13.3** fps（无下降）。
+- 手机（390×844 ?q=medium&lite=1，fish_m 512 贴图）：零报错；shark 头部近景 uJaw 差分 1268 px（headPx=1268 / rearPx=0）；口腔框内亮白像素占比：侧视 0.84%（闭口 0.28%）、45° 3.81%（闭口 0.35%）；青光牙釉质口径（L≥190/sat≤75）2.86% / 8.64%。
+- 工具：`tools/m3_check.py`（A 口部 + B 鳍/波/弯身/dt，PNG 实拍 + PIL 统计）、`tools/m3_fps.py`；实拍 `shots2/m3_shark_mouth_{closed,open}[_45][_mobile].png`、`m3_<种>_mouth_{closed,open}.png`、`m3_fish_t0/t1.png`；报告 `shots2/m3_report.md`。
