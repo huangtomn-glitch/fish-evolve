@@ -321,14 +321,17 @@
     const DEFS = [];
     // 0-2) 近玩家 45° 大斜束（tx/tz=落沙点，tilt=平面内倾角 rad，pool=落点光斑半径 m）
     //   reef 常规机位（yaw −π/2 朝 +X）：tilt>0 → 画面右上斜向左下；tilt<0 → 左上斜向右下
+    // v10：落沙点整体前移 —— 开局俯仰 0.30 时近处沙地落在画面下缘之外（x<~10 看不到），
+    //      前移后 3 条 hero 斜束的落点光斑都落在开局可见的前方沙地（桌面 x 16~18 / 手机 x 12~16）；
+    //      w5 reef 常规机位（0,−5 朝 +X）仍收在画面中央（见 shots2/v10_report.md 逐条审计）
     if (MOBILE) {
-      DEFS.push({ tx: 7.0, tz: -5.3, tilt: -0.20, w: 5.4, pw: 0.58, tint: 0xd9f8e2, ry: Math.PI / 2 + 0.05, hero: 1, pool: 2.5 });
-      DEFS.push({ tx: 12.6, tz: -5.7, tilt: 0.16, w: 6.4, pw: 0.52, tint: 0xbef2f6, ry: Math.PI / 2 - 0.04, hero: 1, pool: 2.2 });
-      DEFS.push({ tx: 4.9, tz: -4.4, tilt: -0.22, w: 5.4, pw: 0.62, tint: 0xb0eef4, ry: Math.PI / 2 - 0.06, hero: 1, pool: 2.0 });
+      DEFS.push({ tx: 12.0, tz: -4.0, tilt: -0.20, w: 5.4, pw: 0.58, tint: 0xd9f8e2, ry: Math.PI / 2 + 0.05, hero: 1, pool: 2.2 });
+      DEFS.push({ tx: 16.0, tz: -2.0, tilt: 0.16, w: 6.4, pw: 0.52, tint: 0xbef2f6, ry: Math.PI / 2 - 0.04, hero: 1, pool: 2.0 });
+      DEFS.push({ tx: 12.0, tz: 2.0, tilt: -0.22, w: 5.4, pw: 0.62, tint: 0xb0eef4, ry: Math.PI / 2 - 0.06, hero: 1, pool: 2.0 });
     } else {
-      DEFS.push({ tx: 6.6, tz: -6.8, tilt: 0.62, w: 7.8, pw: 0.50, tint: 0xd9f8e2, ry: Math.PI / 2 + 0.16, hero: 1, pool: 3.1 });
-      DEFS.push({ tx: 11.6, tz: -1.0, tilt: -0.54, w: 6.6, pw: 0.48, tint: 0xbef2f6, ry: Math.PI / 2 - 0.14, hero: 1, pool: 2.9 });
-      DEFS.push({ tx: 5.6, tz: -9.4, tilt: 0.42, w: 6.8, pw: 0.68, tint: 0xb0eef4, ry: Math.PI / 2 + 0.24, hero: 1, pool: 2.5 });
+      DEFS.push({ tx: 16.0, tz: -6.0, tilt: 0.62, w: 7.8, pw: 0.50, tint: 0xd9f8e2, ry: Math.PI / 2 + 0.16, hero: 1, pool: 3.1 });
+      DEFS.push({ tx: 18.0, tz: -2.0, tilt: -0.54, w: 6.6, pw: 0.48, tint: 0xbef2f6, ry: Math.PI / 2 - 0.14, hero: 1, pool: 2.9 });
+      DEFS.push({ tx: 16.0, tz: 8.0, tilt: 0.42, w: 6.8, pw: 0.68, tint: 0xb0eef4, ry: Math.PI / 2 + 0.24, hero: 1, pool: 2.5 });
     }
     // 3-4) 更宽的顶光幕（低频 shimmer，像整片从水面垂下的光帘）：桌面 2 条，手机 1 条（控 overdraw）
     DEFS.push({ x: 17.0, z: -7.0, w: MOBILE ? 20.0 : 26.0, pw: MOBILE ? 0.60 : 0.62, tint: 0x8fdaf0, wide: 1, ry: Math.PI / 2 - 0.12, tiltZ: -0.05 });
@@ -366,10 +369,10 @@
       m.frustumCulled = false; m.renderOrder = 4;
       group.add(m); shafts.push(m);
       if (d.pool) {                             // 落沙光斑（与光柱同 renderOrder → 探针/画质档一起裁）
-        const pm = new THREE.Mesh(makePoolGeo(d.pool, d.tx, d.tz), makePoolMat(i * 0.77 + 0.3, d.tint, d.pw * 0.46));
-        pm.position.set(d.tx, SAND(d.tx, d.tz) + 0.10, d.tz);
+        const pm = new THREE.Mesh(makePoolGeo(d.pool, d.tx, d.tz), makePoolMat(i * 0.77 + 0.3, d.tint, d.pw * (MOBILE ? 0.70 : 0.86)));
+        pm.position.set(d.tx, SAND(d.tx, d.tz) + (MOBILE ? 0.72 : 0.50), d.tz);   // v10：抬高 0.10→0.50/0.72（沙地网格比解析 seabedY 粗，手机仅 3.6×6.5m/格，会把光斑埋进沙里）
         pm.frustumCulled = false; pm.renderOrder = 4;
-        pm.userData.pool = 1; pm.userData.basePower = d.pw * 0.46;
+        pm.userData.pool = 1; pm.userData.basePower = d.pw * (MOBILE ? 0.70 : 0.86);
         group.add(pm); shafts.push(pm);
       }
     }

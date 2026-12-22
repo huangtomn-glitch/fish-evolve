@@ -28,7 +28,7 @@
     instances: 0, plan: 0, planItems: [], rockPlan: 0, rockPlanItems: [], hiddenProc: 0, procBig: 0, procBigHidden: 0, procBigShrunk: 0,
     procRockTotal: 0, procRockHidden: 0, procRockSmall: 0, hiddenByZone: {}, glbRockByGroup: {}, glbRockHiddenOld: {},
     ms: {}, wreckOk: false, wreckMs: -1, tier: '', shadows: { cast: false, receive: false }, err: '', wreckFallback: false,
-    base: '', lite: false, fallback: 0, dir: {},
+    base: '', lite: false, fallback: 0, dir: {}, foreground: null,
   };
   window.__envGlb = ENVGLB;
   function envNow() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
@@ -68,6 +68,7 @@
       ms: Object.assign({}, ENVGLB.ms), wreckOk: ENVGLB.wreckOk, wreckMs: ENVGLB.wreckMs,
       wreckFallback: ENVGLB.wreckFallback, tier: ENVGLB.tier, shadows: Object.assign({}, ENVGLB.shadows), err: ENVGLB.err,
       base: ENVGLB.base, lite: ENVGLB.lite, fallback: ENVGLB.fallback, dir: Object.assign({}, ENVGLB.dir),
+      foreground: ENVGLB.foreground ? Object.assign({}, ENVGLB.foreground) : null,
     }),
   };
 
@@ -85,6 +86,7 @@
     ENVGLB.state = {}; ENVGLB.planItems = []; ENVGLB.rockPlan = 0; ENVGLB.rockPlanItems = []; ENVGLB.hiddenProc = 0; ENVGLB.procBig = 0; ENVGLB.procBigHidden = 0; ENVGLB.procBigShrunk = 0; ENVGLB.dir = {}; ENVGLB.fallback = 0;
     ENVGLB.procRockTotal = 0; ENVGLB.procRockHidden = 0; ENVGLB.procRockSmall = 0; ENVGLB.hiddenByZone = {}; ENVGLB.glbRockByGroup = {}; ENVGLB.glbRockHiddenOld = {};
     ENVGLB.base = GLB_ON ? (envDir() === ENV_DIR_LITE ? 'env_m' : 'env') : ''; ENVGLB.lite = ENVGLB.base === 'env_m';
+    ENVGLB.foreground = null;
     if (!GLB_ON) for (const k of ENV_KINDS) ENVGLB.state[k] = 'off';
     // 画质档 → glb 阴影：high 投+受；medium 只受；low 全关（与 __evo.setQuality 联动，update 里检测档位变化）
     const glbShadowRoots = [];
@@ -140,12 +142,12 @@
       }
     }
     const CORAL_KINDS = ['branch', 'brain', 'table', 'fan', 'tube', 'anemone', 'soft'];
-    function addCoral(x, z, sc, kind) {
+    function addCoral(x, z, sc, kind, tintHex) {
       const k = kind || CORAL_KINDS[Math.floor(rng() * CORAL_KINDS.length)];
       const gs = F.geo.coral[k]; if (!gs || !gs.length) return;
       const v = Math.floor(rng() * gs.length) % gs.length;
       const mat = F.mat.coral[k];
-      const tint = [0xffffff, 0xffd4e2, 0xffe0c2, 0xe6d2ff, 0xc8f4e0, 0xfff0a8, 0xffc6b4, 0xd0e4ff, 0xf0d0ff, 0xc2ffe6][Math.floor(rng() * 10)];   // v9：珊瑚多色调（粉/橙/紫/青绿/黄/红/蓝/品红/薄荷），原白模仍保留
+      const tint = tintHex || [0xffffff, 0xffd4e2, 0xffe0c2, 0xe6d2ff, 0xc8f4e0, 0xfff0a8, 0xffc6b4, 0xd0e4ff, 0xf0d0ff, 0xc2ffe6][Math.floor(rng() * 10)];   // v9：珊瑚多色调（粉/橙/紫/青绿/黄/红/蓝/品红/薄荷），原白模仍保留；v10：前景环带可传更鲜明的指定色
       push('coral' + k + v, gs[v], mat, x, sb(x, z) - 0.05, z, sc, sc * rr(0.85, 1.25), sc, rng() * 6.28, rr(-0.22, 0.22), rr(-0.22, 0.22), tint);
       flora.coral.push({ x: x, z: z, r: sc });
     }
@@ -545,6 +547,72 @@
       ENVGLB.glbRockByGroup = gBy;
       ENVGLB.glbRockHiddenOld = { envCoreRocks: RS.cores.length, envCovers: RS.covers.length, glowRocks: (GS ? GS.length : 0) };
       ENVGLB.planItems = glbPlan;
+    }
+
+    // ============================================================ v10 前景装饰层（第一眼）：出生点 6~22m 环带
+    //   · 珊瑚 +40%（桌面 116→+48；手机 54→+16）、海草 +30%（桌面 12→+4 簇；手机 6→+1 簇）
+    //   · 前方 12m 视角走廊（x∈[-1,12.5], |z|<3.6）留空，不挡视线不遮玩家；6m 内同样不摆
+    //   · 与 reefwater.js 3 条 hero 斜束落点保持 ≥3.2m 距离，避免珊瑚盖住落沙光斑
+    //   · 独立 rngF：既有 5 区 / glb 布局与碰撞完全不变；珊瑚只进 flora.coral（隐蔽地形），不新增碰撞
+    {
+      curZone = 4;
+      const rngF = mulberry(20261222);
+      const fr = (a, b) => a + rngF() * (b - a);
+      const SPAWN_R0 = 6, SPAWN_R1 = 22, CORRIDOR_X = 12.5, CORRIDOR_HW = 3.6;
+      const POOLS = MOBILE ? [[12.0, -4.0], [16.0, -2.0], [12.0, 2.0]] : [[16.0, -6.0], [18.0, -2.0], [16.0, 8.0]];
+      const inCorridor = (x, z) => (x > -1.0 && x < CORRIDOR_X && Math.abs(z) < CORRIDOR_HW);
+      const clearSolids = (x, z, pad) => {
+        for (let i = 0; i < solids.length; i++) { const s = solids[i], dx = x - s.x, dz = z - s.z, rr2 = s.r + pad; if (dx * dx + dz * dz < rr2 * rr2) return false; }
+        return true;
+      };
+      const clearPools = (x, z, pad) => {
+        for (let i = 0; i < POOLS.length; i++) { const dx = x - POOLS[i][0], dz = z - POOLS[i][1], rr2 = pad; if (dx * dx + dz * dz < rr2 * rr2) return false; }
+        return true;
+      };
+      const pick = (pad, frontBias) => {
+        for (let t = 0; t < 60; t++) {
+          // 70% 落在前方 ±66° 扇区（镜头看得到的框架），30% 全环，保证环带围住出生点
+          const a = (rngF() < frontBias) ? fr(-1.15, 1.15) : rngF() * 6.2832;
+          const d = Math.sqrt(fr(SPAWN_R0 * SPAWN_R0, SPAWN_R1 * SPAWN_R1));
+          const x = Math.cos(a) * d, z = Math.sin(a) * d;
+          if (Math.abs(x) > HW - 6 || Math.abs(z) > HD - 6) continue;
+          if (inCorridor(x, z) || !clearPools(x, z, pad) || !clearSolids(x, z, pad)) continue;
+          return [x, z, d];
+        }
+        return null;
+      };
+      const VIVID = [0xff9db8, 0xffae78, 0xcf9dff, 0x8cffcf, 0xffd95f, 0xff8f80, 0x95c4ff, 0xff95dd, 0x9cffae, 0xffeab0];   // 更鲜明的多色珊瑚（粉/橙/紫/青绿/黄/红/蓝/品红/薄荷/奶白）
+      const RING_KINDS = ['branch', 'branch', 'table', 'fan', 'brain', 'tube', 'anemone', 'soft', 'soft'];
+      const nFC = MOBILE ? 16 : 48, placed = [];
+      for (let i = 0; i < nFC; i++) {
+        let p = null;
+        for (let t = 0; t < 14 && !p; t++) {
+          const q = pick(4.0, 0.7);
+          if (!q) continue;
+          let ok = true;
+          for (let k = 0; k < placed.length; k++) if (Math.hypot(q[0] - placed[k][0], q[1] - placed[k][1]) < 2.1) { ok = false; break; }
+          if (ok) p = q;
+        }
+        if (!p) continue;
+        placed.push(p);
+        addCoral(p[0], p[1], MOBILE ? fr(0.9, 1.9) : fr(1.05, 2.35), RING_KINDS[Math.floor(rngF() * RING_KINDS.length)], VIVID[Math.floor(rngF() * VIVID.length)]);
+      }
+      const nFK = MOBILE ? 1 : 4, kelpPlaced = [];
+      for (let i = 0; i < nFK; i++) {
+        for (let t = 0; t < 24; t++) {
+          const a = (rngF() < 0.75) ? fr(-1.05, 1.05) : rngF() * 6.2832;
+          const d = fr(8, SPAWN_R1);
+          const x = Math.cos(a) * d, z = Math.sin(a) * d;
+          if (inCorridor(x, z) || !clearPools(x, z, 5.2) || !clearSolids(x, z, 2.0)) continue;
+          let ok = true;
+          for (let k = 0; k < kelpPlaced.length; k++) if (Math.hypot(x - kelpPlaced[k][0], z - kelpPlaced[k][1]) < 5) { ok = false; break; }
+          if (!ok) continue;
+          kelpPlaced.push([x, z]);
+          addKelpCluster(x, z, MOBILE ? 2 : 3, MOBILE ? 3.0 : 3.2, MOBILE ? 5.5 : 6.4);
+          break;
+        }
+      }
+      ENVGLB.foreground = { ring: [SPAWN_R0, SPAWN_R1], corridor: { x: [-1.0, CORRIDOR_X], hw: CORRIDOR_HW }, coral: placed.length, kelp: kelpPlaced.length };
     }
 
     // ============================================================ 实例化

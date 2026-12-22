@@ -60,9 +60,9 @@ window.DSF = window.DSF || {};
   const Q_PRESET = {
     // v9 美丽度：sat=后期饱和度倍率 / ca=边缘色散 / caust=焦散强度 / fishK=鱼群比例 / bubK=气泡串比例（都按档降级）
     // w4 清澈透亮：sat 再抬一点、屏幕空间光柱后期略增（high 0.75→0.86、medium 0.30→0.38），低档仍关
-    low:    { prK: 0.6, rays: 0,   dofK: 0.35, shaftsK: 0.35, partsK: 0.30, sat: 1.28, ca: 0.0, caust: 0.84, exp: 0.97, fishK: 0.25, bubK: 0.0,  water: { grid: 48, micro: 1, cloud: 1 } },
-    medium: { prK: 0.8, rays: 0.38, dofK: 0.6,  shaftsK: 0.60, partsK: 0.60, sat: 1.38, ca: 0.5, caust: 0.98, exp: 0.96, fishK: 0.5,  bubK: 0.6,  water: { grid: 64, micro: 2, cloud: 2 } },
-    high:   { prK: 1.0, rays: 0.86, dofK: 1.0,  shaftsK: 1.0,  partsK: 1.0,  sat: 1.48, ca: 1.0, caust: 1.20, exp: 0.95, fishK: 1.0,  bubK: 1.0,  water: { grid: 96, micro: 3, cloud: 3 } },
+    low:    { prK: 0.6, rays: 0,   dofK: 0.35, shaftsK: 0.35, partsK: 0.30, sat: 1.33, ca: 0.0, caust: 0.84, exp: 0.97, fishK: 0.25, bubK: 0.0,  water: { grid: 48, micro: 1, cloud: 1 } },
+    medium: { prK: 0.8, rays: 0.38, dofK: 0.6,  shaftsK: 0.60, partsK: 0.60, sat: 1.45, ca: 0.5, caust: 0.98, exp: 0.96, fishK: 0.5,  bubK: 0.6,  water: { grid: 64, micro: 2, cloud: 2 } },
+    high:   { prK: 1.0, rays: 0.86, dofK: 1.0,  shaftsK: 1.0,  partsK: 1.0,  sat: 1.56, ca: 1.0, caust: 1.20, exp: 0.95, fishK: 1.0,  bubK: 1.0,  water: { grid: 96, micro: 3, cloud: 3 } },
   };
   const Q_BASE_PR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.35 : 2);
   let renderer;
@@ -155,7 +155,7 @@ window.DSF = window.DSF || {};
         '  }',
         '  vec3 col = raw;',
         '  // w4：水体 inscatter 略提高（0.0042→0.0045）+ 红通道多衰减一点 → 远处更清透的青蓝空气透视；远山/远景仍留层次',
-        '  vec3 trans = exp(-dist * vec3(0.032, 0.0108, 0.0064));',
+        '  vec3 trans = exp(-dist * vec3(0.032, 0.0106, 0.0078));',
         '  float inscatter = 1.0 - exp(-dist * 0.0045);',
         '  col = col * trans + uFogCol * inscatter;',
         '  if (uCaust > 0.0 && dsc < 0.99995) {',
@@ -222,7 +222,7 @@ window.DSF = window.DSF || {};
         '  col += vec3(0.014, 0.021, 0.024) * smoothstep(0.55, 0.95, flow) * flowK;',
         '  // 自然电影感调色：青绿/靛蓝暗部 + 暖金高光（克制的分离色调）',
         '  float lg = lum(col);',
-        '  vec3 shadowTint = vec3(0.91, 1.02, 1.06);',
+        '  vec3 shadowTint = vec3(0.91, 1.03, 1.03);',
         '  vec3 highTint = vec3(1.06, 1.02, 0.925);',
         '  col *= mix(shadowTint, highTint, smoothstep(0.08, 0.72, lg));',
         '  col = mix(vec3(lum(col)), col, uSat);',
@@ -260,8 +260,8 @@ window.DSF = window.DSF || {};
   const DEPTH_FX = {
     yDeep: -8, yMid: 2, yShallow: 30,
     // w4 清澈透亮：雾色三层从「暗 navy/teal」提到「亮青蓝→中蓝→深蓝」—— deep 仍是深蓝但不再发黑、mid 是清澈蔚蓝、shallow 是热带亮青
-    fogDeep: new THREE.Color(0x0d3f72), fogMid: new THREE.Color(0x1f9ce8), fogShallow: new THREE.Color(0x5ff3d6),
-    postDeep: new THREE.Color(0.018, 0.088, 0.198), postMid: new THREE.Color(0.028, 0.178, 0.342), postShallow: new THREE.Color(0.060, 0.348, 0.306),   // 浅处不再过曝成一片白（手机上尤其明显）
+    fogDeep: new THREE.Color(0x0d4670), fogMid: new THREE.Color(0x20b9c8), fogShallow: new THREE.Color(0x74ffe2),
+    postDeep: new THREE.Color(0.016, 0.104, 0.156), postMid: new THREE.Color(0.024, 0.212, 0.246), postShallow: new THREE.Color(0.075, 0.422, 0.360),   // v10：中景观感从深蓝推向青绿/蓝绿（G/B≈0.86），浅水提亮更通透；深处仍保留蓝调
     // w5：远景偏移（uFogFar）—— 深处偏蓝紫（中远景蓝紫分层）/ 浅处保持马尔代夫青绿
     farDeep: new THREE.Color(1.46, 0.78, 1.86), farMid: new THREE.Color(1.22, 0.88, 1.64), farShallow: new THREE.Color(0.98, 1.06, 1.10),
     farCur: new THREE.Color(), fogCur: new THREE.Color(), postCur: new THREE.Color(),
@@ -2138,7 +2138,7 @@ window.DSF = window.DSF || {};
     $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs());
     audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
     // 开场：几条能在眼前吃的鱼
-    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.24; cam.userDist = 1; cam.manualT = -9; lock = null; updateLockInfo(true);
+    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.30; cam.userDist = 1; cam.manualT = -9; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30（更看得到光柱与前方沙地，玩家仍自主控制）
     for (let i = 0; i < 6; i++) {
       const f = spawnPrey(clamp(player.y + rand(-2.2, 2.6), -2, 5));
       if (f) { f.x = cam.lx + rand(-view.halfW * 0.7, view.halfW * 0.7); f.laneY = f.y; }
