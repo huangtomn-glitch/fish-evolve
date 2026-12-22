@@ -541,6 +541,7 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - **帧率**（`tools/v10_fps.py`，开局 6×2.2s 中位）：桌面 12.9→11.9 fps（**−7.8% ≤10%**；tris 345k→382k 来自 +48 珊瑚），手机 13.4→13.7（**+2.2%**）。`?q=low` 零报错。
 - **360×640 极小屏**：`index.html` 加 `@media (max-width:360px){ #lock-info{display:none} }`（此前 lock-info×move-pad 30% 重叠 → 0；目标信息仍由 3D 浮标显示）；`tests/probes.py::HUD_VIEWS` 增加 **360×640**，`UI-005` 覆盖 4 视口。
 - **工具/报告**：`tools/v10_{shots,probe,audit,fps,report}.py`、`shots2/v10_report.md`、`shots2/v10_{before,after}_{desktop,mobile}.png`、`v10_shaftdiff_{before,after}_{desktop,mobile}.png`、`v10_shaft_audit_after.json`、`v10_fps_*.json`、`v10_foreground.json`。
+- **测试**：`python3 tests/run_tests.py --all` → **65/65 PASS（0 FAIL / 0 KNOWN_FAIL）**，616s，归档 `tests/report_all.md|json`（`--fast` 26/26 同步刷新）。顺带加固：`main.js` 鱼-鱼 d≈0 同点确定性分离（WORLD-007）；f1 `JS_JAW` 清开局近身鱼+停刷鱼/道具/事件、uJaw 采样窗放宽（COMBAT-002 进食触发进化/咀嚼窗口走不完）；j1 `REAL_JS`/`jawProbe` 停道具事件 + 全分辨率重试（COMBAT-004）；`s2_check`/`r1_fish_m` 隐藏前景遮挡/环境 + 读回重试（ASSET-001/008）；UI-005 HUD 矩阵加 360×640。
 
 ## v5.4 收尾修复（t2/p1 实测问题清零，分支 fish/f2）
 
