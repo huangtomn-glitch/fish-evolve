@@ -715,6 +715,7 @@ window.DSF = window.DSF || {};
     player.eaten = 0; player.xp = 0; player.need = STAGES[0].need; player.invuln = 1.4; player.dashT = 0; player.dashCd = 0;
     player.score = 0; player.alive = true; player.hitFlash = 0; player.bubbleT = 0;
     player.combo = 0; player.comboT = 0; player.bestCombo = 0; player.chomp = 0; player.shieldT = 0; player.frenzyT = 0; player.hidden = false;
+    player.biteKick = 0;
     player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
     player._nearLocked = null; player._lockToastT = -99;
     for (const k in zoneSeen) delete zoneSeen[k];
@@ -1208,6 +1209,7 @@ window.DSF = window.DSF || {};
     if (player.stealth) refreshStealthInfo(); else player.stealthDetect = 1;      // 隐蔽技能：刷新地形/速度 → 探测距离倍率
     if (player.comboT > 0) { player.comboT -= dt; if (player.comboT <= 0) { player.comboT = 0; player.combo = 0; } }
     if (player.chomp > 0) player.chomp = Math.max(0, player.chomp - dt / 0.22);
+    if (player.biteKick > 0) player.biteKick = Math.max(0, player.biteKick - dt / 0.08);   // r7：咬中 0.08s 微后拉 2%（相机轻冲击）
     if (player.grow > 0) player.grow = Math.max(0, player.grow - dt / 0.5);
     if (player.glowT > 0) { player.glowT -= dt; if (player.glowT <= 0 && player.f) fishSys.setFlash(player.f, false); }
     if (player.hurtT > 0) { player.hurtT -= dt; if (player.hurtT <= 0 && player.f) fishSys.setFlash(player.f, false); }
@@ -1444,8 +1446,9 @@ window.DSF = window.DSF || {};
     const key = pred.kind + '>' + prey.kind;
     window.__eco.npcEatKinds[key] = (window.__eco.npcEatKinds[key] || 0) + 1;
     const pfl = pred.len * pred.scale, tfl = prey.len * (prey.scale || 1);
-    env.bubbleBurst(prey.x, prey.y, prey.z, 5);
-    bloodPuff(prey.x, prey.y, prey.z, 3, 0.35 + tfl * 0.32);
+    prey.flash = 0.08; fishSys.setFlash(prey, true);           // r7：被咬中闪白 0.08s → 挣扎摆动 → 被吸入口部缩小
+    { const _pyaw = pred.visYaw === undefined ? (pred.dir > 0 ? 0 : Math.PI) : pred.visYaw;
+      biteFx(pred.x + Math.cos(_pyaw) * pfl * 0.42, pred.y + pfl * 0.01, pred.z - Math.sin(_pyaw) * pfl * 0.42, _pyaw, pfl, prey); }
     floatText('吞', pred.x, pred.y + pfl * 0.45, pred.z);
     audio.capture(clamp(tfl / 1.8, 0.3, 1.2));
     hudDirty = true;
@@ -1745,15 +1748,15 @@ window.DSF = window.DSF || {};
     player.score += gain;
     player.hp = Math.min(player.maxHp, player.hp + 1);
     player.chomp = 1;                                          // 咬合挤压
-    if (player.f) player.f._biteT = 0.66;                     // j1 玩家鱼咬中 → 0.92↔0.2 咀嚼（0.66s 窗口）
+    player.biteKick = 1;                                       // r7：咬中 0.08s 微后拉 2%（相机轻冲击）
+    if (player.f) player.f._biteT = 0.66;                     // r7 四阶段咬合 0.66s 窗口（预备→扑咬→咀嚼→吞下）
     player.grow = 1;                                           // 成长弹性缩放
-    player.glowT = 0.16; if (player.f) fishSys.setFlash(player.f, true);   // 吞下瞬间身体发光反馈
-    // 吃鱼不再抖屏/推镜头：只保留咬合特效（张嘴 + 水环 + 加分）
-    chompFx(player.x + Math.cos(player.yaw) * player.len * 0.4, player.y + player.len * 0.02, player.dir, player.len * 0.52);
-    env.bubbleBurst(f.x, f.y, f.z, 6);
-    bloodPuff(f.x, f.y, f.z, 3, 0.45 + fl * 0.5);
-    if (fl > 0.55) meatChunks(f.x, f.y, f.z, 3, Math.min(1.7, 0.55 + fl * 0.45));
-    ringAt(f.x, f.y, f.z, 0xaef4ff, 1.6 + fl * 0.55);
+    // r7：掠食者本身不再整身闪白（写实：只让猎物闪白 + 血雾/鳞片/水纹反馈）；保留 grow 弹性与 chomp 挤压
+    player.glowT = 0;
+    f.flash = 0.08; fishSys.setFlash(f, true);                 // r7 猎物被咬中瞬间闪白 0.08s → 挣扎摆动 → 被吸入口部缩小
+    // r7 真实咬合特效：暗红血雾云团 + 鳞片碎屑 + 气泡簇 + 水纹冲击（替代旧星爆 sprite / 塑料肉块）
+    { const _yaw = player.yaw || 0, _mx = player.x + Math.cos(_yaw) * player.len * 0.40, _mz = player.z - Math.sin(_yaw) * player.len * 0.40;
+      biteFx(_mx, player.y + player.len * 0.01, _mz, _yaw, player.len, f); }
     floatText('+' + gain, f.x, f.y + 0.5, f.z, fl > player.len * 0.55 ? 'big' : '');
     floatText('+1 经验 ' + Math.min(player.xp, player.need) + '/' + player.need, f.x, f.y + 0.02, f.z, 'xp');   // 经验飘字（真实 xp 进度）
     audio.capture(clamp(fl / 1.6, 0.35, 1.8));
@@ -1823,7 +1826,9 @@ window.DSF = window.DSF || {};
     const hurt = $('hurt'); hurt.classList.remove('on'); void hurt.offsetWidth; hurt.classList.add('on');
     audio.hit(); audio.warn();
     floatText('-' + dmg + '  HP ' + Math.max(0, player.hp), player.x, player.y + player.len * 0.35, player.z, 'red');
-    bloodPuff(player.x, player.y, player.z, 4, 0.9 + player.len * 0.18);
+    { const _pyaw = f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw;   // r7：掠食者咬中玩家 → 真实咬合特效从掠食者口部喷出
+      biteFx(f.x + Math.cos(_pyaw) * fl * 0.42, f.y + fl * 0.01, f.z - Math.sin(_pyaw) * fl * 0.42, _pyaw, fl, player.f); }
+    player.biteKick = Math.max(player.biteKick || 0, 0.8);     // r7：被咬瞬间 0.08s 微后拉
     if (player.hp <= 0) { bloodPuff(player.x, player.y, player.z, 5, 1.4); meatChunks(player.x, player.y, player.z, 5, 1.3); }
     env.bubbleBurst(player.x, player.y, player.z, 8);
     hudDirty = true;
@@ -1838,93 +1843,256 @@ window.DSF = window.DSF || {};
     hudDirty = true;
   }
 
-  // ---------- 咬合特效（张嘴咬） ----------
-  const chompTex = (() => {
-    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
-    x.fillStyle = 'rgba(120,20,34,0.94)';
-    x.beginPath(); x.moveTo(8, 64); x.quadraticCurveTo(62, 12, 122, 28); x.quadraticCurveTo(74, 64, 122, 100); x.quadraticCurveTo(62, 116, 8, 64); x.fill();
-    x.fillStyle = '#fff8e8';
-    for (let i = 0; i < 5; i++) {
-      const t = i / 4, tx = 36 + t * 74, ty = 32 + Math.pow(t, 1.5) * 24;
-      x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx + 14, ty + 4); x.lineTo(tx + 4, ty + 17); x.closePath(); x.fill();
-      const bx = 36 + t * 74, by = 96 - Math.pow(t, 1.5) * 24;
-      x.beginPath(); x.moveTo(bx, by); x.lineTo(bx + 14, by - 4); x.lineTo(bx + 4, by - 17); x.closePath(); x.fill();
+  // ---------- r7 捕食咬合特效（真实向：暗红柔和血雾云团 / 鳞片碎屑 / 气泡簇 / 水纹冲击；全部池化） ----------
+  // 预算：桌面活跃上限 ≤72（雾 24 + 鳞片 20 + 气泡 24 + 水纹 4，远低于 120 上限），手机约半（12/10/12/4）；
+  // 所有 sprite/mesh 首次创建后进自由池复用（稳态 0 new / 0 dispose，只改 position/scale/opacity/color），对帧率影响 <10%。
+  const FX_MOBILE = IS_MOBILE;
+  const FX_MIST_MAX = FX_MOBILE ? 12 : 24;
+  const FX_FLAKE_MAX = FX_MOBILE ? 10 : 20;
+  const FX_BUB_MAX = FX_MOBILE ? 12 : 24;
+  const FX_SHOCK_MAX = 4;
+  const FX_ACTIVE_MAX = 120;
+  // 猎物体色（鳞片碎屑取色）：按鱼种近似主色，缺省银灰
+  const PREY_HEX = { clown: 0xe06a22, tang: 0x2f6fbf, yellowtail: 0xd9c24a, butterfly: 0xdcc98c, angel: 0xc9b25a, parrot: 0x3f9a86, grouper: 0x8a6a4a, snapper: 0xc4504a, wrasse: 0x4f8f7a, lionfish: 0xb04a3c, triggerfish: 0xc8873c, sardine: 0xb9c6cc, tuna: 0x5f7f9a, barracuda: 0x7f939c, mahi: 0x3fa07a, sunfish: 0x9fb0a8, shark: 0x7f8c94, whaleshark: 0x6f8f9f, hammerhead: 0x8a9299, orca: 0x2a2f36, turtle: 0x6f8a4a, puffer: 0xb9a35a, angler: 0x5a4a3c, crab: 0xb5562f, octopus: 0xb0605a, squid: 0xc79a8a, shrimp: 0xc98a6a, dolphin: 0x7a8a96, eel: 0x6b7a55, jelly: 0xb8cfe0, manta: 0x3c4650, stingray: 0x6a7a86, golden: 0xd9a63c, seahorse: 0xc99a4a };
+  function preyHex(prey) { return (prey && PREY_HEX[prey.kind]) || 0x9aa8b0; }
+
+  // ---- 血雾：柔和云团纹理（白色 alpha，材质 color 染成 #5a1014→#8f1d22 低饱和暗红） ----
+  function makeMistTex(seed) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    let s = seed * 9301 + 49297;
+    const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    for (let i = 0; i < 12; i++) {
+      const a = rnd() * TAU, r = i === 0 ? 0 : 12 + rnd() * 28;
+      const cx = 64 + Math.cos(a) * r, cy = 64 + Math.sin(a) * r * 0.82, rr = i === 0 ? 46 : 18 + rnd() * 26;
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      g.addColorStop(0, 'rgba(255,255,255,' + (i === 0 ? 0.60 : 0.34) + ')');
+      g.addColorStop(0.5, 'rgba(255,255,255,' + (i === 0 ? 0.30 : 0.16) + ')');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(cx, cy, rr, 0, TAU); x.fill();
     }
-    x.strokeStyle = 'rgba(255,242,205,0.9)'; x.lineWidth = 4;
-    x.beginPath(); x.moveTo(8, 64); x.quadraticCurveTo(62, 12, 122, 28); x.stroke();
-    x.beginPath(); x.moveTo(8, 64); x.quadraticCurveTo(62, 116, 122, 100); x.stroke();
     return new THREE.CanvasTexture(c);
-  })();
-  const chomps = [];
-  function chompFx(x, y, dir, size) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: chompTex, transparent: true, opacity: 1, depthWrite: false, depthTest: false }));
-    s.position.set(x, y, player.z + 0.15); s.renderOrder = 33;
-    if (dir < 0) s.material.rotation = Math.PI;
-    s.scale.setScalar(size * 0.5);
-    scene.add(s); chomps.push({ s, t: 0, size });
   }
-  function updateChomps(dt) {
-    for (let i = chomps.length - 1; i >= 0; i--) {
-      const c = chomps[i]; c.t += dt; const k = c.t / 0.2;
-      const sc = c.size * (0.55 + 0.75 * Math.min(1, k * 2.4));
-      c.s.scale.setScalar(sc);
-      c.s.material.opacity = k < 0.45 ? 1 : Math.max(0, 1 - (k - 0.45) / 0.55);
-      if (k >= 1) { scene.remove(c.s); c.s.material.dispose(); chomps.splice(i, 1); }
-    }
+  const mistTexs = [makeMistTex(1), makeMistTex(2), makeMistTex(3)];
+  const MIST_C0 = new THREE.Color(0x5a1014), MIST_C1 = new THREE.Color(0x8f1d22), _fxC = new THREE.Color();
+  const mists = [], mistFree = [];
+  function allocMist() {
+    if (mistFree.length) { const o = mistFree.pop(); mists.push(o); return o; }
+    if (mists.length >= FX_MIST_MAX) { const o = mists.shift(); mists.push(o); return o; }   // 回收最旧并放回队尾（仍留在 mists 里被更新）
+    const mat = new THREE.SpriteMaterial({ map: mistTexs[0], transparent: true, opacity: 0, depthWrite: false, depthTest: true, color: 0xffffff });
+    const sp = new THREE.Sprite(mat); sp.visible = false; sp.renderOrder = 17; scene.add(sp);
+    const o = { s: sp, t: 0, life: 1, size0: 0.3, size1: 0.8, peak: 0.25, vx: 0, vy: 0, vz: 0, drag: 0.4, up: 0.2, rotV: 0, sway: 0.06, ph: 0 };
+    mists.push(o); return o;
+  }
+  function spawnMist(x, y, z, vx, vy, vz, size0, size1, peak, life, ck) {
+    const o = allocMist(); const mat = o.s.material;
+    mat.map = mistTexs[(Math.random() * mistTexs.length) | 0];
+    mat.color.copy(MIST_C0).lerp(MIST_C1, ck === undefined ? Math.random() : ck);
+    mat.rotation = Math.random() * TAU; mat.opacity = 0;   // 只换贴图/染色/旋转，不触发材质重编译
+    o.s.position.set(x, y, z); o.s.scale.setScalar(size0); o.s.visible = true;
+    o.t = 0; o.life = life; o.size0 = size0; o.size1 = size1; o.peak = peak;
+    o.vx = vx; o.vy = vy; o.vz = vz; o.drag = 0.45 + Math.random() * 0.5; o.up = 0.10 + Math.random() * 0.16;
+    o.rotV = (Math.random() - 0.5) * 0.5; o.sway = 0.05 + Math.random() * 0.07; o.ph = Math.random() * TAU;
+    return o;
   }
 
-  // ---------- 血雾 & 肉块（捕食 / 被咬） ----------
-  const bloodTex = (() => {
+  // ---- 鳞片碎屑：小薄片（3~8cm）旋转散射 + 逐渐下沉 ----
+  const flakeGeo = new THREE.PlaneGeometry(1, 0.66);
+  const flakes = [], flakeFree = [];
+  function allocFlake() {
+    if (flakeFree.length) { const o = flakeFree.pop(); flakes.push(o); return o; }
+    if (flakes.length >= FX_FLAKE_MAX) { const o = flakes.shift(); flakes.push(o); return o; }
+    const m = new THREE.Mesh(flakeGeo, new THREE.MeshStandardMaterial({ color: 0x9aa8b0, roughness: 0.5, metalness: 0.25, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: true }));
+    m.visible = false; scene.add(m);
+    const o = { m, t: 0, life: 1, sz: 0.05, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0 };
+    flakes.push(o); return o;
+  }
+  function spawnFlake(x, y, z, hex, vx, vy, vz, sz, life) {
+    const o = allocFlake(); const m = o.m;
+    m.material.color.setHex(hex); m.position.set(x, y, z);
+    m.rotation.set(Math.random() * TAU, Math.random() * TAU, Math.random() * TAU);
+    m.scale.set(sz, sz, sz); m.visible = true;
+    o.t = 0; o.life = life; o.sz = sz; o.vx = vx; o.vy = vy; o.vz = vz;
+    o.rx = (Math.random() - 0.5) * 16; o.ry = (Math.random() - 0.5) * 16; o.rz = (Math.random() - 0.5) * 16;
+    return o;
+  }
+
+  // ---- 气泡：口部/鳃裂喷出的一簇（大小不一、上飘带摇摆） ----
+  const bubTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-    const g = x.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0, 'rgba(190,30,36,0.95)'); g.addColorStop(0.45, 'rgba(150,22,28,0.55)'); g.addColorStop(1, 'rgba(120,18,22,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 10; i++) { x.fillStyle = 'rgba(205,45,45,' + (0.25 + Math.random() * 0.35) + ')'; x.beginPath(); x.arc(12 + Math.random() * 40, 12 + Math.random() * 40, 2 + Math.random() * 5, 0, 6.28); x.fill(); }
+    const g = x.createRadialGradient(32, 32, 18, 32, 32, 31);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.72, 'rgba(214,240,250,0.10)'); g.addColorStop(0.92, 'rgba(236,250,255,0.78)'); g.addColorStop(1, 'rgba(236,250,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(32, 32, 31, 0, TAU); x.fill();
+    const h = x.createRadialGradient(23, 21, 0, 23, 21, 9);
+    h.addColorStop(0, 'rgba(255,255,255,0.85)'); h.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = h; x.beginPath(); x.arc(23, 21, 9, 0, TAU); x.fill();
     return new THREE.CanvasTexture(c);
   })();
-  const bloods = [], chunks = [];
-  const chunkGeo = new THREE.DodecahedronGeometry(1, 0);
-  const chunkMat = new THREE.MeshStandardMaterial({ color: 0xb23c38, roughness: 0.72, metalness: 0.0 });
+  const bubs = [], bubFree = [];
+  function allocBub() {
+    if (bubFree.length) { const o = bubFree.pop(); bubs.push(o); return o; }
+    if (bubs.length >= FX_BUB_MAX) { const o = bubs.shift(); bubs.push(o); return o; }
+    const mat = new THREE.SpriteMaterial({ map: bubTex, transparent: true, opacity: 0, depthWrite: false, depthTest: true, color: 0xdff2ff });
+    const sp = new THREE.Sprite(mat); sp.visible = false; sp.renderOrder = 16; scene.add(sp);
+    const o = { s: sp, t: 0, life: 1, sz: 0.05, vx: 0, vy: 0, vz: 0, sw: 0.1, ph: 0 };
+    bubs.push(o); return o;
+  }
+  function spawnBub(x, y, z, vx, vy, vz, sz, life) {
+    const o = allocBub(); o.s.material.opacity = 0;
+    o.s.position.set(x, y, z); o.s.scale.setScalar(sz); o.s.visible = true;
+    o.t = 0; o.life = life; o.sz = sz; o.vx = vx; o.vy = vy; o.vz = vz;
+    o.sw = 0.06 + Math.random() * 0.10; o.ph = Math.random() * TAU;
+    return o;
+  }
+
+  // ---- 水纹冲击：咬合瞬间一圈很淡的环形折射波（平面环形 alpha 0.12，0.35s 扩散到 2L） ----
+  const shockGeo = new THREE.RingGeometry(0.80, 1.0, 48, 1);
+  const shocks = [];
+  for (let i = 0; i < FX_SHOCK_MAX; i++) {
+    const m = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xd6edf4, transparent: true, opacity: 0, depthWrite: false, depthTest: true, side: THREE.DoubleSide }));
+    m.visible = false; m.renderOrder = 15; scene.add(m);
+    shocks.push({ m, on: false, t: 0, L: 1 });
+  }
+  function waterShock(x, y, z, L) {
+    let sh = null;
+    for (let i = 0; i < shocks.length; i++) if (!shocks[i].on) { sh = shocks[i]; break; }
+    if (!sh) sh = shocks[0];                                       // 全忙则复用第一个（0.35s 极短）
+    sh.on = true; sh.t = 0; sh.L = L; sh.m.visible = true;
+    sh.m.position.set(x, y, z); sh.m.scale.setScalar(L * 0.4);
+    sh.m.material.opacity = 0; sh.m.quaternion.copy(camera.quaternion);
+    return sh;
+  }
+
+  // ---- 对外发射器 ----
+  // 血雾（通用）：n 团柔和暗红云团从 (x,y,z) 缓慢扩散 + 上飘；size 为参考体长尺度
   function bloodPuff(x, y, z, n, size) {
-    for (let i = 0; i < n && bloods.length < 30; i++) {
-      const mat = new THREE.SpriteMaterial({ map: bloodTex, transparent: true, opacity: 0.85, depthWrite: false });
-      const sp = new THREE.Sprite(mat);
-      const sc = size * (0.35 + Math.random() * 0.4);
-      sp.position.set(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.4, z + (Math.random() - 0.5) * 0.5);
-      sp.scale.setScalar(sc); sp.renderOrder = 20; scene.add(sp);
-      bloods.push({ s: sp, vx: (Math.random() - 0.5) * 1.6, vy: 0.4 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 1.6, t: 0, life: 0.75 + Math.random() * 0.45, sc });
+    const cnt = Math.max(1, Math.min(FX_MOBILE ? 4 : 6, Math.round(n * (FX_MOBILE ? 0.7 : 0.9))));
+    for (let i = 0; i < cnt; i++) {
+      const s0 = Math.max(0.18, size * (0.26 + Math.random() * 0.20));
+      spawnMist(x + (Math.random() - 0.5) * size * 0.5, y + (Math.random() - 0.5) * size * 0.4, z + (Math.random() - 0.5) * size * 0.5,
+        (Math.random() - 0.5) * 0.7, 0.10 + Math.random() * 0.22, (Math.random() - 0.5) * 0.7,
+        s0, s0 * (1.7 + Math.random() * 0.5), 0.18 + Math.random() * 0.15, 1.2 + Math.random() * 0.5, Math.random());
     }
   }
+  // 鳞片碎屑爆发（6~8 片桌面 / 4~5 片手机；3~8cm；取自猎物体色）
+  function scalesBurst(x, y, z, yaw, hex, n, L) {
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    const k = clamp(L * 0.34, 0.9, 1.35);
+    for (let i = 0; i < n; i++) {
+      const sz = (0.030 + Math.random() * 0.045) * k;
+      const fwd = 0.5 + Math.random() * 1.4, sd = (Math.random() - 0.5) * 1.5;
+      spawnFlake(x + fx * L * 0.08 + (Math.random() - 0.5) * 0.12, y + (Math.random() - 0.5) * 0.10 + L * 0.02, z + fz * L * 0.08 + (Math.random() - 0.5) * 0.12,
+        hex, fx * fwd - fz * sd, 0.25 + Math.random() * 0.8, fz * fwd + fx * sd, sz, 1.7 + Math.random() * 0.7);
+    }
+  }
+  // 气泡簇（3~8 个，大小不一，上飘 + 轻摇摆）
+  function bubblesBurst(x, y, z, yaw, n, L) {
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    for (let i = 0; i < n; i++) {
+      const sz = 0.026 + Math.random() * 0.060;
+      const fwd = 0.15 + Math.random() * 0.55, sd = (Math.random() - 0.5) * 0.6;
+      spawnBub(x + fx * L * 0.06 + (Math.random() - 0.5) * 0.10, y + (Math.random() - 0.5) * 0.10, z + fz * L * 0.06 + (Math.random() - 0.5) * 0.10,
+        fx * fwd - fz * sd, 0.25 + Math.random() * 0.55, fz * fwd + fx * sd, sz, 1.3 + Math.random() * 0.9);
+    }
+  }
+  // 一次捕食咬合的全套真实特效（口部位置 x,y,z；yaw 朝向；L 掠食者体长；prey 用于取鳞片色）
+  function biteFx(x, y, z, yaw, L, prey) {
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    // 水纹冲击：口前一圈极淡环形折射波（0.35s → 2L）
+    waterShock(x + fx * L * 0.18, y + L * 0.01, z + fz * L * 0.18, L);
+    // 血雾：口部向前喷出（4~6 团；初径 0.24~0.40L → 扩到 0.50~0.80L；峰值透明度 0.18~0.35；1.3~1.8s 消散）
+    const nm = FX_MOBILE ? 4 : 6;
+    for (let i = 0; i < nm; i++) {
+      const sp = 0.45 + Math.random() * 1.0, s0 = L * (0.25 + Math.random() * 0.17);
+      spawnMist(x + fx * L * (0.10 + Math.random() * 0.20) + (Math.random() - 0.5) * L * 0.14,
+        y + L * (Math.random() - 0.5) * 0.12,
+        z + fz * L * (0.10 + Math.random() * 0.20) + (Math.random() - 0.5) * L * 0.14,
+        fx * sp + (Math.random() - 0.5) * 0.30, 0.06 + Math.random() * 0.20, fz * sp + (Math.random() - 0.5) * 0.30,
+        s0, L * (0.52 + Math.random() * 0.28), 0.20 + Math.random() * 0.15, 1.3 + Math.random() * 0.5, Math.random());
+    }
+    // 鳞片碎屑：6~10 片（手机 5），3~8cm，取自猎物体色
+    scalesBurst(x, y, z, yaw, preyHex(prey), FX_MOBILE ? 5 : 8, L);
+    // 气泡簇：3~8 个（手机 4）
+    bubblesBurst(x, y, z, yaw, FX_MOBILE ? 4 : 6, L);
+  }
+  // 兼容旧接口（__evo.chompFx）：不再画卡通星爆，改为咬合水纹 + 气泡
+  function chompFx(x, y, dir, size) {
+    const yaw = dir < 0 ? Math.PI : 0;
+    waterShock(x, y, player.z, size * 2.0);
+    bubblesBurst(x, y, player.z, yaw, FX_MOBILE ? 3 : 5, size * 2.0);
+  }
+  // 旧肉块接口 → 少量暗色鳞片/肉屑（向下沉）
   function meatChunks(x, y, z, n, k) {
-    for (let i = 0; i < n && chunks.length < 22; i++) {
-      const mesh = new THREE.Mesh(chunkGeo, chunkMat);
-      const s = k * (0.09 + Math.random() * 0.1);
-      mesh.scale.set(s, s * (0.6 + Math.random() * 0.5), s * (0.7 + Math.random() * 0.5));
-      mesh.position.set(x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.4);
-      scene.add(mesh);
-      chunks.push({ m: mesh, vx: (Math.random() - 0.5) * 3.2, vy: 1.2 + Math.random() * 1.8, vz: (Math.random() - 0.5) * 3.2, rx: (Math.random() - 0.5) * 9, rz: (Math.random() - 0.5) * 9, t: 0, life: 1.8 + Math.random() * 0.7 });
+    const cnt = FX_MOBILE ? Math.min(4, n) : Math.min(8, n + 1);
+    for (let i = 0; i < cnt; i++) {
+      const sz = k * (0.030 + Math.random() * 0.04);
+      spawnFlake(x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.5) * 0.25, z + (Math.random() - 0.5) * 0.3, i & 1 ? 0x6e2f2a : 0x8a3a32,
+        (Math.random() - 0.5) * 1.8, 0.5 + Math.random() * 1.2, (Math.random() - 0.5) * 1.8, sz, 1.5 + Math.random() * 0.6);
     }
   }
+  function updateChomps(dt) { /* r7：旧星爆 sprite 已移除，全部特效走 updateFx 池 */ }
   function updateFx(dt) {
-    for (let i = bloods.length - 1; i >= 0; i--) {
-      const b = bloods[i]; b.t += dt;
-      const k = b.t / b.life;
-      b.s.position.x += b.vx * dt; b.s.position.y += b.vy * dt; b.s.position.z += b.vz * dt;
-      b.vx *= Math.pow(0.12, dt); b.vz *= Math.pow(0.12, dt); b.vy *= Math.pow(0.3, dt);
-      b.s.scale.setScalar(b.sc * (0.6 + k * 1.5));
-      b.s.material.opacity = Math.max(0, 0.85 * (1 - k * k));
-      if (k >= 1) { scene.remove(b.s); b.s.material.dispose(); bloods.splice(i, 1); }
+    // 血雾云团：缓慢扩张 + 上飘 + 淡出
+    for (let i = mists.length - 1; i >= 0; i--) {
+      const m = mists[i]; m.t += dt; const k = m.t / m.life;
+      if (k >= 1) { m.s.visible = false; mists.splice(i, 1); mistFree.push(m); continue; }
+      const sz = m.size0 + (m.size1 - m.size0) * (1 - Math.pow(1 - k, 2.2));
+      m.s.scale.setScalar(sz);
+      m.s.material.opacity = m.peak * Math.min(1, m.t / 0.12) * Math.pow(1 - k, 1.35);
+      const dg = Math.pow(0.25, dt);
+      m.vx *= dg; m.vz *= dg; m.vy = m.vy * Math.pow(0.55, dt) + m.up * dt;
+      m.s.position.x += m.vx * dt + Math.sin(m.t * 1.7 + m.ph) * m.sway * dt;
+      m.s.position.y += m.vy * dt;
+      m.s.position.z += m.vz * dt + Math.cos(m.t * 1.3 + m.ph) * m.sway * dt;
+      m.s.material.rotation += m.rotV * dt;
     }
-    for (let i = chunks.length - 1; i >= 0; i--) {
-      const c = chunks[i]; c.t += dt;
-      c.vy -= 5.5 * dt;
+    // 鳞片：散射翻滚 + 逐渐下沉（水体阻尼）
+    for (let i = flakes.length - 1; i >= 0; i--) {
+      const c = flakes[i]; c.t += dt;
+      if (c.t >= c.life) { c.m.visible = false; flakes.splice(i, 1); flakeFree.push(c); continue; }
+      c.vy -= 2.1 * dt; c.vy = Math.max(-0.55, c.vy);
+      const dg = Math.pow(0.22, dt); c.vx *= dg; c.vz *= dg;
       c.m.position.x += c.vx * dt; c.m.position.y += c.vy * dt; c.m.position.z += c.vz * dt;
-      const fl = env.seabedY(c.m.position.x, c.m.position.z) + 0.06;
-      if (c.m.position.y < fl) { c.m.position.y = fl; c.vy = -c.vy * 0.28; c.vx *= 0.55; c.vz *= 0.55; c.rx *= 0.4; c.rz *= 0.4; }
-      c.m.rotation.x += c.rx * dt; c.m.rotation.z += c.rz * dt;
-      if (c.t > c.life - 0.45) c.m.scale.multiplyScalar(Math.max(0.01, 1 - dt * 3.2));
-      if (c.t > c.life) { scene.remove(c.m); chunks.splice(i, 1); }
+      c.m.rotation.x += c.rx * dt; c.m.rotation.y += c.ry * dt; c.m.rotation.z += c.rz * dt;
+      const fade = Math.min(1, (c.life - c.t) / 0.45);
+      c.m.scale.setScalar(c.sz * Math.max(0.05, fade));
     }
+    // 气泡：上浮加速 + 左右摇摆 + 到水面/寿命消散
+    for (let i = bubs.length - 1; i >= 0; i--) {
+      const b = bubs[i]; b.t += dt; const k = b.t / b.life;
+      if (k >= 1) { b.s.visible = false; bubs.splice(i, 1); bubFree.push(b); continue; }
+      b.vy = Math.min(1.7, b.vy + 0.85 * dt);
+      const dg = Math.pow(0.5, dt); b.vx *= dg; b.vz *= dg;
+      b.s.position.x += b.vx * dt + Math.sin(b.t * 3.1 + b.ph) * b.sw * dt;
+      b.s.position.y += b.vy * dt;
+      b.s.position.z += b.vz * dt + Math.cos(b.t * 2.6 + b.ph) * b.sw * dt;
+      b.s.scale.setScalar(b.sz * (1 + 0.15 * k));
+      b.s.material.opacity = 0.55 * Math.min(1, b.t / 0.08) * Math.pow(1 - k, 1.2);
+    }
+    // 水纹冲击环：面向镜头、0.35s 扩散到 2L、alpha 0.12 淡出
+    for (let i = 0; i < shocks.length; i++) {
+      const sh = shocks[i]; if (!sh.on) continue;
+      sh.t += dt; const k = sh.t / 0.35;
+      if (k >= 1) { sh.on = false; sh.m.visible = false; sh.m.material.opacity = 0; continue; }
+      const e = 1 - Math.pow(1 - k, 2.4);
+      sh.m.scale.setScalar(sh.L * (0.4 + 1.6 * e));
+      sh.m.material.opacity = 0.12 * Math.pow(1 - k, 1.25);
+      sh.m.quaternion.copy(camera.quaternion);
+    }
+  }
+  function fxInfo() {
+    let act = mists.length + flakes.length + bubs.length;
+    for (let i = 0; i < shocks.length; i++) if (shocks[i].on) act++;
+    // 血雾颜色/透明度实测（当前活跃云团按 material.opacity 加权）
+    let mr = 0, mg = 0, mb = 0, mo = 0, omin = 1, omax = 0;
+    for (let i = 0; i < mists.length; i++) {
+      const mat = mists[i].s.material, op = mat.opacity, hx = mat.color.getHex();
+      const c = [(hx >> 16) & 255, (hx >> 8) & 255, hx & 255];
+      mr += c[0] * op; mg += c[1] * op; mb += c[2] * op; mo += op;
+      if (op < omin) omin = op; if (op > omax) omax = op;
+    }
+    return { mist: mists.length, flake: flakes.length, bub: bubs.length, shock: shocks.length, active: act, max: FX_ACTIVE_MAX, mobile: !!FX_MOBILE,
+      mistRGB: mo > 0.001 ? [Math.round(mr / mo), Math.round(mg / mo), Math.round(mb / mo)] : null,
+      mistOp: mists.length ? [+omin.toFixed(3), +omax.toFixed(3), +(mo / mists.length).toFixed(3)] : null };
   }
 
   // ---------- 道具：护盾 / 狂暴 / 珍珠 ----------
@@ -2441,7 +2609,7 @@ window.DSF = window.DSF || {};
       const mPre = liftOn ? fitM * (cam.dist / fitR) : 0;
       cam.foX = fwx * mPre * foP; cam.foY = mPre * foC; cam.foZ = fwz * mPre * foP;
       // 镜头避障：沿"注视点 → 相机"方向采样，碰到礁石/海床就把镜头拉近，避免被石头挡住看不到鱼
-      let effDist = cam.dist * (1 + ((player && player.dashT > 0) ? 0.09 : 0) - ((player && player.chomp > 0) ? 0.035 * player.chomp : 0));
+      let effDist = cam.dist * (1 + ((player && player.dashT > 0) ? 0.09 : 0) - ((player && player.chomp > 0) ? 0.035 * player.chomp : 0) + ((player && player.biteKick > 0) ? 0.02 * Math.sin(Math.min(1, player.biteKick) * Math.PI) : 0));   // r7：咬中 0.08s 微后拉 2%
       if (game.started) {
         const cpp = Math.cos(cam.pitch), spp = Math.sin(cam.pitch);
         const ux = Math.sin(cam.yaw) * cpp, uy = spp, uz = Math.cos(cam.yaw) * cpp;
@@ -2653,7 +2821,7 @@ window.DSF = window.DSF || {};
       pointer.sx = (v.x * 0.5 + 0.5) * window.innerWidth; pointer.sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
       target.set(x, y, zz);
     },
-    eat: eatFish, bite: bitePlayer, evolve, pickups, covers, solids, spawnPickup, applyPickup, chompFx, coverAt,
+    eat: eatFish, bite: bitePlayer, evolve, pickups, covers, solids, spawnPickup, applyPickup, chompFx, coverAt, fxInfo, biteFx,
     getLock: () => lock, setLock: (f) => { lock = f || null; updateLockInfo(true); },
     ghosts, evoParts, updateLockInfo, spawnDashGhost, evoBurst,
     aliveFish: () => fishSys.list.filter(f => f.state === 'swim').length,

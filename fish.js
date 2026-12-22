@@ -6277,6 +6277,7 @@ window.DSF = window.DSF || {};
       jawX: { value: tplJaw ? new THREE.Vector2(tplJaw.xc, Math.max(1e-4, tplJaw.L)) : new THREE.Vector2(0, 0) },
       jawOpen: { value: Math.max(0.008, (_bb ? _bb.hh : tpl.size.y * 0.5) * 0.11) },
       jawAmp: { value: tpl.size.x * (GLB_JAW_AMP[kind] || GLB_JAW_AMP_DEF) },
+      bite: { value: new THREE.Vector3(0, 0, 0) },      // r7 四阶段咬合：x=头部前伸(+)/后仰蓄力(−)，y=喉部/前躯膨大，z=鳃盖外张+胸鳍前展
       fin: { value: new THREE.Vector3(0, 0, 0) },      // x = 鳍幅, y = 鳍相位
     } : null;
     function injectWave(c) {
@@ -6290,9 +6291,10 @@ window.DSF = window.DSF || {};
         shader.uniforms.uJawX = waveU.jawX;
         shader.uniforms.uJawOpen = waveU.jawOpen;
         shader.uniforms.uJawAmp = waveU.jawAmp;
+        shader.uniforms.uBite = waveU.bite;
         shader.uniforms.uFin = waveU.fin;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uWavePhase;\nuniform float uWaveAmp;\nuniform float uWaveV;\nuniform float uJaw;\nuniform float uJawAmp;\nuniform float uJawOpen;\nuniform vec4 uJawGeo;\nuniform vec4 uJawLine;\nuniform vec2 uJawX;\nuniform vec3 uFin;\nattribute float _jaw;\nattribute float _fin;\nattribute float _tip;\nvarying vec3 vJawP;')
+          .replace('#include <common>', '#include <common>\nuniform float uWavePhase;\nuniform float uWaveAmp;\nuniform float uWaveV;\nuniform float uJaw;\nuniform float uJawAmp;\nuniform float uJawOpen;\nuniform vec4 uJawGeo;\nuniform vec4 uJawLine;\nuniform vec2 uJawX;\nuniform vec3 uBite;\nuniform vec3 uFin;\nattribute float _jaw;\nattribute float _fin;\nattribute float _tip;\nvarying vec3 vJawP;')
           .replace('#include <skinning_vertex>', [
             '#include <skinning_vertex>',
             '\tfloat _wx = clamp(0.52 - transformed.x, 0.0, 1.0);',
@@ -6309,6 +6311,8 @@ window.DSF = window.DSF || {};
             '\t    transformed.x += uFin.x * 0.62 * _tp * sin(_fa);',
             '\t    transformed.z += sign(transformed.z) * uFin.x * 0.44 * _tp * cos(_fa);',
             '\t    transformed.y += uFin.x * 0.22 * _tp * sin(_fa + 1.1);',
+            '\t    transformed.x += uBite.z * 0.055 * _tp;',                 // r7 蓄力/扑咬：胸鳍前展制动
+            '\t    transformed.z += sign(transformed.z) * uBite.z * 0.038 * _tp;',
             '\t  } else if (_fr < 2.5) {',                            // 腹鳍：小幅交替划
             '\t    float _sd = transformed.z > 0.0 ? 0.0 : 3.14159265;',
             '\t    float _fa = uFin.y * 0.9 + _sd + 0.9;',
@@ -6349,9 +6353,25 @@ window.DSF = window.DSF || {};
             '\tfloat _qa = _jaw;',
             '\tfloat _jloW = max(_jlo, max(_qa, 0.0)) * _jw * _fj;',
             '\tfloat _jupW = max(_jup, max(-_qa, 0.0)) * _jw * _fj;',
-            '\ttransformed.y -= _jloW * uJawAmp * uJaw;',              // 下颌下移（张口主体）
+            '\tfloat _jfr = smoothstep(0.72, 1.0, clamp((_jpre.x - uJawGeo.x) / max(uJawGeo.y, 1e-4), 0.0, 1.0));',   // r7：颏部（吻端）下压更多 → 弧形张口
+            '\ttransformed.y -= _jloW * uJawAmp * uJaw * (0.78 + 0.34 * _jfr);',   // 下颌下移（张口主体）
             '\ttransformed.x += _jloW * uJawAmp * 0.22 * uJaw;',       // 下颌略向前探
-            '\ttransformed.y += _jupW * uJawAmp * 0.16 * uJaw;',       // 上颌微抬
+            '\ttransformed.y += _jupW * uJawAmp * 0.17 * uJaw;',       // 上颌微抬
+            '\ttransformed.z += sign(_jpre.z) * _jloW * abs(_jpre.z) * 0.55 * uJaw;',    // 下颌两侧外张 → 口裂张成弧形椭圆
+            // ---- r7 四阶段咬合微动画（每条鱼独立 uBite：x 前伸/后仰，y 喉部膨大，z 鳃盖/胸鳍张开） ----
+            '\tfloat _bu = clamp((_jpre.x - uJawGeo.x) / max(uJawGeo.y, 1e-4), 0.0, 1.0);',   // 0 尾 → 1 吻
+            '\tfloat _hl = clamp(uBite.x, -1.0, 1.0);',
+            '\tfloat _fwA = smoothstep(0.30, 0.96, _bu);',              // 前 2/3 参与后仰/前伸
+            '\tfloat _fwB = smoothstep(0.62, 1.0, _bu);',               // 前 1/3 拉伸最明显
+            '\ttransformed.x += _hl * uJawGeo.y * (0.045 * _fwA + 0.105 * _fwB);',   // 蓄力回缩(−) / 扑咬前伸拉伸(+)，≤0.15L
+            '\ttransformed.y -= _hl * uJawGeo.w * 0.34 * _fwA;',        // 蓄力抬头后仰 / 扑咬压头咬下
+            '\tfloat _pw = smoothstep(0.60, 0.80, _bu) * (1.0 - smoothstep(0.90, 0.99, _bu));',   // 喉/前躯 30%
+            '\tfloat _pk = 0.065 * clamp(uBite.y, 0.0, 1.0) * _pw;',    // 吞下：沿法向 1.06× 膨出再回弹
+            '\tfloat _cy = uJawGeo.z + 0.20 * uJawGeo.w;',
+            '\ttransformed.y = _cy + (transformed.y - _cy) * (1.0 + _pk);',
+            '\ttransformed.z *= (1.0 + _pk);',
+            '\tfloat _gw = smoothstep(0.50, 0.61, _bu) * (1.0 - smoothstep(0.72, 0.84, _bu));',   // 鳃盖区（口角后）
+            '\ttransformed.z *= (1.0 + 0.42 * clamp(uBite.z, 0.0, 1.0) * _gw);',     // 鳃盖外张
           ].join('\n'));
         // 口裂暗带：仅旧口裂（无真实口腔几何）保留 uJaw>0.3 沿口裂线的暗红纯着色彩绘；有 jawline 的掠食者用烘焙的 maw/牙几何
         shader.fragmentShader = shader.fragmentShader
@@ -6839,31 +6859,61 @@ window.DSF = window.DSF || {};
       }
     }
 
-    // ---- j1 口裂/下颌状态驱动（glb 鱼；程序化鱼 f.jaw=null 直接跳过）----
-    //   普通游动 0~0.08 微呼吸 · 冲刺/追猎（fast 或 ai=HUNT/ATTACK 或 dash）0.25+0.15·sin(t·8.5)
-    //   · 即将咬中/进食（_biteT>0，main.js 贴近可吃目标 <0.55m 时每帧续期；eatFish/npcEat/bitePlayer 置 0.66）
-    //     → 0.92（张口待咬）→ 0.20 → 0.88 → 0.20 → 0.5 快速开合（0.66s 内 2 次咀嚼；平滑后约 0.55↔0.85 起伏）
-    //   · 被咬/受伤（_jawSoft>0）→ 微张 0.22+0.05·sin(t·11)
-    //   · 数值 9/s 指数平滑（1−e^(−9dt)）
-    const GLB_JAW_BITE_T = 0.66;                                 // 咬合/咀嚼计时（s，与 main.js 的 _biteT 初值一致）
-    function jawBiteTarget(e) {                                  // e = 0.66 − _biteT（咬中后经过的时间）
-      if (e < 0.22) return 0.92;                                 // 张口待咬（贴近猎物时每帧续期 → 停在本段）
-      if (e < 0.33) return 0.92 - 0.72 * ((e - 0.22) / 0.11);    // 咬合①：0.92 → 0.20
-      if (e < 0.44) return 0.20 + 0.68 * ((e - 0.33) / 0.11);    // 再张开：0.20 → 0.88
-      if (e < 0.55) return 0.88 - 0.68 * ((e - 0.44) / 0.11);    // 咀嚼②：0.88 → 0.20
-      return 0.20 + 0.30 * Math.min(1, (e - 0.55) / 0.11);       // 余势：0.20 → 0.50
+    // ---- r7 四阶段咬合微动画（glb 鱼；程序化鱼 f.jaw=null 直接跳过）----
+    //   普通游动 0~0.08 微呼吸 · 冲刺/追猎（fast 或 ai=HUNT/ATTACK 或 dash）0.25+0.15·sin(t·8.5) · 被咬/受伤 _jawSoft 微张
+    //   _biteT>0 的 0.66s 窗口（main.js 贴近可吃目标时每帧续期 → 停在 e≈0 预备段；eatFish/npcEat/bitePlayer 置 0.66 起跳）：
+    //   ① 预备 e 0.00–0.10：大张 uJaw 0.97（上颚微抬 / 下颚下压 / 口裂张成弧形椭圆）+ 头后仰蓄力 + 鳃盖外张 / 胸鳍前展
+    //   ② 扑咬 e 0.10–0.22（0.12s）：头部前伸拉伸 lunge(−1→+1) + 瞬间合口 0.97→0.05（下颚快提，26/s 快平滑）
+    //   ③ 咬住/咀嚼 e 0.22–0.47（0.25s）：uJaw 0.05→0.35→0.05→0.35→0.05（2 次小幅咀嚼）
+    //   ④ 吞下 e 0.47–0.66（0.19s）：uJaw 0.05→0.02 闭紧 + 喉部/前躯沿法向膨大 1.06× 回弹（uBite.y 0→1→0）
+    //   uBite.x 另在 root 上叠前扑 ≤0.16L / 后仰 ≤0.06L 的临时偏移（调用方每帧先写 base 位置 → 不累积、不改碰撞）
+    const GLB_JAW_BITE_T = 0.66;                                 // 咬合计时（s，与 main.js 的 _biteT 初值一致）
+    const JAW_PREP_E = 0.10, JAW_SNAP_E = 0.22, JAW_CHEW_E = 0.47;   // 四阶段分界（e = 0.66 − _biteT）
+    function jawBiteTarget(e) {                                  // 目标开合度（0=闭 → 1=大张）
+      if (e < JAW_PREP_E) return 0.97;                           // ① 预备：大张待咬（near 续期停在本段）
+      if (e < JAW_SNAP_E) {                                      // ② 扑咬合口：0.97 → 0.05（ease-out，0.12s）
+        const k = (e - JAW_PREP_E) / (JAW_SNAP_E - JAW_PREP_E);
+        return 0.97 - 0.92 * (1 - Math.pow(1 - k, 2.2));
+      }
+      if (e < JAW_CHEW_E) {                                      // ③ 咀嚼：0.05 → 0.35 → 0.05 → 0.35 → 0.05（2 次）
+        const k = (e - JAW_SNAP_E) / (JAW_CHEW_E - JAW_SNAP_E);
+        return 0.05 + 0.30 * Math.pow(Math.abs(Math.sin(k * Math.PI * 2)), 0.6);
+      }
+      return 0.05 - 0.03 * Math.min(1, ((e - JAW_CHEW_E) / (GLB_JAW_BITE_T - JAW_CHEW_E)) * 4);   // ④ 吞下：0.05 → 0.02 闭紧
     }
     function driveJaw(f, t, dt, fast) {
       const u = f.jaw; if (!u || !(dt > 0)) return;
+      const wv = f.glb && f.glb.wave, bu = wv && wv.bite ? wv.bite.value : null;
       let tgt = 0.04 + 0.04 * Math.sin(t * 2.0 + f.phase);      // 呼吸：0~0.08
       if (fast || f.ai === 'HUNT' || f.ai === 'ATTACK' || (f.dash || 0) > 0) tgt = Math.max(tgt, 0.25 + 0.15 * Math.sin(t * 8.5 + f.phase));   // 冲刺/追猎：0.10~0.40
       if (f._jawSoft > 0) { f._jawSoft -= dt; tgt = Math.max(tgt, 0.22 + 0.05 * Math.sin(t * 11 + f.phase)); }   // 被咬/受伤：微张
-      if (f._biteT > 0) {                                       // 即将咬中/进食：0.92 → 0.2 快速开合（咀嚼）
+      let lunge = 0, puff = 0, gill = 0, kR = 9;
+      if (f._biteT > 0) {
         const e = Math.min(GLB_JAW_BITE_T, Math.max(0, GLB_JAW_BITE_T - f._biteT));
         f._biteT -= dt; if (f._biteT < 0) f._biteT = 0;
         tgt = jawBiteTarget(e);
+        if (e < JAW_PREP_E) { lunge = -1; gill = 1; kR = 17; }   // ① 蓄力后仰 + 鳃盖外张 + 快速大张
+        else if (e < JAW_SNAP_E) {                              // ② 扑咬：lunge −1→+1（ease-out）+ 合口
+          const k = (e - JAW_PREP_E) / (JAW_SNAP_E - JAW_PREP_E);
+          lunge = -1 + 2 * (1 - Math.pow(1 - k, 2.6)); gill = 1 - 0.55 * k; kR = 26;
+        } else if (e < JAW_SNAP_E + 0.10) {                     // ③ 咬住回位（0.10s 内收掉 lunge/gill）
+          const k = (e - JAW_SNAP_E) / 0.10;
+          lunge = 1 - k; gill = 0.45 * (1 - k); kR = 14;
+        } else if (e < JAW_CHEW_E) { kR = 22; }                 // ③ 咀嚼：跟手一点，看得见 0.05→0.35→0.1
+        if (e >= JAW_CHEW_E) {                                  // ④ 吞下：喉部膨大 0→1→0（0.19s）
+          const k = Math.max(0, Math.min(1, (e - JAW_CHEW_E) / (GLB_JAW_BITE_T - JAW_CHEW_E)));
+          puff = Math.max(0, Math.sin(Math.PI * Math.pow(k, 0.85)));
+          kR = 14;
+        }
       }
-      u.value += (tgt - u.value) * (1 - Math.exp(-9 * dt));
+      u.value += (tgt - u.value) * (1 - Math.exp(-kR * dt));
+      if (bu) {
+        bu.x += (lunge - bu.x) * (1 - Math.exp(-24 * dt));      // 前伸/后仰（快跟）
+        bu.y += (puff - bu.y) * (1 - Math.exp(-20 * dt));       // 喉部膨大
+        bu.z += (gill - bu.z) * (1 - Math.exp(-18 * dt));       // 鳃盖外张 / 胸鳍前展
+        const L = f.len * (f.scale || 1);
+        f.root.translateX((bu.x >= 0 ? 0.16 : 0.06) * bu.x * L);   // root 小幅临时偏移（≤0.16L；调用方每帧已写 base 位置 → 不累积）
+      }
     }
 
     function spawn(kind, opts) {
@@ -7171,15 +7221,36 @@ window.DSF = window.DSF || {};
           if (f.ai !== 'EAT') { f.ai = 'EAT'; f.aiT = 0; }   // 被吞：EAT 事件态（无需持续）
           f.aiT += dt;
           f.caughtT += dt;
-          const k = f.caughtT / 0.34;
-          if (f.speed > 0.1) { f.x += Math.sin(f.caughtT * 26 + f.phase) * 1.4 * dt; f.speed *= Math.pow(0.001, dt); }
-          f.y += (2.6 + k * 2.2) * dt;
-          f.root.position.set(f.x, f.y, f.z);
-          f.root.rotation.z = Math.sin(f.caughtT * 24 + f.phase) * 0.35;
-          f.root.rotation.y += dt * 5.5 * (f.dir || 1);
-          const s = Math.max(0.02, (1 - k * k));
-          f.root.scale.setScalar(f.scale * s * (1 + f.inflate * 0.26));
-          if (k >= 1) { remove(f); continue; }
+          const _pr = f._eatenBy;
+          if (_pr && _pr.root && _pr.root.parent) {
+            // r7 被 NPC 掠食者咬住：叼在口中挣扎摆动 → 被吸入口部缩小消失（0.42s，赶在掠食者「吞下」喉部膨大前）
+            const k = Math.min(1, f.caughtT / 0.42);
+            const hold = Math.min(1, k / 0.42);                 // 0→1：被咬住拉进口中
+            const gulp = Math.max(0, (k - 0.42) / 0.58);        // 0→1：吸入口中消失
+            const yaw = _pr.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : _pr.visYaw;
+            const pl = _pr.len * (_pr.scale || 1);
+            const md = pl * (0.52 - 0.24 * hold) * (1 - 0.55 * gulp);
+            const st = Math.sin(f.caughtT * 44 + f.phase) * pl * 0.05 * (1 - gulp);
+            const sv = Math.cos(f.caughtT * 39 + f.phase * 1.3) * pl * 0.04 * (1 - gulp);
+            f.root.position.set(
+              _pr.root.position.x + Math.cos(yaw) * md - Math.sin(yaw) * st,
+              _pr.root.position.y + sv,
+              _pr.root.position.z - Math.sin(yaw) * md - Math.cos(yaw) * st
+            );
+            f.root.rotation.set(0, yaw + Math.sin(f.caughtT * 31 + f.phase) * 0.6 * (1 - gulp), Math.sin(f.caughtT * 36 + f.phase) * 0.55 * (1 - gulp));
+            f.root.scale.setScalar(Math.max(0.02, f.scale * (1 - 0.22 * hold) * (1 - gulp * gulp) * (1 + (f.inflate || 0) * 0.26)));
+            if (k >= 1) { remove(f); continue; }
+          } else {
+            const k = f.caughtT / 0.34;
+            if (f.speed > 0.1) { f.x += Math.sin(f.caughtT * 26 + f.phase) * 1.4 * dt; f.speed *= Math.pow(0.001, dt); }
+            f.y += (2.6 + k * 2.2) * dt;
+            f.root.position.set(f.x, f.y, f.z);
+            f.root.rotation.z = Math.sin(f.caughtT * 24 + f.phase) * 0.35;
+            f.root.rotation.y += dt * 5.5 * (f.dir || 1);
+            const s = Math.max(0.02, (1 - k * k));
+            f.root.scale.setScalar(f.scale * s * (1 + f.inflate * 0.26));
+            if (k >= 1) { remove(f); continue; }
+          }
         }
         if (f.flash > 0) {
           f.flash -= dt;
