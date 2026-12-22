@@ -325,6 +325,11 @@
       "expectation": "6 条同点刷出 3s 后 minD/体长 >= 0.5、全部存活"
     },
     {
+      "id": "WORLD-008", "title": "探针活石碰撞不穿模（r3）：stage0 8 块×3 向 + stage14 12 块×2 向 玩家/NPC/掠食者/手机", "category": "world", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "rock_collision", "section": "rock_collision"}, "fast": true,
+      "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；零报错"
+    },
+    {
       "id": "AI-006", "title": "探针掠食者主动猎杀：ALERT→HUNT/ATTACK、咬中/冷却 1.0s、发现 8.2–13.5m、不穿身", "category": "ai", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "desktop_core", "section": "predator"},
       "expectation": "1.35× 玩家狮子鱼 6m：bites>=1、hp 下降、states 含 ALERT 与 HUNT/ATTACK、maxRest<=1.05、sense 8.2..13.5、minD>=max(0.3, biteR/5)（不穿过中心）"
