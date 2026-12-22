@@ -670,9 +670,10 @@ def geo_stingray(hi):
         ellipsoid(mb, (0.130, sd * 0.077, 0.043), 0.0175, "eye", "root", seg=12 if hi else 10, rings=7 if hi else 5,
                   rot=rot_to((0.30, sd * 0.50, 0.80)))
 
-    n = 14 if hi else 10
-    sweep(mb, cr_pts([(-0.32, 0, 0.002), (-0.42, 0, 0.006), (-0.54, 0, 0.014), (-0.66, 0, 0.020)], n),
-          lerp_radii([(0.044, 0.032), (0.026, 0.020), (0.014, 0.012), (0.0025, 0.0025)], n),
+    # r6：鞭尾加长 —— 体盘长 0.70（x∈[-0.34, 0.36]），尾自盘后 -0.34 伸到 -1.46 = 1.12 = 1.60× 体盘长（真实蓝斑条尾魟 1.5–2×）
+    n = 22 if hi else 12
+    sweep(mb, cr_pts([(-0.32, 0, 0.002), (-0.62, 0, 0.010), (-0.98, 0, 0.026), (-1.30, 0.010, 0.044), (-1.46, 0.022, 0.052)], n),
+          lerp_radii([(0.044, 0.032), (0.030, 0.022), (0.015, 0.011), (0.009, 0.007), (0.0022, 0.0022)], n),
           "body", resample_wg(["tail1", {"tail1": 0.45, "tail2": 0.55}, "tail2"], n),
           sides=10 if hi else 8, up=(0, 0, 1))
     # 尾基背鳍褶
@@ -688,8 +689,8 @@ BONES_STINGRAY = [
     ("wing_L2", (0.0, 0.27, 0.0), (0.0, 0.50, 0.0), "wing_L1"),
     ("wing_R1", (0.0, -0.04, 0.0), (0.0, -0.27, 0.0), "root"),
     ("wing_R2", (0.0, -0.27, 0.0), (0.0, -0.50, 0.0), "wing_R1"),
-    ("tail1", (-0.32, 0, 0.002), (-0.49, 0, 0.010), "root"),
-    ("tail2", (-0.49, 0, 0.010), (-0.66, 0, 0.020), "tail1"),
+    ("tail1", (-0.32, 0, 0.002), (-0.80, 0, 0.018), "root"),
+    ("tail2", (-0.80, 0, 0.018), (-1.46, 0.022, 0.052), "tail1"),
 ]
 
 
@@ -1442,7 +1443,7 @@ SPECS = {
     "manta": {"zh": "蝠鲼", "en": "Manta ray", "geo": geo_manta, "mats": mats_manta, "bones": BONES_MANTA,
               "alpha": {}, "cam": (3.30, -1.50, 2.70), "target": (0.0, 0.0, 0.0)},
     "stingray": {"zh": "刺鳐", "en": "Stingray", "geo": geo_stingray, "mats": mats_stingray, "bones": BONES_STINGRAY,
-                 "alpha": {}, "cam": (1.65, -1.55, 0.95), "target": (0.0, 0.0, 0.0)},
+                 "alpha": {}, "cam": (2.45, -2.72, 1.62), "target": (-0.52, 0.0, 0.02)},
     "jelly": {"zh": "水母", "en": "Jellyfish", "geo": geo_jelly, "mats": mats_jelly, "bones": BONES_JELLY,
               "alpha": {"body": 0.45, "fin": 0.60}, "cam": (1.92, -1.82, 0.42), "target": (0.0, 0.0, 0.02)},
     "octopus": {"zh": "章鱼", "en": "Octopus", "geo": geo_octopus, "mats": mats_octopus, "bones": BONES_OCTOPUS,
