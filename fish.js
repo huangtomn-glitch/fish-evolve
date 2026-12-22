@@ -6056,13 +6056,19 @@ window.DSF = window.DSF || {};
   let GLB_BASE = GLB_BASE_FULL;                                 // 当前默认前缀（由 ?lite / 设备决定；失败时逐级回退 fish_xs→fish_m→fish）
   const GLB_BONE_ORDER = ['bone_head', 'spine', 'spine2', 'tailbase', 'tail', 'tailfin'];   // 头 → 尾
   // v4.6 S 形身体行波：头 0.02 → 尾 0.28 rad 向尾端递增；每节相位滞后 0.62 rad（6 节累计 ~3.1 rad ≈ 半波）→ 头尾反相的 S 形
-  const GLB_BONE_AMP = [0.026, 0.068, 0.108, 0.165, 0.25, 0.34];  // 每根骨骼行波摆幅（rad），头→尾递增（m3：前半身微扭 + 尾 2 骨 0.25/0.34）
-  const GLB_BONE_LAG = 0.62;                                    // 每节相位滞后（rad）
+  // r5 连续 S 形行波：骨骼只带「脊柱曲率」分量（头 0.010 → 尾 0.100 rad，每节相位滞后 0.76 rad），
+  // 体表位移的主要包络（头 0.02L → 尾柄 0.10L → 尾鳍尖 0.14L）由顶点着色器沿体长连续行波补足 → 骨段之间无折角，波沿体表光滑推进。
+  const GLB_BONE_AMP = [0.003, 0.007, 0.012, 0.018, 0.026, 0.034];  // 每根骨骼行波摆幅（rad），头→尾递增（只带脊柱曲率；主体包络由着色器行波承担）
+  const GLB_BONE_LAG = 0.76;                                    // 每节相位滞后（rad）：6 节 ≈ 0.87 个波长（λ≈1.2~1.4L）
   const GLB_WAVE_MAX = 4.5;                                     // 身体行波角速度上限（rad/s）：旧版小鱼 7~13 rad/s 摆太快，手机高反射鱼出虚影
-  const GLB_TURN_BEND = 0.16;                                   // 转弯弯身：每节最大 0.16 rad（尾端加权，向转弯内侧；m3 0.12→0.16）
-  const GLB_WAVE_S = 0.042;                                     // 顶点着色器身体波幅（glb 单位≈体长比例，尾端最大；m3 0.030→0.042）
-  const GLB_FIN_A = 0.055;                                      // 鳍区顶点驱动幅（glb 单位，×kAmp；胸鳍前后划 / 背臀鳍轻波 / 尾鳍加强）
-  const GLB_FIN_FREQ = 2.8;                                     // 鳍相位 = 体波相位 × 2.8（= 胸鳍 1.2~2.1Hz；随速）
+  const GLB_TURN_BEND = 0.22;                                   // 转弯弯身：每节最大 0.22 rad（尾端加权，向转弯内侧；m3 0.16→0.22）
+  const GLB_TURN_PHASE = 2.6;                                   // 转弯尾相偏：相位偏移 = 弯身角 × 2.6（rad/rad）→ 弯身时尾端滞后于弧线，形成 S 形
+  const GLB_WAVE_S = 0.14;                                      // 顶点着色器行波包络尾端幅（体长比例；包络 0.02→0.10(尾柄)→0.14L）
+  const GLB_WAVE_K = 5.0;                                       // 顶点行波波数（rad/体长）：k=5 → 波长 2π/5 ≈ 1.26L（要求 1.1~1.4L）
+  const GLB_HEAD_A = 0.015;                                     // 头部微反向偏航幅（体长比例，与尾波反相，头保持稳定）
+  const GLB_FIN_A = 0.055;                                      // 鳍区顶点驱动幅（glb 单位，× (0.35+0.65·kAmp)；胸鳍前后划 / 背臀鳍顺体波 / 尾鳍边缘滞后）
+  const GLB_FIN_RATIO = 0.5;                                    // 胸鳍相位速度 = 体波角速度 × 0.5（胸鳍:尾频 = 1:2）
+  const GLB_FIN_IDLE = 1.9;                                     // 停/慢游时胸鳍保底缓慢扇动（rad/s ≈ 0.30Hz；随 spd→1 淡出）
   const GLB_JAW_AMP = { shark: 0.085, hammerhead: 0.085, whaleshark: 0.080, angler: 0.085, barracuda: 0.070, grouper: 0.065, lionfish: 0.062, orca: 0.062 };   // uJaw=1 下颌下移（×体长）；掠食者张大嘴
   const GLB_JAW_AMP_DEF = 0.06;
   const GLB = { tpl: {}, started: false, disabled: false, active: false, queue: [], busy: 0, current: null, activeKinds: [], prioLeft: 0, lite: false, variant: 'full', src: {}, loader: null };
@@ -6279,6 +6285,10 @@ window.DSF = window.DSF || {};
       jawAmp: { value: tpl.size.x * (GLB_JAW_AMP[kind] || GLB_JAW_AMP_DEF) },
       bite: { value: new THREE.Vector3(0, 0, 0) },      // r7 四阶段咬合：x=头部前伸(+)/后仰蓄力(−)，y=喉部/前躯膨大，z=鳃盖外张+胸鳍前展
       fin: { value: new THREE.Vector3(0, 0, 0) },      // x = 鳍幅, y = 鳍相位
+      fin: { value: new THREE.Vector3(0, 0, 0) },      // x = 鳍幅, y = 鳍相位（独立时钟）, z = 备用
+      // r5：体长 u = (x_head − x)/L（整条鱼模型包围盒 x，头 +X）→ 行波按真实体长比例定位
+      waveX: { value: new THREE.Vector2(tpl.center.x + tpl.size.x * 0.5, 1 / Math.max(0.05, tpl.size.x)) },
+      waveK: { value: GLB_WAVE_K },
     } : null;
     function injectWave(c) {
       c.onBeforeCompile = function (shader) {
@@ -6293,23 +6303,30 @@ window.DSF = window.DSF || {};
         shader.uniforms.uJawAmp = waveU.jawAmp;
         shader.uniforms.uBite = waveU.bite;
         shader.uniforms.uFin = waveU.fin;
+        shader.uniforms.uWaveX = waveU.waveX;
+        shader.uniforms.uWaveK = waveU.waveK;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uWavePhase;\nuniform float uWaveAmp;\nuniform float uWaveV;\nuniform float uJaw;\nuniform float uJawAmp;\nuniform float uJawOpen;\nuniform vec4 uJawGeo;\nuniform vec4 uJawLine;\nuniform vec2 uJawX;\nuniform vec3 uBite;\nuniform vec3 uFin;\nattribute float _jaw;\nattribute float _fin;\nattribute float _tip;\nvarying vec3 vJawP;')
+          .replace('#include <common>', '#include <common>\nuniform float uWavePhase;\nuniform float uWaveAmp;\nuniform float uWaveV;\nuniform vec2 uWaveX;\nuniform float uWaveK;\nuniform float uJaw;\nuniform float uJawAmp;\nuniform float uJawOpen;\nuniform vec4 uJawGeo;\nuniform vec4 uJawLine;\nuniform vec2 uJawX;\nuniform vec3 uBite;\nuniform vec3 uFin;\nattribute float _jaw;\nattribute float _fin;\nattribute float _tip;\nvarying vec3 vJawP;')
           .replace('#include <skinning_vertex>', [
             '#include <skinning_vertex>',
-            '\tfloat _wx = clamp(0.52 - transformed.x, 0.0, 1.0);',
-            '\tfloat _wv = sin(uWavePhase - _wx * 3.6) * uWaveAmp * _wx * _wx;',
+            // ---- r5 连续行波：沿体长 u（吻 0 → 尾尖 1）侧移 A(u)·sin(θ − k·u)；A(u)=0.02+0.12·u^2.5 L（尾柄 u≈0.85 → 0.10L，尾鳍尖 0.14L）----
+            '\tfloat _wu = clamp((uWaveX.x - transformed.x) * uWaveX.y, 0.0, 1.0);',
+            '\tfloat _we = 0.1429 + 0.8571 * _wu * _wu * sqrt(_wu);',
+            '\tfloat _wv = sin(uWavePhase - _wu * uWaveK) * uWaveAmp * _we;',
+            '\tfloat _wh = 1.0 - smoothstep(0.0, 0.30, _wu);',                     // 头端权重（u=0 1 → u≥0.30 0）
+            '\t_wv -= 0.1071 * uWaveAmp * _wh * sin(uWavePhase + 0.9);',            // GLB_HEAD_A/GLB_WAVE_S=0.015/0.14：头部微反向偏航 ±0.015L
             '\ttransformed.z += _wv * (1.0 - uWaveV);',
             '\ttransformed.y += _wv * uWaveV;',
             // ---- 鳍区顶点驱动（_fin 区域 / _tip 沿鳍 0→1）：无新骨骼，纯顶点形变 ----
             '\tfloat _fr = _fin;',
             '\tfloat _tp = clamp(_tip, 0.0, 1.0);',
+            '\tfloat _uf = clamp((uWaveX.x - transformed.x) * uWaveX.y, 0.0, 1.0);',
             '\tif (_fr > 0.5) {',
-            '\t  if (_fr < 1.5) {',                                   // 胸鳍：左右交替前后划（划桨）+ 外展/内收
+            '\t  if (_fr < 1.5) {',                                   // 胸鳍：左右交替前后划（划桨）+ 外展/内收（独立鳍相位 uFin.y = 0.5×体波角速度）
             '\t    float _sd = transformed.z > 0.0 ? 0.0 : 3.14159265;',
             '\t    float _fa = uFin.y + _sd - transformed.x * 2.2;',
             '\t    transformed.x += uFin.x * 0.62 * _tp * sin(_fa);',
-            '\t    transformed.z += sign(transformed.z) * uFin.x * 0.44 * _tp * cos(_fa);',
+            '\t    transformed.z += sign(transformed.z) * uFin.x * 0.46 * _tp * cos(_fa);',
             '\t    transformed.y += uFin.x * 0.22 * _tp * sin(_fa + 1.1);',
             '\t    transformed.x += uBite.z * 0.055 * _tp;',                 // r7 蓄力/扑咬：胸鳍前展制动
             '\t    transformed.z += sign(transformed.z) * uBite.z * 0.038 * _tp;',
@@ -6318,14 +6335,14 @@ window.DSF = window.DSF || {};
             '\t    float _fa = uFin.y * 0.9 + _sd + 0.9;',
             '\t    transformed.x += uFin.x * 0.34 * _tp * sin(_fa);',
             '\t    transformed.z += sign(transformed.z) * uFin.x * 0.26 * _tp * cos(_fa);',
-            '\t  } else if (_fr < 3.5) {',                            // 背鳍：顺着体波的轻波（尖端滞后）
-            '\t    float _fa = uWavePhase * 1.35 - transformed.x * 5.0 - _tp * 1.3;',
+            '\t  } else if (_fr < 3.5) {',                            // 背鳍：顺体波行波（相位=体波相位 − k·u，尖端再滞后 1.3 rad）
+            '\t    float _fa = uWavePhase - _uf * uWaveK - _tp * 1.3;',
             '\t    transformed.z += uFin.x * 0.55 * _tp * _tp * sin(_fa);',
             '\t    transformed.x += uFin.x * 0.18 * _tp * _tp * sin(_fa + 1.2);',
-            '\t  } else if (_fr < 4.5) {',                            // 臀鳍：同背鳍、相位略反
-            '\t    transformed.z += uFin.x * 0.48 * _tp * _tp * sin(uWavePhase * 1.35 - transformed.x * 5.0 - _tp * 1.3 + 0.8);',
-            '\t  } else {',                                            // 尾鳍：尾缘滞后加强（水平尾叶种类改竖拍）
-            '\t    float _td = uFin.x * 0.85 * _tp * sin(uWavePhase - 4.4 - _tp * 0.7);',
+            '\t  } else if (_fr < 4.5) {',                            // 臀鳍：同背鳍（顺体波，轻相位差）
+            '\t    transformed.z += uFin.x * 0.48 * _tp * _tp * sin(uWavePhase - _uf * uWaveK - _tp * 1.3 + 0.45);',
+            '\t  } else {',                                            // 尾鳍：尾缘滞后加强（相位=体波在尾部的相位 − 0.9·tp；水平尾叶种类改竖拍）
+            '\t    float _td = uFin.x * 0.85 * _tp * sin(uWavePhase - _uf * uWaveK - _tp * 0.9);',
             '\t    transformed.z += _td * (1.0 - uWaveV);',
             '\t    transformed.y += _td * uWaveV;',
             '\t  }',
@@ -6783,19 +6800,23 @@ window.DSF = window.DSF || {};
         return;
       }
     }
-    // glb 骨骼鱼「S 形身体行波 + 转向弯身 + 鳍区顶点驱动」（v4.6；n1 速度同步；m3 加强）：
-    //   · 行波：每根骨骼 quaternion = restQ · R(axis, A_i·aK·kAmp·sin(θ − lag_i) + bend_i)
-    //     A_i 头 0.026 → 尾 0.34 rad（GLB_BONE_AMP，尾 2 骨 0.25/0.34），lag 逐节 0.62 rad（6 节 ≈ 半波）→ 从头传到尾的 S 形；层级叠加后尾鳍摆幅最大
+    // glb 骨骼鱼「连续 S 形行波 + 转向弯身 + 鳍区顶点驱动」（v4.6 → n1 → m3 → r5 柔韧度重做）：
+    //   · 行波（r5）：骨骼 quaternion = restQ · R(axis, A_i·kAmp·sin(θw − lag_i) + bend_i)，A_i 头 0.010 → 尾 0.100 rad、lag 0.76 rad/节
+    //     （脊柱曲率分量）；体表侧移包络 A(u)=0.02+0.12·u^2.5 L（u=吻 0→尾尖 1）由顶点着色器连续行波 sin(θw − k·u)、k=5（λ≈1.26L）完成
+    //     → 骨段之间没有折角，波动沿体表从吻向尾平滑传播；头端 0.02L + 微反向偏航 0.015L(反相) 保持稳定
     //   · θ：内部时钟 f._wPh，角速度 = 巡航拍频(2.2·freqK) × 实际速度比(spd)，封顶 GLB_WAVE_MAX=4.5 rad/s：
-    //     慢游慢摆、冲刺(1.85×)/追猎(2.5×)快摆、停下(spd→0)渐停（旧版固定 flapBase×0.58，小鱼 7~13 rad/s 被压到 4.5 恒定，快慢没区别）
+    //     慢游慢摆、冲刺(1.85×)/追猎(2.5×)快摆、停下(spd→0)渐停；幅度 kAmp 随速淡入（慢游 ≈0.4×、冲刺 ≈1.3×，追击再 ×1.2，封顶 1.9）
     //     相位只按 rate×dt 积分 → 与帧率/步长无关（1/60×60、1/20×20、0.1×10 走 1s 结果一致）
     //   · 幅度 kAmp：SWIM.ampK × 速度淡入(spd/0.9) × 追击系数（_alerted/FLEE/HUNT/ATTACK/dash → ×1.2）
     //   · 异形骨架：内部时钟 f._wPh = f.flapBase×mult（蝠鲼/刺鳐×0.5）× 速度比（封顶 max(基准,4.5)）；幅度 (0.45+0.55·min(1,spd))×追击系数
-    //   · 转向：按 f.yawV（偏航角速度 rad/s）叠向转弯内侧的 C 形弯身（每节最大 GLB_TURN_BEND=0.16 rad，尾端加权），f._bendS 平滑衰减
-    //   · 顶点着色器（g.wave）：身体行波 GLB_WAVE_S=0.042×kAmp；鳍区按 _fin/_tip 属性驱动（GLB_FIN_A=0.055×kAmp，相位 θ×2.8）：
-    //     胸鳍左右交替前后划、腹鳍小幅划、背/臀鳍轻波、尾鳍尾缘滞后加强；_jaw 属性让牙/口腔随上下颌
+    //   · 转向：按 f.yawV 叠向转弯内侧的弧线弯身（每节最大 GLB_TURN_BEND=0.22 rad，尾端加权），f._bendS 平滑衰减；
+    //     同步给行波相位加「尾相偏」θw = θ + bend·GLB_TURN_PHASE（弯身越大尾端越滞后于弧线 → S 形弧，而非整条鱼整体旋转）
+    //   · 顶点着色器（g.wave）：身体行波 GLB_WAVE_S=0.14×kAmp（包络见上）；头端反相项 GLB_HEAD_A=0.015L；
+    //     鳍区按 _fin/_tip 属性驱动（GLB_FIN_A=0.055×max(kAmp, 0.35·停/近停)，独立鳍相位 f._finPh 按 dt 积分）：
+    //     胸鳍 θfin 速率 = 0.5×体波（胸鳍:尾频 = 1:2）+ 停/慢游保底 GLB_FIN_IDLE=1.9 rad/s（缓慢扇动）；左右交替前后划 + 外侧扫、
+    //     腹鳍小幅交替、背/臀鳍顺体波行波（−k·u，尖端再滞后 1.3 rad）、尾鳍尾缘滞后 0.9 rad；_jaw 属性让牙/口腔随上下颌
     //   · SWIM.ampK：河豚(0.22)/翻车鱼(0.15)/狮子鱼(0.35) 只微动，鳗形放大；vertical（海豚/虎鲸）绕侧向轴上下拍
-    //   · dt>0 推进内部时钟；dt=0 保持当前姿势；dt 未传（外部采样）→ 直接用 phase
+    //   · dt>0 推进内部时钟；dt=0 保持当前姿势；dt 未传（外部采样）→ 直接用 phase（鳍相位 = phase×0.5，保持 1:2）
     function wagGlb(f, phase, spdK, dt) {
       const g = f.glb; if (!g) return;
       const k = spdK === undefined ? 1 : spdK;
@@ -6820,27 +6841,35 @@ window.DSF = window.DSF || {};
       }
       const swp = SWIM[f.kind] || {};
       const ampK = swp.ampK === undefined ? 1 : swp.ampK;
-      const aK = ampK < 0.6 ? ampK : Math.min(1.35, 0.72 + 0.32 * ampK);        // 低幅种类原样（河豚/翻车鱼/鲨微动），常规鱼 0.9~1.1
+      const aK = (f.kind === 'puffer' || f.kind === 'sunfish' || f.kind === 'lionfish') ? ampK : Math.min(1.35, 0.72 + 0.32 * ampK);   // r5：仅河豚/翻车鱼/狮子鱼保持微动；其余鱼链种类统一到 0.83~1.35（原鲨/金枪/海豚 aK 0.28~0.34 太小 → 尾端摆幅不足 0.10L）
       const nominal = 2.2 * Math.max(0.6, Math.min(1.5, freqK));                 // 巡航相位速度(rad/s)：sardine 3.3 / tuna 3.1 / shark 2.6 / whaleshark 1.3
       const rate = Math.max(0, Math.min(GLB_WAVE_MAX, nominal * spd));           // 速度联动 + 4.5 rad/s 封顶（防虚影）；spd→0 尾渐停
-      const kAmp = aK * Math.max(0, Math.min(1, spd / 0.9)) * chase;             // 幅度：速度淡入（停下→0）× 追击系数
+      const kAmp = aK * Math.min(1.3, Math.max(0, spd)) * chase;                 // 幅度：随速线性（慢游 0.4×、巡游 1×、冲刺 1.3× 封顶；停下 0）× 追击系数 1.2
+      const finIdle = Math.max(0, 1 - Math.min(1, spd / 0.35));               // 停/近停权重（spd≥0.35 归零 → 巡游/慢游严格 1:2）：胸鳍保底缓慢扇动
       if (dt !== undefined && dt > 0) {
         if (f._wPh === undefined) f._wPh = f.phase || 0;
         f._wPh += rate * dt;
-      } else if (dt === undefined) f._wPh = phase;                              // 外部直接喂相位（采样/预览）：原样使用
-      else if (f._wPh === undefined) f._wPh = phase;                            // dt=0 首帧：定住当前相位
+        if (f._finPh === undefined) f._finPh = 0;
+        f._finPh += Math.max(GLB_FIN_RATIO * rate, GLB_FIN_IDLE * finIdle) * dt;   // 胸鳍:尾频 = 1:2；停/慢游保底（相位积分，dt 无关）
+      } else if (dt === undefined) {                                            // 外部直接喂相位（采样/预览）：原样使用
+        f._wPh = phase;
+        f._finPh = phase * GLB_FIN_RATIO;
+      } else if (f._wPh === undefined) f._wPh = phase;                          // dt=0 首帧：定住当前相位
       const th = f._wPh;
+      const finPh = f._finPh === undefined ? th * GLB_FIN_RATIO : f._finPh;
+      const finAmpK = Math.max(kAmp, 0.35 * finIdle);                            // 随速缩放；停/近停保底 0.35（缓慢扇动）
       // 转向弯身：yawV>0（右转）→ 尾端向左（外侧）滞留 = 躯干向转弯内侧弯；yawV→0 按 dt*5.5 指数衰减
       const yv = f.yawV || 0;
       const bendTgt = Math.max(-GLB_TURN_BEND, Math.min(GLB_TURN_BEND, -yv * 0.085));
       if (dt !== undefined && dt > 0) f._bendS = (f._bendS || 0) + (bendTgt - (f._bendS || 0)) * (1 - Math.exp(-5.5 * dt));
       else if (dt === undefined) f._bendS = bendTgt;
       const bend = f._bendS || 0;
+      const thW = th + bend * GLB_TURN_PHASE;                                   // 尾相偏：弯身时行波相位偏移 → S 形弧
       const ax = swp.vertical ? g.axisSide : g.axisUp;
       const n = g.bones.length;
       for (let i = 0; i < n; i++) {
         const w = n > 1 ? i / (n - 1) : 1;
-        const ang = g.amps[i] * kAmp * Math.sin(th - g.lag[i]);
+        const ang = g.amps[i] * kAmp * Math.sin(thW - g.lag[i]);
         _glbQ.setFromAxisAngle(ax[i], ang);
         g.bones[i].quaternion.copy(g.restQ[i]).multiply(_glbQ);
         if (bend !== 0) {   // 弯身始终绕竖直轴（垂直拍尾的海豚/虎鲸也要能左右弯）
@@ -6848,13 +6877,13 @@ window.DSF = window.DSF || {};
           g.bones[i].quaternion.multiply(_glbQ);
         }
       }
-      if (g.wave) {   // 顶点着色器身体波：与骨骼同相，幅值小一档 → 骨段之间连续弯曲（不依赖骨骼数量）
-        g.wave.phase.value = th;
+      if (g.wave) {   // 顶点着色器身体行波：与骨骼同相（θw），连续包络 → 骨段之间平滑无折角（不依赖骨骼数量）
+        g.wave.phase.value = thW;
         g.wave.amp.value = GLB_WAVE_S * kAmp;
         g.wave.vert.value = swp.vertical ? 1 : 0;
-        if (g.wave.fin) {   // 鳍区顶点驱动：幅度随 kAmp（速度/追猎）；相位 = th×2.8（随速；停下随 th 停）
-          g.wave.fin.value.x = GLB_FIN_A * kAmp;
-          g.wave.fin.value.y = th * GLB_FIN_FREQ;
+        if (g.wave.fin) {   // 鳍区顶点驱动：幅度含停顿保底（0.35）；相位 = 独立鳍时钟（1:2 + 停/慢游缓扇）
+          g.wave.fin.value.x = GLB_FIN_A * finAmpK;
+          g.wave.fin.value.y = finPh;
         }
       }
     }
