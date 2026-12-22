@@ -326,7 +326,7 @@ async def shaft_black(base_index, root_url):
 
 
 # --------------------------------------------------------------------------- HUD overlap matrix (portrait / landscape / desktop)
-HUD_VIEWS = [(390, 844), (844, 390), (1280, 800)]
+HUD_VIEWS = [(390, 844), (360, 640), (844, 390), (1280, 800)]
 
 
 async def hud_matrix(base_index, root_url):

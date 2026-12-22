@@ -1047,8 +1047,8 @@ def _probe_eval(case, res):
     if sec == "hud_views":
         views = res.get("views") or []
         fails = []
-        if len(views) < 3:
-            fails.append(f"views={len(views)} < 3（390×844 / 844×390 / 1280×800）")
+        if len(views) < 4:
+            fails.append(f"views={len(views)} < 4（390×844 / 360×640 / 844×390 / 1280×800）")
         evs = []
         for v in views:
             vw, vh = (v.get("view") or [0, 0])[:2]

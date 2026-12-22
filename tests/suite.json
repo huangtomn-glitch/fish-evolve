@@ -300,9 +300,9 @@
       "expectation": "斜束 fragment 入口 clamp uv 后，1280×800 ?q=high reef 机位（与 w5 实拍同机位）左下 550×480 区域 L<20 像素 ≤ 120（基线 HUD 文字 ~64）"
     },
     {
-      "id": "UI-005", "title": "HUD 重叠矩阵：390×844 / 844×390 / 1280×800 同时点亮 隐蔽条+锁区条+连击+警告条+4位分数+锁定条", "category": "ui", "severity": "medium", "mode": "browser",
+      "id": "UI-005", "title": "HUD 重叠矩阵：390×844 / 360×640 / 844×390 / 1280×800 同时点亮 隐蔽条+锁区条+连击+警告条+4位分数+锁定条", "category": "ui", "severity": "medium", "mode": "browser",
       "runner": "probe", "select": {"probe": "hud_matrix", "section": "hud_views"},
-      "expectation": "三种视口 × toast/hint 两变体：两两重叠面积 < 60px² 或 < 2%；无 outOfView；无横向滚动"
+      "expectation": "四种视口（含 360×640 极小屏；≤360 隐藏 lock-info）× toast/hint 两变体：两两重叠面积 < 60px² 或 < 2%；无 outOfView；无横向滚动"
     },
     {
       "id": "QUALITY-003", "title": "探针相机自适应取景：按鱼体高拉远 + 注视点上抬（stage0/8/14）", "category": "quality", "severity": "high", "mode": "browser",

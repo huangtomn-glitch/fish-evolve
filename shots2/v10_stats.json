@@ -1,0 +1,1374 @@
+{
+ "rows": {
+  "before_desktop": {
+   "size": [
+    1280,
+    800
+   ],
+   "meanRGB": [
+    78.3,
+    144.0,
+    171.3
+   ],
+   "meanL": 132.0,
+   "stdL": 49.1,
+   "sat": 0.629,
+   "colorfulness": 95.2,
+   "nearWhite": 0.0001,
+   "bright240": 0.0008,
+   "dark16": 0.0002,
+   "hueWarm": 0.016,
+   "hueGreen": 0.232,
+   "hueCyan": 0.263,
+   "hueBlue": 0.455,
+   "huePurple": 0.0
+  },
+  "before_mobile": {
+   "size": [
+    390,
+    844
+   ],
+   "meanRGB": [
+    76.6,
+    128.5,
+    148.6
+   ],
+   "meanL": 119.0,
+   "stdL": 49.0,
+   "sat": 0.609,
+   "colorfulness": 83.96,
+   "nearWhite": 0.0003,
+   "bright240": 0.0008,
+   "dark16": 0.0001,
+   "hueWarm": 0.032,
+   "hueGreen": 0.224,
+   "hueCyan": 0.22,
+   "hueBlue": 0.462,
+   "huePurple": 0.0
+  },
+  "after_desktop": {
+   "size": [
+    1280,
+    800
+   ],
+   "meanRGB": [
+    75.4,
+    154.4,
+    160.0
+   ],
+   "meanL": 138.0,
+   "stdL": 48.0,
+   "sat": 0.647,
+   "colorfulness": 90.65,
+   "nearWhite": 0.0001,
+   "bright240": 0.0021,
+   "dark16": 0.0001,
+   "hueWarm": 0.013,
+   "hueGreen": 0.281,
+   "hueCyan": 0.404,
+   "hueBlue": 0.272,
+   "huePurple": 0.0
+  },
+  "after_mobile": {
+   "size": [
+    390,
+    844
+   ],
+   "meanRGB": [
+    78.2,
+    137.9,
+    133.9
+   ],
+   "meanL": 124.9,
+   "stdL": 49.2,
+   "sat": 0.612,
+   "colorfulness": 77.44,
+   "nearWhite": 0.0003,
+   "bright240": 0.0008,
+   "dark16": 0.0001,
+   "hueWarm": 0.036,
+   "hueGreen": 0.297,
+   "hueCyan": 0.301,
+   "hueBlue": 0.308,
+   "huePurple": 0.0
+  }
+ },
+ "bands": {
+  "before_desktop": {
+   "top": [
+    [
+     39,
+     112,
+     193
+    ],
+    212,
+    0.8
+   ],
+   "upper-mid": [
+    [
+     47,
+     128,
+     193
+    ],
+    207,
+    0.75
+   ],
+   "lower-mid": [
+    [
+     97,
+     169,
+     170
+    ],
+    181,
+    0.43
+   ],
+   "bottom": [
+    [
+     115,
+     160,
+     140
+    ],
+    153,
+    0.28
+   ]
+  },
+  "before_mobile": {
+   "top": [
+    [
+     40,
+     95,
+     165
+    ],
+    214,
+    0.75
+   ],
+   "upper-mid": [
+    [
+     45,
+     117,
+     181
+    ],
+    208,
+    0.75
+   ],
+   "lower-mid": [
+    [
+     98,
+     157,
+     152
+    ],
+    175,
+    0.38
+   ],
+   "bottom": [
+    [
+     110,
+     138,
+     109
+    ],
+    119,
+    0.21
+   ]
+  },
+  "after_desktop": {
+   "top": [
+    [
+     37,
+     128,
+     178
+    ],
+    201,
+    0.79
+   ],
+   "upper-mid": [
+    [
+     51,
+     150,
+     176
+    ],
+    192,
+    0.71
+   ],
+   "lower-mid": [
+    [
+     102,
+     181,
+     159
+    ],
+    163,
+    0.44
+   ],
+   "bottom": [
+    [
+     101,
+     156,
+     136
+    ],
+    159,
+    0.35
+   ]
+  },
+  "after_mobile": {
+   "top": [
+    [
+     37,
+     106,
+     151
+    ],
+    204,
+    0.75
+   ],
+   "upper-mid": [
+    [
+     51,
+     135,
+     158
+    ],
+    193,
+    0.68
+   ],
+   "lower-mid": [
+    [
+     101,
+     166,
+     133
+    ],
+    150,
+    0.39
+   ],
+   "bottom": [
+    [
+     109,
+     140,
+     104
+    ],
+    111,
+    0.26
+   ]
+  }
+ },
+ "shaft": {
+  "before": {
+   "tag": "before",
+   "desktop": {
+    "meanDeltaL": 6.08,
+    "pctPixelsGt3": 66.6,
+    "maxDeltaL": 36,
+    "rows8": [
+     6657,
+     22467,
+     25178,
+     24923,
+     24257,
+     24173,
+     22637,
+     20096
+    ],
+    "cols8": [
+     27193,
+     27945,
+     25909,
+     27502,
+     27588,
+     23868,
+     7642,
+     2741
+    ],
+    "shaftsActive": 28,
+    "tier": "high",
+    "shafts": 28,
+    "shaftsVisible": 28,
+    "state": {
+     "started": true,
+     "pitch": 0.24,
+     "yaw": -1.571,
+     "dist": 6.65,
+     "foY": 1.47,
+     "camPos": [
+      -6.1,
+      4.65,
+      0
+     ],
+     "player": [
+      0,
+      1.6,
+      0
+     ],
+     "tier": "high",
+     "uRays": 0.86,
+     "uSat": 1.48,
+     "uCaust": 1.2,
+     "shafts": 28,
+     "shaftsVisible": 28,
+     "fish": 9,
+     "depth": {
+      "y": 1.6,
+      "fogHex": "#1f9ce8",
+      "fogDensity": 0.0029957894736842103,
+      "uFogCol": [
+       0.02795328,
+       0.17757952,
+       0.34132723200000004
+      ],
+      "exposure": 1.38948608,
+      "sun": 2.73397312
+     }
+    }
+   },
+   "errors": [],
+   "mobile": {
+    "meanDeltaL": 1.23,
+    "pctPixelsGt3": 17.4,
+    "maxDeltaL": 19,
+    "rows8": [
+     0,
+     472,
+     1336,
+     1970,
+     2173,
+     1900,
+     1129,
+     190
+    ],
+    "cols8": [
+     4419,
+     3221,
+     1418,
+     45,
+     47,
+     20,
+     0,
+     0
+    ],
+    "shaftsActive": 10,
+    "tier": "medium",
+    "shafts": 16,
+    "shaftsVisible": 10,
+    "state": {
+     "started": true,
+     "pitch": 0.24,
+     "yaw": -1.571,
+     "dist": 5.4,
+     "foY": 1.54,
+     "camPos": [
+      -4.87,
+      4.42,
+      0
+     ],
+     "player": [
+      0,
+      1.6,
+      0
+     ],
+     "tier": "medium",
+     "uRays": 0.38,
+     "uSat": 1.38,
+     "uCaust": 0.98,
+     "shafts": 16,
+     "shaftsVisible": 10,
+     "fish": 9,
+     "depth": {
+      "y": 1.6,
+      "fogHex": "#1f9ce8",
+      "fogDensity": 0.0029957894736842103,
+      "uFogCol": [
+       0.02795328,
+       0.17757952,
+       0.34132723200000004
+      ],
+      "exposure": 1.38948608,
+      "sun": 2.73397312
+     }
+    }
+   }
+  },
+  "after": {
+   "tag": "after",
+   "desktop": {
+    "meanDeltaL": 5.28,
+    "pctPixelsGt3": 76.6,
+    "maxDeltaL": 58,
+    "rows8": [
+     27359,
+     30098,
+     30669,
+     28175,
+     24238,
+     22316,
+     17920,
+     15405
+    ],
+    "cols8": [
+     26155,
+     23530,
+     25886,
+     26092,
+     30119,
+     27329,
+     19114,
+     17955
+    ],
+    "shaftsActive": 28,
+    "tier": "high",
+    "shafts": 28,
+    "shaftsVisible": 28,
+    "state": {
+     "started": true,
+     "pitch": 0.3,
+     "yaw": -1.571,
+     "dist": 6.97,
+     "foY": 1.54,
+     "camPos": [
+      -6.18,
+      5.2,
+      0
+     ],
+     "player": [
+      0,
+      1.6,
+      0
+     ],
+     "tier": "high",
+     "uRays": 0.86,
+     "uSat": 1.56,
+     "uCaust": 1.2,
+     "shafts": 28,
+     "shaftsVisible": 28,
+     "fish": 9,
+     "depth": {
+      "y": 1.6,
+      "fogHex": "#20b9c8",
+      "fogDensity": 0.0029957894736842103,
+      "uFogCol": [
+       0.023962624000000002,
+       0.211495424,
+       0.24557952
+      ],
+      "exposure": 1.38948608,
+      "sun": 2.73397312
+     }
+    }
+   },
+   "errors": [],
+   "mobile": {
+    "meanDeltaL": 3.1,
+    "pctPixelsGt3": 40.3,
+    "maxDeltaL": 30,
+    "rows8": [
+     0,
+     2257,
+     3081,
+     4226,
+     4933,
+     4493,
+     2251,
+     1
+    ],
+    "cols8": [
+     3210,
+     2617,
+     4023,
+     3859,
+     3923,
+     3027,
+     583,
+     0
+    ],
+    "shaftsActive": 10,
+    "tier": "medium",
+    "shafts": 16,
+    "shaftsVisible": 10,
+    "state": {
+     "started": true,
+     "pitch": 0.3,
+     "yaw": -1.571,
+     "dist": 5.58,
+     "foY": 1.62,
+     "camPos": [
+      -4.83,
+      4.87,
+      0
+     ],
+     "player": [
+      0,
+      1.6,
+      0
+     ],
+     "tier": "medium",
+     "uRays": 0.38,
+     "uSat": 1.45,
+     "uCaust": 0.98,
+     "shafts": 16,
+     "shaftsVisible": 10,
+     "fish": 8,
+     "depth": {
+      "y": 1.6,
+      "fogHex": "#20b9c8",
+      "fogDensity": 0.0029957894736842103,
+      "uFogCol": [
+       0.023962624000000002,
+       0.211495424,
+       0.24557952
+      ],
+      "exposure": 1.38948608,
+      "sun": 2.73397312
+     }
+    }
+   }
+  }
+ },
+ "audit": {
+  "tag": "after",
+  "desktop": [
+   {
+    "pct": 12.59,
+    "dL": 0.811,
+    "max": 6,
+    "bbox": [
+     0.43,
+     0.1,
+     0.92,
+     1.0
+    ],
+    "i": 14,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 11.19,
+    "dL": 0.981,
+    "max": 18,
+    "bbox": [
+     0.23,
+     0.0,
+     0.73,
+     0.84
+    ],
+    "i": 0,
+    "pool": false,
+    "hero": 1
+   },
+   {
+    "pct": 5.91,
+    "dL": 0.382,
+    "max": 11,
+    "bbox": [
+     0.09,
+     0.0,
+     0.5,
+     0.76
+    ],
+    "i": 2,
+    "pool": false,
+    "hero": 1
+   },
+   {
+    "pct": 5.35,
+    "dL": 0.56,
+    "max": 5,
+    "bbox": [
+     0.0,
+     0.05,
+     0.6,
+     0.8
+    ],
+    "i": 6,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 4.79,
+    "dL": 0.411,
+    "max": 7,
+    "bbox": [
+     0.35,
+     0.09,
+     0.65,
+     0.86
+    ],
+    "i": 27,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 4.59,
+    "dL": 0.321,
+    "max": 7,
+    "bbox": [
+     0.0,
+     0.05,
+     0.25,
+     0.87
+    ],
+    "i": 7,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 4.54,
+    "dL": 0.523,
+    "max": 10,
+    "bbox": [
+     0.7,
+     0.0,
+     1.0,
+     0.71
+    ],
+    "i": 4,
+    "pool": false,
+    "hero": 1
+   },
+   {
+    "pct": 1.24,
+    "dL": 0.158,
+    "max": 6,
+    "bbox": [
+     0.86,
+     0.16,
+     1.0,
+     1.0
+    ],
+    "i": 15,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.63,
+    "dL": 0.053,
+    "max": 4,
+    "bbox": [
+     0.0,
+     0.05,
+     0.11,
+     0.42
+    ],
+    "i": 25,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.54,
+    "dL": 0.068,
+    "max": 40,
+    "bbox": [
+     0.39,
+     0.71,
+     0.49,
+     0.82
+    ],
+    "i": 3,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.37,
+    "dL": 0.029,
+    "max": 15,
+    "bbox": [
+     0.25,
+     0.75,
+     0.39,
+     0.87
+    ],
+    "i": 1,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.31,
+    "dL": 0.019,
+    "max": 16,
+    "bbox": [
+     0.72,
+     0.71,
+     0.81,
+     0.81
+    ],
+    "i": 5,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 8,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 9,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 10,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 11,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 12,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 13,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 16,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 17,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 18,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 19,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 20,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 21,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 22,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 23,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 24,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.054,
+    "max": 3,
+    "bbox": [
+     0.39,
+     0.16,
+     0.4,
+     0.2
+    ],
+    "i": 26,
+    "pool": false,
+    "hero": 0
+   }
+  ],
+  "mobile": [
+   {
+    "pct": 18.76,
+    "dL": 1.196,
+    "max": 15,
+    "bbox": [
+     0.1,
+     0.14,
+     0.81,
+     0.74
+    ],
+    "i": 2,
+    "pool": false,
+    "hero": 1
+   },
+   {
+    "pct": 12.01,
+    "dL": 0.839,
+    "max": 11,
+    "bbox": [
+     0.24,
+     0.24,
+     0.81,
+     0.82
+    ],
+    "i": 4,
+    "pool": false,
+    "hero": 1
+   },
+   {
+    "pct": 8.12,
+    "dL": 0.547,
+    "max": 19,
+    "bbox": [
+     0.0,
+     0.29,
+     0.29,
+     0.84
+    ],
+    "i": 0,
+    "pool": false,
+    "hero": 1
+   },
+   {
+    "pct": 1.72,
+    "dL": 0.408,
+    "max": 4,
+    "bbox": [
+     0.0,
+     0.37,
+     0.74,
+     0.73
+    ],
+    "i": 6,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 1.66,
+    "dL": 0.133,
+    "max": 21,
+    "bbox": [
+     0.0,
+     0.79,
+     0.28,
+     0.87
+    ],
+    "i": 1,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 1.37,
+    "dL": 0.453,
+    "max": 4,
+    "bbox": [
+     0.56,
+     0.24,
+     0.99,
+     1.0
+    ],
+    "i": 11,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 1.25,
+    "dL": 0.097,
+    "max": 16,
+    "bbox": [
+     0.54,
+     0.77,
+     0.78,
+     0.85
+    ],
+    "i": 5,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 1.02,
+    "dL": 0.082,
+    "max": 16,
+    "bbox": [
+     0.2,
+     0.7,
+     0.46,
+     0.76
+    ],
+    "i": 3,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 7,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 8,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 9,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 10,
+    "pool": true,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 12,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 13,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 14,
+    "pool": false,
+    "hero": 0
+   },
+   {
+    "pct": 0.0,
+    "dL": 0.0,
+    "max": 0,
+    "bbox": null,
+    "i": 15,
+    "pool": false,
+    "hero": 0
+   }
+  ]
+ },
+ "fps": {
+  "before": {
+   "tag": "before",
+   "desktop": {
+    "fps": [
+     12.9,
+     11.4,
+     10.3,
+     14.0,
+     14.3,
+     12.1
+    ],
+    "median": 12.9,
+    "mean": 12.5,
+    "info": {
+     "meshes": 125,
+     "callsApprox": 150,
+     "trisApprox": 345148,
+     "q": {
+      "tier": "high",
+      "source": "url",
+      "pixelRatio": 1,
+      "uRays": 0.86,
+      "uDof": 1,
+      "uSat": 1.48,
+      "uCA": 1,
+      "uCaust": 1.2,
+      "beauty": {
+       "fish": 76,
+       "fishMax": 76,
+       "bubbles": 24,
+       "bubblesMax": 24,
+       "schools": 2
+      },
+      "shafts": 28,
+      "shaftsVisible": 28,
+      "envParticles": 340,
+      "envParticlesDrawn": 340,
+      "water": {
+       "tier": "high",
+       "grid": 96,
+       "micro": 3,
+       "cloud": 3,
+       "vertices": 9409,
+       "plane": 560,
+       "mobile": false
+      },
+      "basePR": 1,
+      "urlParam": "high",
+      "drawingBuffer": [
+       1280,
+       800
+      ],
+      "rtSize": [
+       1280,
+       800
+      ],
+      "viewport": [
+       1280,
+       800
+      ],
+      "devicePixelRatio": 1
+     },
+     "dpr": 1
+    },
+    "errors": []
+   },
+   "mobile": {
+    "fps": [
+     13.5,
+     15.1,
+     12.8,
+     11.9,
+     13.4,
+     12.7
+    ],
+    "median": 13.4,
+    "mean": 13.2,
+    "info": {
+     "meshes": 93,
+     "callsApprox": 116,
+     "trisApprox": 177203,
+     "q": {
+      "tier": "medium",
+      "source": "url",
+      "pixelRatio": 0.8,
+      "uRays": 0.38,
+      "uDof": 0.6,
+      "uSat": 1.38,
+      "uCA": 0.5,
+      "uCaust": 0.98,
+      "beauty": {
+       "fish": 20,
+       "fishMax": 40,
+       "bubbles": 7,
+       "bubblesMax": 12,
+       "schools": 2
+      },
+      "shafts": 16,
+      "shaftsVisible": 10,
+      "envParticles": 180,
+      "envParticlesDrawn": 108,
+      "water": {
+       "tier": "medium",
+       "grid": 48,
+       "micro": 2,
+       "cloud": 2,
+       "vertices": 2401,
+       "plane": 560,
+       "mobile": true
+      },
+      "basePR": 1,
+      "urlParam": "medium",
+      "drawingBuffer": [
+       312,
+       675
+      ],
+      "rtSize": [
+       312,
+       675
+      ],
+      "viewport": [
+       390,
+       844
+      ],
+      "devicePixelRatio": 1
+     },
+     "dpr": 1
+    },
+    "errors": []
+   }
+  },
+  "after": {
+   "tag": "after",
+   "desktop": {
+    "fps": [
+     12.7,
+     9.2,
+     10.5,
+     11.6,
+     11.9,
+     14.1
+    ],
+    "median": 11.9,
+    "mean": 11.7,
+    "info": {
+     "meshes": 130,
+     "callsApprox": 150,
+     "trisApprox": 382209,
+     "q": {
+      "tier": "high",
+      "source": "url",
+      "pixelRatio": 1,
+      "uRays": 0.86,
+      "uDof": 1,
+      "uSat": 1.56,
+      "uCA": 1,
+      "uCaust": 1.2,
+      "beauty": {
+       "fish": 76,
+       "fishMax": 76,
+       "bubbles": 24,
+       "bubblesMax": 24,
+       "schools": 2
+      },
+      "shafts": 28,
+      "shaftsVisible": 28,
+      "envParticles": 340,
+      "envParticlesDrawn": 340,
+      "water": {
+       "tier": "high",
+       "grid": 96,
+       "micro": 3,
+       "cloud": 3,
+       "vertices": 9409,
+       "plane": 560,
+       "mobile": false
+      },
+      "basePR": 1,
+      "urlParam": "high",
+      "drawingBuffer": [
+       1280,
+       800
+      ],
+      "rtSize": [
+       1280,
+       800
+      ],
+      "viewport": [
+       1280,
+       800
+      ],
+      "devicePixelRatio": 1
+     },
+     "dpr": 1
+    },
+    "errors": []
+   },
+   "mobile": {
+    "fps": [
+     12.8,
+     12.0,
+     12.5,
+     14.5,
+     14.7,
+     13.7
+    ],
+    "median": 13.7,
+    "mean": 13.4,
+    "info": {
+     "meshes": 90,
+     "callsApprox": 109,
+     "trisApprox": 159456,
+     "q": {
+      "tier": "medium",
+      "source": "url",
+      "pixelRatio": 0.8,
+      "uRays": 0.38,
+      "uDof": 0.6,
+      "uSat": 1.45,
+      "uCA": 0.5,
+      "uCaust": 0.98,
+      "beauty": {
+       "fish": 20,
+       "fishMax": 40,
+       "bubbles": 7,
+       "bubblesMax": 12,
+       "schools": 2
+      },
+      "shafts": 16,
+      "shaftsVisible": 10,
+      "envParticles": 180,
+      "envParticlesDrawn": 108,
+      "water": {
+       "tier": "medium",
+       "grid": 48,
+       "micro": 2,
+       "cloud": 2,
+       "vertices": 2401,
+       "plane": 560,
+       "mobile": true
+      },
+      "basePR": 1,
+      "urlParam": "medium",
+      "drawingBuffer": [
+       312,
+       675
+      ],
+      "rtSize": [
+       312,
+       675
+      ],
+      "viewport": [
+       390,
+       844
+      ],
+      "devicePixelRatio": 1
+     },
+     "dpr": 1
+    },
+    "errors": []
+   }
+  }
+ },
+ "foreground": {
+  "desktop": {
+   "ring": [
+    6,
+    22
+   ],
+   "corridor": {
+    "x": [
+     -1,
+     12.5
+    ],
+    "hw": 3.6
+   },
+   "coral": 48,
+   "kelp": 4,
+   "errors": []
+  },
+  "mobile": {
+   "ring": [
+    6,
+    22
+   ],
+   "corridor": {
+    "x": [
+     -1,
+     12.5
+    ],
+    "hw": 3.6
+   },
+   "coral": 16,
+   "kelp": 1,
+   "errors": []
+  }
+ },
+ "extra": {
+  "low_desktop": {
+   "size": [
+    1280,
+    800
+   ],
+   "meanRGB": [
+    76.7,
+    135.5,
+    131.4
+   ],
+   "meanL": 122.7,
+   "stdL": 53.2,
+   "sat": 0.619,
+   "colorfulness": 74.1,
+   "nearWhite": 0.0001,
+   "bright240": 0.001,
+   "dark16": 0.0001,
+   "hueWarm": 0.022,
+   "hueGreen": 0.342,
+   "hueCyan": 0.258,
+   "hueBlue": 0.308,
+   "huePurple": 0.0
+  },
+  "low_mobile": {
+   "size": [
+    390,
+    844
+   ],
+   "meanRGB": [
+    82.1,
+    132.4,
+    126.0
+   ],
+   "meanL": 121.2,
+   "stdL": 51.3,
+   "sat": 0.585,
+   "colorfulness": 71.03,
+   "nearWhite": 0.0003,
+   "bright240": 0.0009,
+   "dark16": 0.0001,
+   "hueWarm": 0.054,
+   "hueGreen": 0.302,
+   "hueCyan": 0.259,
+   "hueBlue": 0.307,
+   "huePurple": 0.0
+  }
+ }
+}

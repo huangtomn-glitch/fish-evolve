@@ -1,0 +1,131 @@
+{
+ "tag": "after",
+ "desktop": {
+  "fps": [
+   12.7,
+   9.2,
+   10.5,
+   11.6,
+   11.9,
+   14.1
+  ],
+  "median": 11.9,
+  "mean": 11.7,
+  "info": {
+   "meshes": 130,
+   "callsApprox": 150,
+   "trisApprox": 382209,
+   "q": {
+    "tier": "high",
+    "source": "url",
+    "pixelRatio": 1,
+    "uRays": 0.86,
+    "uDof": 1,
+    "uSat": 1.56,
+    "uCA": 1,
+    "uCaust": 1.2,
+    "beauty": {
+     "fish": 76,
+     "fishMax": 76,
+     "bubbles": 24,
+     "bubblesMax": 24,
+     "schools": 2
+    },
+    "shafts": 28,
+    "shaftsVisible": 28,
+    "envParticles": 340,
+    "envParticlesDrawn": 340,
+    "water": {
+     "tier": "high",
+     "grid": 96,
+     "micro": 3,
+     "cloud": 3,
+     "vertices": 9409,
+     "plane": 560,
+     "mobile": false
+    },
+    "basePR": 1,
+    "urlParam": "high",
+    "drawingBuffer": [
+     1280,
+     800
+    ],
+    "rtSize": [
+     1280,
+     800
+    ],
+    "viewport": [
+     1280,
+     800
+    ],
+    "devicePixelRatio": 1
+   },
+   "dpr": 1
+  },
+  "errors": []
+ },
+ "mobile": {
+  "fps": [
+   12.8,
+   12.0,
+   12.5,
+   14.5,
+   14.7,
+   13.7
+  ],
+  "median": 13.7,
+  "mean": 13.4,
+  "info": {
+   "meshes": 90,
+   "callsApprox": 109,
+   "trisApprox": 159456,
+   "q": {
+    "tier": "medium",
+    "source": "url",
+    "pixelRatio": 0.8,
+    "uRays": 0.38,
+    "uDof": 0.6,
+    "uSat": 1.45,
+    "uCA": 0.5,
+    "uCaust": 0.98,
+    "beauty": {
+     "fish": 20,
+     "fishMax": 40,
+     "bubbles": 7,
+     "bubblesMax": 12,
+     "schools": 2
+    },
+    "shafts": 16,
+    "shaftsVisible": 10,
+    "envParticles": 180,
+    "envParticlesDrawn": 108,
+    "water": {
+     "tier": "medium",
+     "grid": 48,
+     "micro": 2,
+     "cloud": 2,
+     "vertices": 2401,
+     "plane": 560,
+     "mobile": true
+    },
+    "basePR": 1,
+    "urlParam": "medium",
+    "drawingBuffer": [
+     312,
+     675
+    ],
+    "rtSize": [
+     312,
+     675
+    ],
+    "viewport": [
+     390,
+     844
+    ],
+    "devicePixelRatio": 1
+   },
+   "dpr": 1
+  },
+  "errors": []
+ }
+}

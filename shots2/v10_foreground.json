@@ -1,0 +1,34 @@
+{
+ "desktop": {
+  "ring": [
+   6,
+   22
+  ],
+  "corridor": {
+   "x": [
+    -1,
+    12.5
+   ],
+   "hw": 3.6
+  },
+  "coral": 48,
+  "kelp": 4,
+  "errors": []
+ },
+ "mobile": {
+  "ring": [
+   6,
+   22
+  ],
+  "corridor": {
+   "x": [
+    -1,
+    12.5
+   ],
+   "hw": 3.6
+  },
+  "coral": 16,
+  "kelp": 1,
+  "errors": []
+ }
+}

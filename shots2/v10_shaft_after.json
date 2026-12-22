@@ -1,0 +1,134 @@
+{
+ "tag": "after",
+ "desktop": {
+  "meanDeltaL": 5.28,
+  "pctPixelsGt3": 76.6,
+  "maxDeltaL": 58,
+  "rows8": [
+   27359,
+   30098,
+   30669,
+   28175,
+   24238,
+   22316,
+   17920,
+   15405
+  ],
+  "cols8": [
+   26155,
+   23530,
+   25886,
+   26092,
+   30119,
+   27329,
+   19114,
+   17955
+  ],
+  "shaftsActive": 28,
+  "tier": "high",
+  "shafts": 28,
+  "shaftsVisible": 28,
+  "state": {
+   "started": true,
+   "pitch": 0.3,
+   "yaw": -1.571,
+   "dist": 6.97,
+   "foY": 1.54,
+   "camPos": [
+    -6.18,
+    5.2,
+    0
+   ],
+   "player": [
+    0,
+    1.6,
+    0
+   ],
+   "tier": "high",
+   "uRays": 0.86,
+   "uSat": 1.56,
+   "uCaust": 1.2,
+   "shafts": 28,
+   "shaftsVisible": 28,
+   "fish": 9,
+   "depth": {
+    "y": 1.6,
+    "fogHex": "#20b9c8",
+    "fogDensity": 0.0029957894736842103,
+    "uFogCol": [
+     0.023962624000000002,
+     0.211495424,
+     0.24557952
+    ],
+    "exposure": 1.38948608,
+    "sun": 2.73397312
+   }
+  }
+ },
+ "errors": [],
+ "mobile": {
+  "meanDeltaL": 3.1,
+  "pctPixelsGt3": 40.3,
+  "maxDeltaL": 30,
+  "rows8": [
+   0,
+   2257,
+   3081,
+   4226,
+   4933,
+   4493,
+   2251,
+   1
+  ],
+  "cols8": [
+   3210,
+   2617,
+   4023,
+   3859,
+   3923,
+   3027,
+   583,
+   0
+  ],
+  "shaftsActive": 10,
+  "tier": "medium",
+  "shafts": 16,
+  "shaftsVisible": 10,
+  "state": {
+   "started": true,
+   "pitch": 0.3,
+   "yaw": -1.571,
+   "dist": 5.58,
+   "foY": 1.62,
+   "camPos": [
+    -4.83,
+    4.87,
+    0
+   ],
+   "player": [
+    0,
+    1.6,
+    0
+   ],
+   "tier": "medium",
+   "uRays": 0.38,
+   "uSat": 1.45,
+   "uCaust": 0.98,
+   "shafts": 16,
+   "shaftsVisible": 10,
+   "fish": 8,
+   "depth": {
+    "y": 1.6,
+    "fogHex": "#20b9c8",
+    "fogDensity": 0.0029957894736842103,
+    "uFogCol": [
+     0.023962624000000002,
+     0.211495424,
+     0.24557952
+    ],
+    "exposure": 1.38948608,
+    "sun": 2.73397312
+   }
+  }
+ }
+}
