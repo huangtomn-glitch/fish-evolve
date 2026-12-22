@@ -939,3 +939,50 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 翻车鲀舵鳍波浪缘是 `shape` 5 点三瓣近似（非真实舵鳍的细碎波缘）；金枪鱼尾柄侧突（caudal keel）未做。
 - 未做：红笛鲷/青点鹦嘴鱼/新月锦鱼/青蟹/对虾等 T1 表里的其余「中等不符」项（本轮只按要求做到 P0 + 上列 P1）；`tools/species_audit.py` 的审核表（t1）未重跑（其 2H 取 builder 的 `H`，若要出 r6 复核表可另跑 `python3 tools/species_audit.py --out shots2/r6_species_audit.md`）。
 - 文件：`tools/blender/build_fish.py`、`tools/blender/build_fish_more.py`、`tools/blender/build_exotic.py`、`tools/r6_species_shots.py`（新）、`assets/fish/*.glb`（11）、`assets/fish_m/*.glb`（11）、`assets/fish_xs/*.glb`（11）、`assets/fish/build_report.json`、`assets/fish/build_report_exotic.json`、`tests/report*.{md,json}`、`README.md`；preview/烘焙贴图 33 张（11×3+preview）本地生成（gitignore）；实拍 `shots2/r6_*_{before,after}.png`（gitignore）。
+
+## r4：8 种掠食鱼牙齿/口腔重做（分支 fish/r4，已合并进 main v6.3；合并分支 fish/mrg1）
+
+> 合并背景：r4 基于 v6.2（r6 之前），与 r6（物种外形重做）在 grouper 配置、4 个 GLB（grouper / hammerhead / shark / whaleshark × fish/fish_m/fish_xs）与 fish.js 上冲突。
+> 解决原则：**r6 的体型/物种特征全保留 + r4 的牙/口腔系统全保留**，按 r6 体高同比缩放 grouper 的 r4 口腔绝对尺寸。
+
+### 1) 冲突解决
+
+- `tools/blender/build_fish.py`（1 处冲突，grouper SPECIES）：取 r6 的 `H=0.134`（2H 0.268）/`hprof`/`scales`/`bump_dist`/`ll`/`mouth`（dz −0.150 等，已按 H 缩放）/`feat`（豹纹 dots）/`fin_rays=11`/`tail_rays=12`；`maw` 取 r4 细齿带 `type=band`（上 16 / 下 15，4 三角/颗，唇带口腔袋），绝对尺寸按 r6 体高 ×0.64 缩放（hu 0.010、hl 0.017、th 0.0075、tw 0.0032、tt 0.0016 等）。其余 r4 改动（新 `build_mouth_geo` 6 行闭合唇带壳、`_mouth_teeth`/`add_tooth`/`mcomp_y`、`prepare_cfg` 的 `x1`、`bake_channel(cage=)`、`paint_mouth_bake`、MAT_KEYS 的 tooth/maw 材质与更暗的口腔色）全部保留。
+- `tools/blender/build_fish_more.py`：自动合并成功 —— r6 的 5 鳃裂/体型（hammerhead/whaleshark 等）与 r4 的 5 种 maw（angler fang 10/9+犬齿、barracuda tri、hammerhead tri + 喉部 `x1=0.390`、whaleshark tri、orca cone 9/8）同时存在。
+- `fish.js`（1 处冲突）：合并成 `_tj = abs(_jaw) > 0.5 ? 1 : 0` 的牙/口腔刚性随颌（`mix(_jlo/_jup, ±_qa, _tj)`）+ r7 颏部弧形系数 `_jfr`（`transformed.y -= _jloW*uJawAmp*uJaw*(0.78+0.34*_jfr)`）；r5 体波/胸鳍、r7 `uBite` 全部保留。`node --check` OK。
+- `min/fish.js`：`sh tools/minify.sh` 重压（STATIC-008 terser 重压逐字节一致）。
+- `assets/fish/build_report.json`：取 main 的 25 种报告后由重建的 8 种条目覆盖（仍 25 条）。
+- `tools/r4_check.py`：修 `measure()` 闭口分支引用未定义 `mn/mx/R/B/L/m` 的 NameError（改为与张口同一裁切口径）。
+
+### 2) 资产重建（8 种 × fish / fish_m / fish_xs）
+
+`build_fish.py -- shark grouper lionfish`、`build_fish_more.py -- angler barracuda hammerhead whaleshark orca`（全量 1024 贴图 / 8 采样 / 32 采样 preview），`make_lite_glb.py --kind <8>` 生 fish_m（512 PNG）、`--size 256 --encode jpeg --out assets/fish_xs` 生 fish_xs（256 JPEG）。
+
+| kind | hi tris | lo tris | lo verts | mouth_tris | glb MB |
+|---|---|---|---|---|---|
+| shark | 83224 | 5880 | 3188 | 408 | 2.60 |
+| hammerhead | 85864 | 5880 | 3154 | 360 | 2.64 |
+| whaleshark | 83224 | 5880 | 3188 | 408 | 2.64 |
+| barracuda | 62696 | 4896 | 2608 | 616 | 2.80 |
+| angler | 61596 | 4944 | 2756 | 492 | 2.65 |
+| grouper | 62488 | 4688 | 2576 | 408 | 2.35 |
+| lionfish | 57556 | 4396 | 2390 | 340 | 3.16 |
+| orca | 45348 | 3932 | 2104 | 548 | 2.07 |
+
+- `check_glb.py assets/fish/*.glb` **34/34 OK**；`make_lite_glb --check --all` **34/34**（fish_m 33.5MB）；`--check --all --size 256 --encode jpeg --out assets/fish_xs` **34/34**（fish_xs 11.4MB）。
+
+### 3) r4 牙验证（r6 体型上）
+
+- 材质射线扫描 `tools/r4_scan.py`（Blender，低模，闭口 uJaw 0 / 张口 0.95，`shots2/r4_scan.json`）：闭口 tooth **8/8 全 0.00%**（不外露）；张口 tooth%：shark 1.08、hammerhead 2.06、whaleshark 1.33、barracuda 3.31、angler 5.67、grouper 2.92、lionfish 1.19、orca 4.83（cols 16/23/14/18/56/27/18/39）——**8/8 在 1–6%**。
+- 真实页面 `tools/r4_check.py`（index.html?q=high，1440×900，glb ready 34/0，console/page errs **0/0**）：shark 张口 45° `teethPct=2.027%`、rowRatio 15.3 PASS（侧视投影 0.254%，牙薄被投影压到 <1%）；barracuda / angler / lionfish 两视角均 PASS；hammerhead o45 0.816%、grouper 侧视 0.907%、whaleshark 侧视 0.346%、orca 侧视 0.796% 落在 1% 门槛下（判读以几何射线扫描为准）。grouper 缩放后开口仍露齿（q45 1.449%、scan 2.92%）。
+- `tests/run_tests.py --fast`：**28/28 PASS**（282.7s；含 STATIC-001..016、COMBAT-001 uJaw、COMBAT-003 j1 六种鱼 uJaw/uBite 独立 uniform、ASSET-001、WORLD-008）。
+
+### 4) 文件
+
+`tools/blender/build_fish.py`、`tools/blender/build_fish_more.py`、`fish.js`、`min/fish.js`、`tools/r4_check.py`（新，含闭口测量修复）、`tools/r4_scan.py`（新）、`assets/fish/{build_report.json + 8 glb}`、`assets/fish_m/*.glb`（8）、`assets/fish_xs/*.glb`（8）、`tests/report*.{md,json}`、`README.md`。
+
+### 5) 未做/限制（合并）
+
+- r4_check 的侧视投影口径下 5 种鱼 <1%（hammerhead/grouper/whaleshark/orca/shark 的 side 或 q45 其一），未调牙尺寸去迎合该视角度量；射线扫描 8/8 满足闭口 0% / 张口 1–6%。r4 原工具闭口分支有 NameError 从未产出 r4_check.json，故无 r4 分支旧数可对照。
+- 其余 26 种无 `maw` 的鱼未重烘（r4 改动只经 `cfg["maw"]` / mouth_mi 门控影响这 8 种；r6 已重烘的 11 种保留）。
+- hammerhead / whaleshark 合并后 lo_tris 5880（r6 五鳃裂 + r4 牙，Decimate 保险在 5880）；r4 原资产为 3 鳃裂版本。

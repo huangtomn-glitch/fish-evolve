@@ -463,7 +463,8 @@ SPECIES = {
         "mouth": {"xc": 0.330, "dz": -0.150, "rise": 0.026, "k": 0.62, "sigma": 0.015,
                   "lip": 0.0050, "lip_off": 0.020, "lip_sigma": 0.011, "w": 0.0095, "t_ext": 1.32,
                   "col": srgb(0.09, 0.05, 0.035)},
-        "maw": {"n_up": 7, "n_lo": 6, "th": 0.026, "tr": 0.0075, "hu": 0.0045, "hl": 0.018, "t1": 0.90},
+        # r4：细齿带（小齿密排，4 边小锥 4 三角）+ 唇带口腔袋；绝对尺寸随 r6 体高 ×0.64（H 0.215→0.134），齿数/类型不变
+        "maw": {"type": "band", "hu": 0.010, "hl": 0.017, "ov_u": 0.0013, "ov_l": 0.0013, "ug": 0.0013, "lg": 0.0013, "ut": 0.012, "lt": 0.013, "lipy": 0.975, "gumy": 0.7, "backy": 0.44, "nst": 8, "wpow": 0.5, "n_up": 16, "n_lo": 15, "th": 0.0075, "tw": 0.0032, "tt": 0.0016, "t0": 0.06, "t1": 0.95, "alt": 0.85, "stagger": 0.5, "fwd": 0.1, "lean": 0.08, "mid": 0.0, "size_min": 0.45, "th_lo": 0.9},
         "fin_alpha": 0.90, "fin_rays": 11, "tail_rays": 12,
         "cam": (1.48, -1.28, 0.42),
     },
@@ -506,7 +507,8 @@ SPECIES = {
         "mouth": {"xc": 0.325, "dz": -0.075, "rise": 0.022, "k": 0.55, "sigma": 0.010,
                   "lip": 0.005, "lip_off": 0.018, "lip_sigma": 0.010, "w": 0.0075, "t_ext": 1.28,
                   "col": srgb(0.16, 0.06, 0.04)},
-        "maw": {"n_up": 6, "n_lo": 5, "th": 0.036, "tr": 0.009, "hu": 0.006, "hl": 0.021, "t1": 0.88},
+        # r4：细齿带（更小更密）
+        "maw": {"type": "band", "hu": 0.01, "hl": 0.014, "ov_u": 0.002, "ov_l": 0.002, "ug": 0.002, "lg": 0.002, "ut": 0.01, "lt": 0.01, "lipy": 0.975, "gumy": 0.7, "backy": 0.44, "nst": 7, "wpow": 0.5, "n_up": 13, "n_lo": 12, "th": 0.008, "tw": 0.0036, "tt": 0.002, "t0": 0.08, "t1": 0.95, "alt": 0.85, "stagger": 0.5, "fwd": 0.1, "lean": 0.08, "mid": 0.0, "size_min": 0.45},
         "fin_alpha": 0.86, "fin_rays": 12, "tail_rays": 11,
         "cam": (1.62, -1.22, 0.44),
     },
@@ -617,11 +619,12 @@ SPECIES = {
         "scales": {"sx": 0.07, "sz": 0.06, "ax": 1.0, "az": 1.0, "pow": 0.8},
         "rough": (0.52, 0.30), "bump_dist": 0.0012,
         "ll": {"off": 0.03, "col": srgb(0.66, 0.72, 0.78), "core": srgb(0.36, 0.44, 0.52)},
-        # m3：口裂加长到体长 13%（0.415→0.350，口角在眼 0.385 下方）+ 真实口部（口腔带 maw + 上下颌尖牙）
-        "mouth": {"xc": 0.350, "dz": -0.105, "rise": 0.022, "k": 0.58, "sigma": 0.012,
+        # r4：口裂压到吻部腹面（dz −0.105→−0.136、rise −0.014：吻端 −0.62 半高 → 口角 −0.37 半高，低弧沿腹缘）
+        #     + 三角密排牙（每侧上 13 下 12，交错，宽底薄三角扁锥）+ 唇带口腔袋（闭口全包住）
+        "mouth": {"xc": 0.350, "dz": -0.136, "rise": -0.014, "k": 0.58, "sigma": 0.012,
                   "lip": 0.005, "lip_off": 0.020, "lip_sigma": 0.010, "w": 0.010, "t_ext": 1.28,
                   "col": srgb(0.10, 0.05, 0.05)},
-        "maw": {"n_up": 8, "n_lo": 7, "th": 0.050, "tr": 0.013, "hu": 0.007, "hl": 0.021, "t1": 0.92},
+        "maw": {"type": "tri", "hu": 0.021, "hl": 0.02, "ov_u": 0.003, "ov_l": 0.003, "ug": 0.003, "lg": 0.003, "ut": 0.014, "lt": 0.014, "lipy": 0.975, "gumy": 0.7, "backy": 0.42, "nst": 8, "wpow": 0.5, "n_up": 16, "n_lo": 15, "th": 0.020, "tw": 0.0030, "tt": 0.0024, "t0": 0.04, "t1": 0.95, "alt": 0.78, "stagger": 0.5, "fwd": 0.14, "lean": 0.1, "mid": 0.0, "midk": 0.62, "size_min": 0.42, "th_lo": 0.92},
         "fin_alpha": 0.90, "fin_rays": 7, "tail_rays": 9,
         "cam": (1.58, -1.24, 0.42),
     },
@@ -689,10 +692,11 @@ def prepare_cfg(cfg):
     # 嘴：口裂中线 z_line(x) = zm + slope*(x - x1) + rise * t^1.8，t=(x1-x)/L
     m = cfg["mouth"]
     xc = m["xc"]
-    zm = bz(x1, cfg) + m["dz"] * H
-    slope = (bz(xc, cfg) - bz(x1, cfg)) / (xc - x1)
+    x1m = m.get("x1", x1)          # 可选：口裂前端不在吻尖（锤头鲨口在横梁后 → x1=0.39）
+    zm = bz(x1m, cfg) + m["dz"] * H
+    slope = (bz(xc, cfg) - bz(x1m, cfg)) / (xc - x1m)
     m["p"] = {
-        "x1": x1, "xc": xc, "L": x1 - xc, "zm": zm, "slope": slope,
+        "x1": x1m, "xc": xc, "L": x1m - xc, "zm": zm, "slope": slope,
         "rise": m["rise"], "k": m["k"], "sigma": m["sigma"], "lip": m["lip"],
         "lip_off": m["lip_off"], "lip_sigma": m["lip_sigma"], "w": m["w"],
         "t_ext": m.get("t_ext", 1.30), "col": m["col"],
@@ -1175,7 +1179,7 @@ def apply_mouth_geo(obj, cfg):
     me.update()
 
 
-# ----------------------------------------------------------------------------- m3：掠食者真实口部（口腔带 + 尖牙）
+# ----------------------------------------------------------------------------- r4：掠食者真实口部（唇带 + 口腔袋 + 牙列）
 
 def maw_zline(mp, x):
     """口裂中线 zl(x)（与 apply_mouth_geo / 体表材质 / fish.js 顶点着色器同一公式）。"""
@@ -1184,91 +1188,251 @@ def maw_zline(mp, x):
     return mp["zm"] + mp["slope"] * (x - x1) + mp["rise"] * (t ** 1.8)
 
 
+def mcomp_y(x, z, cfg):
+    """口裂压形后的体表侧向半宽（与 apply_mouth_geo 同一公式；唇带外缘贴唇脊用）。"""
+    mp = cfg["mouth"]["p"]
+    x1, xc, L = mp["x1"], mp["xc"], mp["L"]
+    surf = ysurf(x, z, cfg) if x <= x1 else ysurf(x1, z, cfg) * (0.22 + 0.78 * clamp((x1 + 0.012 - x) / 0.012, 0.0, 1.0))
+    if x < xc - 0.006:
+        return surf
+    t = clamp((x1 - x) / L, 0.0, 1.0)
+    s = z - maw_zline(mp, x)
+    fade = max(0.0, 1.0 - t * t) ** 1.35
+    y2 = surf * (1.0 - mp["k"] * math.exp(-(s / mp["sigma"]) ** 2) * fade)
+    gu = math.exp(-((s - mp["lip_off"]) / mp["lip_sigma"]) ** 2)
+    gl = math.exp(-((s + mp["lip_off"] * 0.92) / (mp["lip_sigma"] * 0.9)) ** 2)
+    lipd = mp["lip"] * (gu + 0.5 * gl) * fade
+    ny, nz = y2, z - bz(x, cfg)
+    nl = math.hypot(ny, nz) + 1e-9
+    return y2 + ny / nl * lipd
+
+
+def _newell(p):
+    nx = ny = nz = 0.0
+    n = len(p)
+    for i in range(n):
+        a, b = p[i], p[(i + 1) % n]
+        nx += (a[1] - b[1]) * (a[2] + b[2])
+        ny += (a[2] - b[2]) * (a[0] + b[0])
+        nz += (a[0] - b[0]) * (a[1] + b[1])
+    return nx, ny, nz
+
+
+def _orient_to(mb, k0, ref_of, away=False):
+    """把 [k0, len(mb.f)) 的面定向：away=False → 法向指向 ref_of(面心)；away=True → 背离。"""
+    for fi in range(k0, len(mb.f)):
+        idx = mb.f[fi]
+        p = [mb.v[i] for i in idx]
+        c = (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p), sum(q[2] for q in p) / len(p))
+        n = _newell(p)
+        r = ref_of(c)
+        d = n[0] * (r[0] - c[0]) + n[1] * (r[1] - c[1]) + n[2] * (r[2] - c[2])
+        if (d < 0.0) != away:
+            mb.f[fi] = tuple(reversed(idx))
+
+
+def add_tooth(mb, base, tip, rw, rt, jaw, mid=0.0, midk=0.62):
+    """一颗牙：底环 4 点（±rw 沿颌宽 x、±rt 唇舌向 y）→（可选 mid 处中环 ×midk）→ 牙尖；
+    无底盖（牙根埋进牙龈），面朝向按「背离牙轴」自动定向。4 边扁锥：mid=0 → 4 三角；mid>0 → 12 三角。"""
+    mb.cj = jaw
+    bx, by, bz_ = base
+    dx, dy, dz = tip[0] - bx, tip[1] - by, tip[2] - bz_
+    rings = []
+
+    def ring(frac, k):
+        cx, cy, cz = bx + dx * frac, by + dy * frac, bz_ + dz * frac
+        return [mb.vert((cx + rw * k, cy, cz)), mb.vert((cx, cy + rt * k, cz)),
+                mb.vert((cx - rw * k, cy, cz)), mb.vert((cx, cy - rt * k, cz))]
+
+    rings.append(ring(0.0, 1.0))
+    if mid > 0.0:
+        rings.append(ring(mid, midk))
+    tipi = mb.vert(tip)
+    k0 = len(mb.f)
+    for a, b in zip(rings[:-1], rings[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            mb.face((a[i], a[j], b[j], b[i]), "tooth")
+    last = rings[-1]
+    for i in range(4):
+        mb.face((last[i], last[(i + 1) % 4], tipi), "tooth")
+    ax = (bx + dx * 0.35, by + dy * 0.35, bz_ + dz * 0.35)
+    _orient_to(mb, k0, lambda c: ax, away=True)
+    mb.cj = 0.0
+
+
+def _mouth_shell_stitch(mb, p_front, p_corner, rows, mats, fd, k0, bverts):
+    """把一排 N 行站（rows[j][r]）与前后极点缝成闭合壳；fd 记录 (面号, 行带号) 供定向。
+    壳的「内部」= 口腔气腔：内壁面（maw）法向指向壳心；唇带前脸（body，行带 0 / 末带）法向背离壳心（朝外）。"""
+    ns = len(mats)                      # 行带数
+    nb = ns + 1                         # 行数
+    n = len(rows)
+    for r in range(ns):
+        fd.append((len(mb.f), r))
+        mb.face((p_front, rows[0][r], rows[0][r + 1]), mats[r])
+    for j in range(n - 1):
+        for r in range(ns):
+            fd.append((len(mb.f), r))
+            mb.face((rows[j][r], rows[j][r + 1], rows[j + 1][r + 1], rows[j + 1][r]), mats[r])
+    for r in range(ns):
+        fd.append((len(mb.f), r))
+        mb.face((rows[-1][r], p_corner, rows[-1][r + 1]), mats[r])
+    cx = sum(mb.v[i][0] for i in bverts) / len(bverts)
+    cy = sum(mb.v[i][1] for i in bverts) / len(bverts)
+    cz = sum(mb.v[i][2] for i in bverts) / len(bverts)
+    for fi, r in fd:
+        if fi < k0:
+            continue
+        idx = mb.f[fi]
+        p = [mb.v[i] for i in idx]
+        c = (sum(q[0] for q in p) / len(p), sum(q[1] for q in p) / len(p), sum(q[2] for q in p) / len(p))
+        nrm = _newell(p)
+        d = nrm[0] * (cx - c[0]) + nrm[1] * (cy - c[1]) + nrm[2] * (cz - c[2])
+        away = (r == 0 or r == ns - 1)
+        if (d < 0.0) != away:
+            mb.f[fi] = tuple(reversed(idx))
+
+
+def _mouth_teeth(mb, spec, W, geom, sgn_list=(1.0, -1.0)):
+    """牙列：沿口裂弧线 u∈[t0,t1] 分布；上颌（朝下，_jaw=−1）n_up 颗、下颌（朝上，_jaw=+1）n_lo 颗（错位 stagger）。
+    geom(u) → (x, zl, w, Y)；type：tri 三角扁锥 / fang 细长尖牙(+fangs 大犬齿) / band 细齿带 / cone 圆锥齿。"""
+    n_up, n_lo = spec.get("n_up", 8), spec.get("n_lo", 7)
+    th, tw, tt = spec.get("th", 0.04), spec.get("tw", 0.010), spec.get("tt", 0.0035)
+    t0, t1 = spec.get("t0", 0.06), spec.get("t1", 0.94)
+    stagger, alt = spec.get("stagger", 0.5), spec.get("alt", 0.72)
+    fwd, lean = spec.get("fwd", 0.14), spec.get("lean", 0.03)
+    mid_f, mid_k = spec.get("mid", 0.55), spec.get("midk", 0.60)
+    size_min = spec.get("size_min", 0.42)
+    fangs = set(spec.get("fangs", []))
+    fangs_lo = set(spec.get("fangs_lo", []))
+    fang_k = spec.get("fang_k", 1.9)
+    ty = spec.get("ty")
+    ug, lg = spec.get("ug"), spec.get("lg")
+    ov_u, ov_l = spec.get("ov_u", 0.005), spec.get("ov_l", 0.004)
+    toothy = spec.get("toothY", 1.020)
+    hu, hl = spec.get("hu", 0.01), spec.get("hl", 0.01)
+    hmax_u = 0.92 * (0.88 * ug + hl)      # 上牙根 s_b 到闭口下唇带外缘 -hl 的余量
+    hmax_l = 0.92 * (hu + 0.88 * lg)
+
+    def size_of(i, w, Y, fs):
+        k = size_min + (1.0 - size_min) * w
+        if i % 2 == 1:
+            k *= alt
+        if i in fs:
+            k = fang_k * (size_min + (1.0 - size_min) * w)
+        if ty:
+            k *= clamp(Y / ty, 0.30, 1.0)
+        return k
+
+    for sgn in sgn_list:
+        for i in range(n_up):
+            u = t0 + (t1 - t0) * (i + 0.5) / n_up
+            w = W(u)
+            if w < 0.08:
+                continue
+            x, zl, Y = geom(u)
+            if Y < spec.get("y_min", 0.0):
+                continue
+            k = size_of(i, w, Y, fangs)
+            s_b = (ov_u + 0.88 * (ug - ov_u)) * w
+            h = min(th * k, hmax_u * w)          # 牙尖闭口时不越出下唇带外缘（口裂越近极点越矮）
+            rt_e = min(tt * k, 0.028 * Y)         # 唇舌向厚度 ≤ 唇带内缘与口腔幕之间的夹层（≈0.038·Y0）
+            y_b = Y * toothy - rt_e               # 牙最靠外的一点藏在唇带（y≥0.993·Y0）后面、口腔幕（0.955·Y0）前面
+            add_tooth(mb, (x, sgn * y_b, zl + s_b),
+                      (x - fwd * h, sgn * (y_b - lean * h), zl + s_b - h),
+                      tw * k, rt_e, -1.0, mid=mid_f, midk=mid_k)
+        for i in range(n_lo):
+            u = t0 + (t1 - t0) * (i + 0.5 + stagger) / n_lo
+            w = W(u)
+            if w < 0.08:
+                continue
+            x, zl, Y = geom(u)
+            if Y < spec.get("y_min", 0.0):
+                continue
+            k = size_of(i, w, Y, fangs_lo)
+            s_b = (ov_l + 0.88 * (lg - ov_l)) * w
+            h = min(th * k * spec.get("th_lo", 0.94), hmax_l * w)
+            rt_e = min(tt * k, 0.028 * Y)
+            y_b = Y * (toothy - 0.004) - rt_e
+            add_tooth(mb, (x, sgn * y_b, zl - s_b),
+                      (x - fwd * h, sgn * (y_b - lean * h), zl - s_b + h),
+                      tw * k, rt_e, 1.0, mid=mid_f, midk=mid_k)
+    mb.cj = 0.0
+
+
 def build_mouth_geo(mb, cfg):
-    """掠食者真实口部（高/低模同一套几何；由 build_object 在 Subsurf 之后直接并入最终网格 → 尖牙保持锐利）：
-      · 口腔带 maw（maw 材质）：沿口裂线 zl(x) 贴在吻部体表外侧的窄带（上缘唇上 hu、下缘唇下 hl，向口角收窄）；
-        闭口 = 一道细暗缝；uJaw 张开时下缘随下颌下移（_jaw=+1）上缘留（_jaw=−1）→ 拉出暗红口腔。
-      · 尖牙 tooth（tooth 材质）：每侧 n_up 颗上牙（朝下，_jaw=−1）+ n_lo 颗下牙（朝上，_jaw=+1），
-        大小交替、牙尖略前探外翻。"""
+    """r4 掠食者真实口部（高/低模同一套几何；build_object 在 Subsurf 之后并入 → 牙/口腔保持锐利）。
+    闭合壳 = 每侧每站 6 行（沿口裂线 zl(x) 上 u 站，w(u)=sin(pi u)^wpow 向口角/吻端收拢）：
+      U0 上唇脊外缘（y=lip0·Y0，_jaw=0 随皮肤）→ U1 上唇内缘（探过口裂 −ov_u，盖住下唇，_jaw=−1）→ T_u 幕上缘
+      → T_l 幕下缘（_jaw=+1）→ L1 下唇内缘（探过口裂 +ov_l，藏在上唇带后，_jaw=+1）→ L0 下唇脊外缘（_jaw=0）。
+      · 行带 0 / 4 用 body 材质 = 唇带前脸：烘焙=皮肤同款口裂暗线 + 唇高光 → 闭口只看到皮肤色唇带（上下唇带互叠封住口裂）。
+      · 行带 1..3 用 maw 材质 = 上唇内壁 / 口腔幕（喉）/ 下唇内壁：闭口时全在唇带后面（只见一道暗缝）；
+        uJaw 张开 → 下颌行（_jaw=+1）下移 0.085·L、上颌行（_jaw=−1）微抬 → 幕拉成杏仁形暗腔（"口腔"），上下牙列同时露出来。
+      · 牙列 tooth（type：tri 三角扁锥 / fang 细长尖牙+大犬齿 / band 细齿带 / cone 圆锥齿）：
+        牙根在唇带后方（y=toothY·Y0 < 唇带 y，闭口被唇带盖住），牙尖朝口裂——闭口不露白，张口成排露出。
+    """
     mp = cfg["mouth"]["p"]
     spec = cfg["maw"]
     x1, xc, L = mp["x1"], mp["xc"], mp["L"]
-    H = cfg["H"]
-    hu, hl = spec.get("hu", 0.007), spec.get("hl", max(0.018, 0.13 * H))
-    ts = spec.get("ts", [-0.06, 0.0, 0.10, 0.22, 0.36, 0.52, 0.68, 0.84, 1.0])
-    capx = spec.get("cap", 0.012)          # 前端帽段长度（x1 以外，向鼻尖收拢）
-    out_k = spec.get("out_k", 1.015)
+    x1m = x1 + spec.get("cap", 0.0)
+    Lm = x1m - xc
+    hu, hl = spec["hu"], spec["hl"]
+    ov_u, ov_l = spec.get("ov_u", 0.003), spec.get("ov_l", 0.003)
+    c1, c2 = spec.get("c1", 0.0005), spec.get("c2", 0.0005)
+    lip0, lip1 = spec.get("lip0", 1.100), spec.get("lip1", 1.050)
+    lol0, lol1 = spec.get("lol0", 1.085), spec.get("lol1", 1.035)
+    curty = spec.get("curty", 0.970)
+    nst, wpow = spec.get("nst", 8), spec.get("wpow", 0.5)
     mb.cf = 0.0
-
-    def surf(x, z):
-        if x <= x1:
-            return ysurf(x, z, cfg)
-        cf = clamp((x1 + capx - x) / capx, 0.0, 1.0)
-        return ysurf(x1, z, cfg) * (0.22 + 0.78 * cf)   # 帽段：按帽长收窄（鼻尖附近留 0.22）
-
-    def tap(t):
-        return max(0.16, 1.0 - max(0.0, t) ** 2.4)      # 向口角收窄
-
-    for sgn in (1.0, -1.0):
-        top_ids, bot_ids = [], []
-        for t in ts:
-            x = x1 - t * L
-            z0 = maw_zline(mp, x)
-            hz = tap(t)
-            zt, zb = z0 + hu * hz, z0 - hl * hz
-            mb.cj = -1.0
-            top_ids.append(mb.vert((x, sgn * surf(x, zt) * out_k, zt)))
-            mb.cj = 1.0
-            bot_ids.append(mb.vert((x, sgn * surf(x, zb) * out_k, zb)))
-        mb.cj = 0.0
-        xf = x1 + capx * 0.98
-        tip_f = mb.vert((xf, 0.0, maw_zline(mp, xf)))
-        xc2 = xc - 0.012 * L
-        tip_c = mb.vert((xc2, sgn * surf(xc2, maw_zline(mp, xc2)) * out_k, maw_zline(mp, xc2)))
-
-        def face(ids):
-            mb.face(ids if sgn > 0 else ids[::-1], "maw")
-
-        n = len(ts)
-        face((top_ids[0], tip_f, bot_ids[0]))
-        for i in range(n - 1):
-            face((top_ids[i], bot_ids[i], bot_ids[i + 1], top_ids[i + 1]))
-        face((top_ids[n - 1], bot_ids[n - 1], tip_c))
-
-    # ---- 尖牙 ----
-    sides = spec.get("sides", 4)
-    th, tr = spec.get("th", 0.042), spec.get("tr", 0.011)
-    alt, t0, t1 = spec.get("alt", 0.62), spec.get("t0", 0.06), spec.get("t1", 0.90)
-    fwd, outk = spec.get("fwd", 0.30), spec.get("out", 0.06)
-
-    def tooth(bx, by, bz_, h, r0, jaw, up):
-        mb.cj = jaw
-        sx = 1.0 if up else -1.0
-        tip = (bx + fwd * h, by * (1.0 + outk * 0.6), bz_ + sx * h)
-        mid = (bx + fwd * h * 0.45, by * (1.0 + outk * 0.5), bz_ + sx * 0.55 * h)
-        add_cone_tube(mb, [(bx, by, bz_), mid, tip], [r0, r0 * 0.58, 0.0008], sides, "tooth", 0.0)
-
-    n_up, n_lo = spec.get("n_up", 7), spec.get("n_lo", 7)
-    for sgn in (1.0, -1.0):
-        for i in range(n_up):
-            t = t0 + (t1 - t0) * (i + 0.5) / n_up
-            x = x1 - t * L
-            z0 = maw_zline(mp, x)
-            hz = tap(t)
-            kb = 1.0 if (i % 2 == 0) else alt
-            h = th * kb * hz
-            zb = z0 + hu * hz * 0.45
-            tooth(x, sgn * surf(x, zb) * 0.985, zb, h, tr * kb * max(0.55, hz), -1.0, False)
-        for i in range(n_lo):
-            t = t0 + (t1 - t0) * (i + 0.30) / n_lo
-            x = x1 - t * L
-            z0 = maw_zline(mp, x)
-            hz = tap(t)
-            kb = 1.0 if (i % 2 == 0) else alt
-            h = th * kb * hz * 0.92
-            zb = z0 - hl * hz * 0.42
-            tooth(x, sgn * surf(x, zb) * 0.985, zb, h, tr * kb * max(0.55, hz), 1.0, True)
     mb.cj = 0.0
+
+    def W(u):
+        return max(0.0, math.sin(math.pi * clamp(u, 0.0, 1.0))) ** wpow
+
+    def y0f(x):
+        zl = maw_zline(mp, x)
+        if x <= x1:
+            return ysurf(x, zl, cfg)
+        return ysurf(x1, zl, cfg) * (0.22 + 0.78 * clamp((x1 + 0.012 - x) / 0.012, 0.0, 1.0))
+
+    cj_row = (0.0, -1.0, -1.0, 1.0, 1.0, 0.0)
+    mats = ["body", "maw", "maw", "maw", "body"]
+    for sgn in (1.0, -1.0):
+        k0 = len(mb.f)
+        fd, bverts = [], []
+
+        def pole(u):
+            x = x1m - u * Lm
+            mb.cj = 0.0
+            vi = mb.vert((x, sgn * y0f(x) * 0.995, maw_zline(mp, x)))
+            bverts.append(vi)
+            return vi
+
+        p_front, p_corner = pole(0.0), pole(1.0)
+        rows = []
+        for j in range(1, nst + 1):
+            u = j / (nst + 1.0)
+            x = x1m - u * Lm
+            zl = maw_zline(mp, x)
+            w = W(u)
+            Y = y0f(x)
+            zs = (zl + hu * w, zl - ov_u * w, zl + c1 * w, zl - c2 * w, zl + ov_l * w, zl - hl * w)
+            ys = (lip0 * Y, lip1 * Y, curty * Y, curty * Y, lol1 * Y, lol0 * Y)
+            row = []
+            for r in range(6):
+                mb.cj = cj_row[r]
+                vi = mb.vert((x, sgn * ys[r], zs[r]))
+                row.append(vi)
+                bverts.append(vi)
+            mb.cj = 0.0
+            rows.append(row)
+        _mouth_shell_stitch(mb, p_front, p_corner, rows, mats, fd, k0, bverts)
+
+    def geom(u):
+        x = x1m - u * Lm
+        return x, maw_zline(mp, x), y0f(x)
+
+    _mouth_teeth(mb, spec, W, geom)
 
 
 def merge_mouth(obj, mmb):
@@ -1762,9 +1926,9 @@ def make_hi_materials(cfg):
         "tail": make_fin_mat(cfg["name"] + "_tail_hi", pal.get("tail_stops", pal["fin_stops"]), cfg, rays=cfg.get("tail_rays", 11), rough=0.48),
         "eye": make_eye_mat(cfg["name"] + "_eye_hi", cfg),
         "ring": make_plain_mat(cfg["name"] + "_ring_hi", srgb(*cfg["ring"]), 0.34),
-        # m3 掠食者口部：奶白牙釉质 + 暗红口腔内壁（只被 tooth / maw 几何引用）
-        "tooth": make_plain_mat(cfg["name"] + "_tooth_hi", (0.88, 0.84, 0.70, 1.0), 0.30),
-        "maw": make_plain_mat(cfg["name"] + "_maw_hi", (0.19, 0.018, 0.022, 1.0), 0.84),
+        # r4 掠食者口部：奶白淡黄牙釉（rough 0.30）+ 暗紫红口腔内壁（不发光、深色）
+        "tooth": make_plain_mat(cfg["name"] + "_tooth_hi", (0.87, 0.83, 0.67, 1.0), 0.30),
+        "maw": make_plain_mat(cfg["name"] + "_maw_hi", (0.105, 0.012, 0.024, 1.0), 0.88),
     }
     return [mats[k] for k in MAT_KEYS]
 
@@ -1853,7 +2017,7 @@ def select_only(objs):
     bpy.context.view_layer.objects.active = objs[-1]
 
 
-def bake_channel(lo, hi, lo_mat, res, samples, bake_type, img_path, colorspace, pass_filter=None, margin=14):
+def bake_channel(lo, hi, lo_mat, res, samples, bake_type, img_path, colorspace, pass_filter=None, margin=14, cage=0.02):
     scene = bpy.context.scene
     img = bpy.data.images.new(os.path.basename(img_path), res, res, alpha=False)
     img.colorspace_settings.name = colorspace
@@ -1868,7 +2032,7 @@ def bake_channel(lo, hi, lo_mat, res, samples, bake_type, img_path, colorspace, 
     bk = scene.render.bake
     bk.use_selected_to_active = True
     bk.use_cage = False
-    bk.cage_extrusion = 0.02
+    bk.cage_extrusion = cage          # 口部薄的掠食者用 cfg["bake_cage"]（小 cage：牙不会被唇带挡成唇色）
     bk.max_ray_distance = 0.08
     bk.margin = margin
     bk.margin_type = "EXTEND"
@@ -1895,6 +2059,95 @@ def bake_channel(lo, hi, lo_mat, res, samples, bake_type, img_path, colorspace, 
     img.filepath = img_path
     img.reload()
     return dt
+
+
+def paint_mouth_bake(lo, paths, mouth_mi, tooth_col=(0.87, 0.83, 0.67), maw_col=(0.105, 0.012, 0.024),
+                     tooth_rough=0.30, maw_rough=0.88, tooth_up=0.55):
+    """把牙（tooth）/口腔内壁（maw）面的 UV 直接写入烘焙贴图（basecolor / roughness 平涂 + normal 写指定法线）。
+    为什么：selected-to-active 的 cage_extrusion 是全局 0.02，而牙/口腔藏在唇带后面仅 1~5‰ 处 → 射线起点越过唇带、
+    先打到唇带（body 材质）→ 牙被烘成唇色/皮肤色（游戏里张口牙不亮）。逐面 cage 设不了，所以这几个面直接平涂。
+    法线：牙面法线朝上抬 tooth_up（模型 +z = 背向）再写进切线空间法线贴图 → 张口时牙吃到顶光（太阳 0xfff3dc 在正上方），
+    不被「牙面朝下/朝侧 → 只有暗天底光」压成灰（实测不抬时 L≈110–160，抬后 L≥200 奶白）。"""
+    import numpy as np
+    me = lo.data
+    uv = me.uv_layers.active.data
+    V = [v.co.copy() for v in me.vertices]
+    up = Vector((0.0, 0.0, 1.0))
+    tris = []
+    for p in me.polygons:
+        mi = mouth_mi[p.index]
+        if mi not in (MI["tooth"], MI["maw"]):
+            continue
+        vi = [me.loops[li].vertex_index for li in p.loop_indices]
+        uvs = [tuple(uv[li].uv) for li in p.loop_indices]
+        nrm = Vector(p.normal)
+        for k in range(1, len(uvs) - 1):
+            tris.append((uvs[0], uvs[k], uvs[k + 1], mi, V[vi[0]], V[vi[k]], V[vi[k + 1]], nrm))
+    if not tris:
+        return
+    cols = {MI["tooth"]: (tooth_col, tooth_rough), MI["maw"]: (maw_col, maw_rough)}
+
+    def ts_normal(p0, p1, p2, u0, u1, u2, n_face, n_t):
+        """目标世界法线 n_t 在三角面 UV 切线空间里的坐标（切线基由面法线 n_face 正交化；T=+u、B=+v）。"""
+        e1, e2 = p1 - p0, p2 - p0
+        d1, d2 = Vector((u1[0] - u0[0], u1[1] - u0[1], 0.0)), Vector((u2[0] - u0[0], u2[1] - u0[1], 0.0))
+        det = d1.x * d2.y - d2.x * d1.y
+        if abs(det) < 1e-20:
+            return (0.0, 0.0, 1.0)
+        T = (e1 * d2.y - e2 * d1.y) / det
+        B = (e2 * d1.x - e1 * d2.x) / det
+        T = (T - n_face * n_face.dot(T))
+        B = (B - n_face * n_face.dot(B))
+        if T.length < 1e-12 or B.length < 1e-12:
+            return (0.0, 0.0, 1.0)
+        T.normalize(); B.normalize()
+        if (T.cross(B)).dot(n_face) < 0.0:      # 右手系：B 与 n×T 同侧
+            B = -B
+        return (n_t.dot(T), n_t.dot(B), n_t.dot(n_face))
+
+    def paint(path, kind):
+        im = bpy.data.images.load(path, check_existing=False)
+        w, h = im.size
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        for (u0, u1, u2, mi, p0, p1, p2, nrm) in tris:
+            col, rgh = cols[mi]
+            if kind == "normal":
+                if mi == MI["tooth"]:
+                    nn = (nrm + up * tooth_up)
+                    nn = nn.normalized() if nn.length > 1e-9 else nrm
+                    tx, ty, tz = ts_normal(p0, p1, p2, u0, u1, u2, nrm, nn)
+                    fill = np.array([0.5 + 0.5 * tx, 0.5 + 0.5 * ty, 0.5 + 0.5 * tz], dtype=np.float32)
+                    fill = np.clip(fill, 0.0, 1.0)
+                else:
+                    fill = np.array([0.5, 0.5, 1.0], dtype=np.float32)
+            elif kind == "rough":
+                fill = np.array([rgh, rgh, rgh], dtype=np.float32)
+            else:
+                fill = np.array(col, dtype=np.float32)
+            xs = (u0[0] * w, u1[0] * w, u2[0] * w)
+            ys = (u0[1] * h, u1[1] * h, u2[1] * h)
+            x0, x1 = int(np.floor(min(xs))) - 1, int(np.ceil(max(xs))) + 1
+            y0, y1 = int(np.floor(min(ys))) - 1, int(np.ceil(max(ys))) + 1
+            d = (u1[1] - u2[1]) * (u0[0] - u2[0]) + (u2[0] - u1[0]) * (u0[1] - u2[1])
+            if abs(d) < 1e-14:
+                continue
+            for yy in range(max(0, y0), min(h, y1 + 1)):
+                for xx in range(max(0, x0), min(w, x1 + 1)):
+                    fx, fy = (xx + 0.5) / w, (yy + 0.5) / h
+                    q = ((u1[1] - u2[1]) * (fx - u2[0]) + (u2[0] - u1[0]) * (fy - u2[1])) / d
+                    r = ((u2[1] - u0[1]) * (fx - u2[0]) + (u0[0] - u2[0]) * (fy - u2[1])) / d
+                    if q < -0.18 or r < -0.18 or (1.0 - q - r) < -0.18:
+                        continue
+                    a[yy, xx, 0:3] = fill
+        im.pixels.foreach_set(a.ravel())
+        im.filepath_raw = path
+        im.file_format = "PNG"
+        im.save()
+        bpy.data.images.remove(im)
+
+    paint(paths["basecolor"], "col")
+    paint(paths["roughness"], "rough")
+    paint(paths["normal"], "normal")
 
 
 def make_baked_mat(name, paths, alpha=None, normal_strength=2.0):
@@ -2105,6 +2358,7 @@ def build_species(cfg, args):
     report["steps"]["lo_build_uv_s"] = round(time.time() - t0, 2)
     # 记录低模哪些面是鳍/尾（烘焙后换半透明材质）
     fin_face = [p.material_index in (MI["fin"], MI["tail"]) for p in lo.data.polygons]
+    mouth_mi = [p.material_index if p.material_index in (MI["tooth"], MI["maw"]) else -1 for p in lo.data.polygons]
     report["fin_faces"] = int(sum(fin_face))
     print(f"[{name}] hi tris={report['hi_tris']} lo tris={report['lo_tris']} uv={report['uv_method']} fin_faces={report['fin_faces']}")
 
@@ -2120,9 +2374,12 @@ def build_species(cfg, args):
     for p in lo.data.polygons:
         p.material_index = 0
     bake_times = {}
-    bake_times["basecolor"] = bake_channel(lo, hi, lo_mat, args.res, args.bake_samples, "DIFFUSE", paths["basecolor"], "sRGB", {"COLOR"})
-    bake_times["roughness"] = bake_channel(lo, hi, lo_mat, args.res, args.bake_samples, "ROUGHNESS", paths["roughness"], "Non-Color")
-    bake_times["normal"] = bake_channel(lo, hi, lo_mat, args.res, args.bake_samples, "NORMAL", paths["normal"], "Non-Color")
+    cage = cfg.get("bake_cage", 0.02)
+    bake_times["basecolor"] = bake_channel(lo, hi, lo_mat, args.res, args.bake_samples, "DIFFUSE", paths["basecolor"], "sRGB", {"COLOR"}, cage=cage)
+    bake_times["roughness"] = bake_channel(lo, hi, lo_mat, args.res, args.bake_samples, "ROUGHNESS", paths["roughness"], "Non-Color", cage=cage)
+    bake_times["normal"] = bake_channel(lo, hi, lo_mat, args.res, args.bake_samples, "NORMAL", paths["normal"], "Non-Color", cage=cage)
+    if any(m >= 0 for m in mouth_mi):
+        paint_mouth_bake(lo, paths, mouth_mi)
     report["bake_s"] = {k: round(v, 2) for k, v in bake_times.items()}
     report["bake_total_s"] = round(sum(bake_times.values()), 2)
     print(f"[{name}] bake {report['bake_s']}")
