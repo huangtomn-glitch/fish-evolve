@@ -115,8 +115,14 @@ HARNESS = r"""
       const m = o.material, nm = (m && m.name) || '';
       if ((m && m.transparent) || /_fin|fin_/.test(nm)) fins.push(o); else bodies.push(o);
     });
+    // v10：鳍/尾像素探针只量目标鱼本身 —— 临时隐藏环境（礁石/珊瑚/海草/水面/粒子等，灯光保留）。
+    // 出生点 6~22m 前景装饰环带加密后，侧视机位（z≈+6~12）背后可能正好有两丛珊瑚/海草把尾鳍挡住
+    // （实测 shark tailPx 22785→0）；把环境从差分帧里排除后，量到的就是尾鳍自身像素，不再受场景遮挡影响。
+    const envHide = [];
+    for (const o of S.children) { if (o !== f.root && !o.isLight && o.visible) { o.visible = false; envHide.push(o); } }
     for (const m of fins) m.visible = false; H.render(); const b = H.grab();
     for (const m of fins) m.visible = true; H.render(); const a = H.grab();
+    for (const o of envHide) o.visible = true;
     const W = a.width, Hh = a.height, d = a.data, e = b.data;
     const V = new THREE.Vector3(); let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
     for (const o of bodies) {
