@@ -677,3 +677,28 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - **帧率**（`tools/v12_fps.py`，开局机位 5×2.2s ×2 轮 A/B 交替）：桌面 17.35→18.22（**+5.0%**）、手机 12.21→11.46（**−6.1%**，≤10%）。
 - **测试**：`python3 tests/run_tests.py --fast` → **26/26 PASS**（79.0s）。
 - **工具/产物**：`tools/v12_{shots,probe,stats,fps,shafts,locate,hide}.py`；`shots2/v12_{before,after}_{desktop,mobile}.png`、`v12_shaftdiff_{before,after}_{desktop,mobile}[_hero].png`、`v12_shafts_{before,after}_{desktop,mobile}.json`、`v12_shaft_{before,after}.json`、`v12_fps.json`、`v12_stats.json`、`v12_report.md`、`v12_locate_after_desktop.json`、`v12_hide_after.json`。
+
+## v5.9：高级感 UI 重设计 —— 游戏封面级开始页 + 毛玻璃 HUD / 触控按钮（分支 fish/ui2）
+
+> 只改 `index.html`（CSS + 开始页 DOM 结构）、`main.js` 两处 UI 逻辑（CTA 文案、`--tl-b` 取布局盒）与 `min/main.js`；玩法/数值/模型/着色器未动，所有按钮/键位/ID/事件保留，**仍无图鉴、无进化路线、无解锁能力剧透**。CTA 的箭头用内联 SVG（不使用 `→` 字符，避免触发 `H_NoCodex`/`A_boot` 的 `routeLeak` 检测）；`？？？` 仍只出现在 `#xp-next`。
+
+- **开始页 → 游戏封面级**（`#start.overlay` + `.cover-*`）：
+  - 背景直接透出实时 3D 海底：`backdrop-filter: blur(4.5px) saturate(1.32) brightness(1.08)` + 四层压暗/聚光渐变（标题区 62%×48% 径向 0.56、CTA 区 46%×24% 径向 0.34、底部 130%×90% 径向 0.50、线性 0.15→0.42）+ 两道伪元素：`::before` 6 条斜向光柱（`raySway` 16s 微摆）、`::after` 8 颗悬浮微粒（`motesDrift` 22s 上下浮）。对比同一开局机位的无遮罩原帧（1280×800 `?q=high`）：亮度相关 **0.11→0.43**、原帧/封面亮度比 0.79、边缘能量 0.0335→**0.0190**（虚化后仍可辨珊瑚/石柱/光斑）、全帧无近黑像素（L<0.08 占 0%）；桌面 meanL 0.370 / sat 0.40，手机 0.437 / 0.44（调参前 0.26 / 0.25，近似一层暗幕）。
+  - 标题：`FISH`（白→冰青渐变）+ `EVOLVE`（奶白→金渐变）Didot / Bodoni 72 / Georgia 衬线 700，`clamp(30px,10.2vw,104px)`、字距 `clamp(1px,.24vw,4px)`、三层 drop-shadow（暗影 + 冷光）；中文副标「深海进化」Songti SC 900、字距 0.46em、暖金 + 双层暖光 + 暗影；下方细装饰线（两侧渐隐金线）+ 「3D 海洋生存 · 吞噬进化」小标（0.34em 字距）；一句简介（横屏矮屏/≤560 收紧或隐藏）；标题微浮 `titleFloat`（translate 0→−5px，9s alternate）+ 入场渐显 `coverIn`（0.9s，各块 0/0.10/0.26/0.36/0.46s 错峰，`blur(6px)+translateY(16px)` → 0）。
+  - 主 CTA：「进入深海」+ 圆形箭头图标（内联 SVG），金色渐变（#ffe9a8→#ff8f1f）+ 顶部高光条 + 1px 金描边 + 内阴影；`ctaBreath` 3.4s 呼吸光晕、`ctaShine` 5.2s 扫光、hover 上浮 1.03× + 箭头右移 4px、active 0.97×；加载中 `disabled` 文案「正在潜入深海…」且隐藏箭头（`main.js` 就绪时只改 `.cta-t` 文案为「进入深海」，箭头 DOM 保留）。
+  - 下方一行操作提示（WASD / 拖动画面 游动 · 点鱼 锁定追踪 · 点空白 冲刺 · H 隐蔽，flex-wrap 换行，键名加亮）；右下角 `v5.9 · DEEP SEA`（手机隐藏）；`#ver` 同步 v5.9。
+  - 响应式：390×844 / 360×640 / 320×568 / 375×667 / 844×390 / 667×375 / 768×1024 / 1920×1080 八档实测 **0 出屏、0 横向溢出、标题 `scrollWidth−clientWidth=0`**，`#btn-start` 中心 `elementFromPoint` 均命中按钮；844×390 横屏 CTA 位于 (322.8, 226.1) 198×46、1280×800 位于 (489, 504) 302×70、390×844 位于 (90.9, 485.9) 208×57。
+- **HUD 统一毛玻璃设计语言**（`:root` 新增 `--glass-bg/--glass-edge/--glass-sheen/--glass-shadow/--ease/--bar-track`）：
+  - `.glass`：158° 蓝黑渐变 + 1px 细白描边 + `blur(14px) saturate(1.5)` + 外层深影 + 1px 内描边 + 青色外晕；`#hud-tl` / `#p-score` / `#mm-wrap` 顶部加一道白→青高光细线（`--glass-sheen`），`#hud-tl::after` 左上青晕 + 右下暖金内晕；圆角 18→20px。**尺寸/内边距/字号一律沿用原值**（只有颜色、描边、阴影、圆角、渐变变化），`--tl-b` 与改前完全一致（183 / 201 / 156 / 189 px）。
+  - 状态卡：`#p-stage` 奶白→金渐变字 + 暗投影/暖光；`#p-form` 青色玻璃胶囊；HP 条红橙渐变 + 顶部挤出高光 + 4.4s 流光；体力条青蓝渐变 + 3.8s 流光（`.low` 紫蓝保留）；经验条青→薄荷→金 + 4.8s 流光，宽度过渡 0.24 / 0.14 / 0.32s 缓动；`#hptext/#sttext/#eaten/#score/.stats b` 全部 `font-variant-numeric: tabular-nums`；`#xp-label` 前加青色小菱形（CSS `::before`，textContent 不变，审计 `xpLabel` 仍以「进化 」开头）。
+  - 右上得分胶囊：`#eaten` 白→青渐变大字 18px（手机 15px）、`#score` 金色 14px + 暖光；声音按钮 `.glass-btn` 径向高光 + 毛玻璃 + hover 光环 / active 0.92×。
+  - 提示/标签统一玻璃胶囊：`#toast`（暖金描边 + 0.10 暖光）、`#lock-info`（可吃绿 / 危险红 玻璃底）、`#hidden-tag`（青绿）、`#zone-lock`（琥珀）、`#hint`（半透 + 1px 边 + 8px 模糊）、`#combo-tag` 金色渐变字 + 青色小字；小地图 `#mm-wrap` 16px 圆角 + 高光细线，`#minimap` 内阴影 + 1px 内框，手机端 `.mm-label` 9px / 0.82 弱化（次要文字折叠延续既有 ≤560 / ≤700 / 横屏规则）；结算面板 `.panel` / `.stats` / `.over-title` / `.btn-main` 同一语言。
+- **触控按钮**（尺寸/位置一律不变，保证重叠矩阵）：六键 `#move-pad button` 52px / 15px 圆角玻璃（径向高光 + 渐变底 + 内阴影 + hover 提亮 + `.press` 0.94× 青蓝发光），前进键青色主渐变 + 外发光、后退键次一级；`#btn-dash` 82px 玻璃圆钮 + 顶部高光 + 外晕，`::after` 金色弧环 `ringSpin` 3.8s（仅 `.ready` 显示）；`#btn-stealth` 64px 青玻璃圆钮，`::after` 呼吸光环（`.on` 时 2.4s，光环挂在伪元素上，不占用按钮自身 `animation`，避免与入场 `popIn` 互相覆盖）；`#zoom-pad button` 40px 玻璃圆钮 + `#btn-cam` 金色玻璃胶囊（`.on`）。
+- **动效（纯 CSS）**：HUD 入场 `hudUp / hudFade / popIn`（0.45–0.5s，`backwards` 填充、错峰 0–0.2s；结束后不残留 transform/opacity → `:active/:hover` 与 `#btn-dash` 的 JS 行内 opacity 正常生效）；进度条 `barFlow` 流光；按钮 hover/active；开始页入场/微浮/呼吸/扫光/光柱/微粒；`@media (prefers-reduced-motion: reduce)` 全部关闭。
+- **`main.js` 两处小改**：① `#btn-start` 就绪时只改 `.cta-t` 文案为「进入深海」（保留 SVG 箭头）；② `syncHudTop()` 改用 `offsetTop + offsetHeight` 布局盒写 `--tl-b`，面板入场 translate 不会让叠列标签抖一下（值不变）。
+- **验证**：
+  - `python3 tests/run_tests.py --fast` → **27/27 PASS**（0 FAIL / 0 KNOWN_FAIL，约 200s）；`--only UI-003,UI-005` 与 `--only UI-002,UI-003,UI-004,UI-005` 全 PASS。
+  - `tools/ui2_probe.py`（4 视口 × toast/hint 两变体，`shots2/ui2_probe.json`，改前对照 `ui2_probe_before.json`）：**逐对重叠 0、出屏 0、`scrollW` = 视口宽**；开始页各块 outOfView=[]、标题/提示条溢出 0、按钮中心命中 `btn-start`（无遮挡）。
+  - 实拍：`shots2/ui2_start_{desktop,mobile}.png`（1280×800 / 390×844，`?q=high` 开始页）、`shots2/ui2_hud_{desktop,mobile}.png`（同视口开局 HUD），零 console/page 报错（`shots2/ui2_shots.json`）；开始页画面统计：桌面 `meanL 0.370 / sat 0.397 / 近黑 0%`，手机 `0.437 / 0.443 / 0%`，标题带 gold 6.1% + cyan 2.6%，CTA 区域 gold 68.6%（手机 63.0%）。
+  - 帧率（`tools/ui2_fps.py`，A/B 交替 2 轮 × 5×2.2s）：桌面 15.92→**18.59**（**+16.8%**）、手机 13.94→**14.88**（**+6.7%**）——毛玻璃/渐变条/光环无性能回归（`shots2/ui2_fps.json`）。
+- **文件**：`index.html`、`main.js`、`min/main.js`、`tools/ui2_probe.py`、`tools/ui2_shots.py`、`tools/ui2_fps.py`、`README.md`、`tests/report*.{md,json}`；实拍与数据（`shots2/` 已 gitignore）：`ui2_start_{desktop,mobile}.png`、`ui2_hud_{desktop,mobile}.png`、`ui2_probe.json`、`ui2_probe_before.json`、`ui2_shots.json`、`ui2_fps.json`。

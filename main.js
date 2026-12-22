@@ -1971,7 +1971,7 @@ window.DSF = window.DSF || {};
   let hudTlB = -1;
   function syncHudTop() {
     if (!hudTlEl) return;
-    const b = Math.round(hudTlEl.getBoundingClientRect().bottom);
+    const b = Math.round(hudTlEl.offsetTop + hudTlEl.offsetHeight);   // 布局盒（不含入场 translate 动画/transform），--tl-b 不会在面板入场时抖一下
     if (b > 0 && b !== hudTlB) { hudTlB = b; document.documentElement.style.setProperty('--tl-b', b + 'px'); }
   }
   window.addEventListener('resize', syncHudTop);
@@ -2472,7 +2472,11 @@ window.DSF = window.DSF || {};
   if (/[?&]lowfx=1(&|$)/.test(location.search)) applyQuality('low', 'url-lowfx');   // 旧参数兼容：?lowfx=1 等价 ?q=low
   requestAnimationFrame(loop);
   const startBtn = $('btn-start');
-  if (startBtn) { startBtn.disabled = false; startBtn.textContent = '开 始 进 化'; }
+  if (startBtn) {
+    startBtn.disabled = false;
+    const st = startBtn.querySelector('.cta-t');   // 封面级 CTA：只换文案，保留箭头图标（SVG，不用「→」字符，避免与路线剧透检测混淆）
+    if (st) st.textContent = '进入深海'; else startBtn.textContent = '进入深海';
+  }
   { const eb = $('err'); if (eb && !eb.classList.contains('err')) { eb.style.display = 'none'; eb.textContent = ''; } }
 
   // ---------- 性能诊断：遍历 scene 统计可见 Mesh/InstancedMesh 数（近似 draw calls；不改正式渲染） ----------
