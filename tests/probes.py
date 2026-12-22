@@ -21,6 +21,11 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from f1_regression import Browser  # noqa: E402
 
+try:
+    C4_TOOL_JS = open(os.path.join(ROOT, "tools", "c4_fuzz_js.js"), encoding="utf-8").read()
+except Exception:
+    C4_TOOL_JS = None
+
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
     t = 0.0
@@ -454,19 +459,25 @@ ROCK_INIT_JS = r"""(async () => {
     return { pen, aabbPen, dmin };
   };
   const body2 = () => body();
-  // v6.1 鼻/尾端点（±0.5L 沿航向）对实体多层圆柱的穿透深度（>0 = 尖端入石）
+  // v6.4 鼻/尾端点：改为读真实渲染 root 的 ±0.5L 端点（含俯仰 tilt 与摆头；端点球半径 0.04L），
+  //   与解析器的端点口径一致。旧版按 P.yaw 全长 + 身体半高竖直范围判定，俯仰/摆头时会量到与画面不符的假穿透。
+  const _tv = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
   const tipPen = (yaw, hh) => {
-    const L = P.len, hx = Math.cos(yaw), hz = -Math.sin(yaw);
+    const f = P.f; if (!f || !f.root || !_tv) return 0;
+    const tr = Math.max(0.05, P.len * 0.04);
+    const Ll = (f.parts && f.parts.len) || (P.len / (f.scale || 1));
+    f.root.updateMatrixWorld(true);
     let mp = 0;
     for (let sg = -1; sg <= 1; sg += 2) {
-      const tx = P.x + hx * L * 0.5 * sg, tz = P.z + hz * L * 0.5 * sg;
+      _tv.set(sg * 0.5 * Ll, 0, 0); f.root.localToWorld(_tv);
+      const tx = _tv.x, ty = _tv.y, tz = _tv.z;
       for (let si = 0; si < E.solids.length; si++) {
         const s = E.solids[si];
         const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
         for (let k = 0; k < Ls.length; k++) {
           const q = Ls[k];
-          if (P.y - hh >= q.y1 || P.y + hh <= q.y0) continue;
-          const p = q.r - Math.hypot(tx - q.x, tz - q.z);
+          if (ty - tr >= q.y1 || ty + tr <= q.y0) continue;
+          const p = q.r + tr - Math.hypot(tx - q.x, tz - q.z);
           if (p > mp) mp = p;
         }
       }
@@ -1180,7 +1191,280 @@ async def rock_collision(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame}
+
+C4_FUZZ_JS = r"""(async () => {
+  const E = window.__evo, P = E.player, Z = window.__zones, cfg = window.__c4cfg || {};
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!E.game.started) { E.startGame(); await sleep(500); }
+  P.invuln = 1e9; P.hp = P.maxHp;
+  const out = { errors: [], sand: {}, floating: {}, fuzz: {}, lunge: [] };
+  const rnd = (() => { let a = (cfg.seed || 20261222) | 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
+  // ---------- 1) 渲染沙地网格基准：env.seabedY 必须等于真实沙面（射线对网格） ----------
+  let sand = null;
+  E.scene.traverse(o => {
+    if (sand || !o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+    if (o.parent && o.parent.name === 'reefwater') return;
+    if (o.geometry.attributes.position.count < 3000) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const bb = o.geometry.boundingBox;
+    if (bb.max.y < 0 && bb.max.x - bb.min.x > 300 && bb.max.z - bb.min.z > 200) sand = o;
+  });
+  const sb = (x, z) => E.env.seabedY(x, z);
+  {
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    let maxd = 0, n = 0;
+    for (let i = 0; i < 60; i++) {
+      const x = ((i * 37.7) % 320) - 160, z = ((i * 53.1) % 230) - 115;
+      rc.set(new THREE.Vector3(x, 20, z), down);
+      const h = rc.intersectObject(sand, false);
+      if (!h.length) continue;
+      const d = Math.abs(sb(x, z) - h[0].point.y); if (d > maxd) maxd = d; n++;
+    }
+    out.sand = { n: n, maxDiff: +maxd.toFixed(4), hasSampler: typeof window.__sandY === 'function' };
+  }
+  // ---------- 2) 珊瑚/海草/海带实例贴地审计（zones glb 珊瑚 + flora 全部 InstancedMesh + 前景环带） ----------
+  {
+    const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
+    let total = 0, floatN = 0; const by = {}, list = [];
+    const add = (o, kind, cls) => {
+      const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, _m);
+        if (Math.max(Math.abs(_m.elements[0]), Math.abs(_m.elements[5]), Math.abs(_m.elements[10])) < 0.05) continue;
+        _m.decompose(_p, _q, _s);
+        let y0 = 1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (let k = 0; k < 8; k++) {
+          _v.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).applyMatrix4(_m);
+          if (_v.y < y0) y0 = _v.y; if (_v.x < x0) x0 = _v.x; if (_v.x > x1) x1 = _v.x; if (_v.z < z0) z0 = _v.z; if (_v.z > z1) z1 = _v.z;
+        }
+        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, gap = +(y0 - sb(cx, cz)).toFixed(3);
+        total++; const kk = cls + ':' + kind; by[kk] = (by[kk] || 0) + 1;
+        if (gap > 0.05) { floatN++; if (list.length < 12) list.push({ kind: kind, cls: cls, zone: o.userData && o.userData.zone, x: +cx.toFixed(1), z: +cz.toFixed(1), gap: gap }); }
+      }
+    };
+    E.scene.traverse(o => {
+      const mn = (o.material && o.material.name) || '';
+      if (o.isInstancedMesh && mn === 'flora_kelp') add(o, 'kelp', 'flora');
+      else if (o.isInstancedMesh && /^flora_coral_/.test(mn)) add(o, mn.slice(12), 'flora');
+      else if (o.userData && (o.userData.envGlb === 'staghorn' || o.userData.envGlb === 'brain' || o.userData.envGlb === 'seafan' || o.userData.envGlb === 'table') && !o.isInstancedMesh) {
+        o.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(o);
+        const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2, gap = +(bb.min.y - sb(cx, cz)).toFixed(3);
+        const kk = 'glb:' + o.userData.envGlb; total++; by[kk] = (by[kk] || 0) + 1;
+        if (gap > 0.05) { floatN++; if (list.length < 12) list.push({ kind: o.userData.envGlb, cls: 'glb', zone: o.userData.zone, x: +cx.toFixed(1), z: +cz.toFixed(1), gap: gap }); }
+      }
+    });
+    out.floating = { total: total, float: floatN, by: by, list: list };
+  }
+  // ---------- 3) 探索式 fuzz：随机传送 5 区（离石 3~10m）+ 随机操作（含升降/转向/冲刺/r7 咬合）+ 每帧精确穿透 ----------
+  const solids = E.solids;
+  const layersOf = (s) => (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+  const solidPen = (x, y, z, rb, hh) => {
+    let mp = 0, who = null;
+    for (let i = 0; i < solids.length; i++) {
+      const s = solids[i];
+      if (Math.abs(s.x - x) > rb + (s.r || 0) + 6 || Math.abs(s.z - z) > rb + (s.r || 0) + 6) continue;
+      const Ls = layersOf(s);
+      for (let k = 0; k < Ls.length; k++) {
+        const L = Ls[k]; if (y - hh >= L.y1 || y + hh <= L.y0) continue;
+        const p = L.r + rb - Math.hypot(x - L.x, z - L.z);
+        if (p > mp) { mp = p; who = { i: i, hard: s.hardCoral || s.hardFlora || (s.layers && s.layers.length ? 'layers' : 'cyl'), x: +L.x.toFixed(1), z: +L.z.toFixed(1), r: +L.r.toFixed(2) }; }
+      }
+    }
+    return { pen: mp, who: who };
+  };
+  const bodyDims = () => {
+    const f = P.f, sc = (f && f.scale) || 1;
+    const H = (f && f.parts && f.parts.H) ? f.parts.H * sc : P.len * 0.4;
+    const Lloc = (f && f.parts && f.parts.len) ? f.parts.len : ((f && f.len) || P.len / sc);
+    return { rb: P.len * 0.46, hh: H * 0.5, Lloc: Lloc };
+  };
+  const _tv = new THREE.Vector3();
+  const tipPen = (d) => {
+    const f = P.f; let mp = 0, who = null;
+    // root 渲染鼻/尾（含 r7 lunge root 偏移）
+    if (f && f.root) {
+      const tr = 0.04 * P.len;
+      for (const sx of [1, -1]) {
+        _tv.set(sx * 0.5 * d.Lloc, 0, 0); f.root.localToWorld(_tv);
+        const q = solidPen(_tv.x, _tv.y, _tv.z, tr, tr); if (q.pen > mp) { mp = q.pen; who = q.who; }
+      }
+      const bu = (f.glb && f.glb.wave && f.glb.wave.bite) ? f.glb.wave.bite.value.x : 0;
+      if (Math.abs(bu) > 1e-3) {
+        const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(f.root.quaternion);
+        const ext = 0.5 * P.len + 0.15 * bu * P.len;   // 着色器头拉伸 ≤0.15·bu·L
+        const q = solidPen(f.root.position.x + ax.x * ext, f.root.position.y + ax.y * ext, f.root.position.z + ax.z * ext, tr, tr);
+        if (q.pen > mp) { mp = q.pen; who = q.who; }
+      }
+    }
+    return { pen: mp, who: who };
+  };
+  const solidDist2D = (s, x, z) => { let b = 1e9; for (const L of layersOf(s)) { const d = Math.hypot(x - L.x, z - L.z) - L.r; if (d < b) b = d; } return b; };
+  function pickPoint(zn) {
+    for (let t = 0; t < 300; t++) {
+      const a = rnd() * 6.2832, dd = Math.sqrt(rnd()) * zn.r * 0.95;
+      const x = zn.x + Math.cos(a) * dd, z = zn.z + Math.sin(a) * dd;
+      if (Math.abs(x) > E.WORLD.halfW - 3 || Math.abs(z) > E.WORLD.halfD - 3) continue;
+      let dmin = 1e9;
+      for (let i = 0; i < solids.length; i++) { const s = solids[i]; if (Math.abs(s.x - x) > 40 || Math.abs(s.z - z) > 40) continue; const q = solidDist2D(s, x, z); if (q < dmin) dmin = q; }
+      if (dmin >= 3 && dmin <= 10) return { x: x, z: z };
+    }
+    return null;
+  }
+  const KEYS = ['w', 's', 'a', 'd', 'q', 'e'], held = {};
+  const dispatch = (k, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: k, code: k === ' ' ? 'Space' : 'Key' + k.toUpperCase(), bubbles: true }));
+  const releaseAll = () => { for (const k of KEYS) if (held[k]) { dispatch(k, false); held[k] = false; } };
+  const clearNearFish = () => { try { const list = E.fishSys.list.slice(); for (const f of list) { if (f === P.f) continue; if (Math.hypot(f.x - P.x, f.z - P.z) < 70) E.fishSys.remove(f); } } catch (e) {} };
+  {
+    const zones = Z.zones, stages = cfg.stages || [0, 14, 20, 26], zlist = cfg.zones || [0, 1, 2, 3, 4], holdMs = cfg.holdMs || 900;
+    const events = []; let pts = 0, maxPen = 0, frames = 0, curStage = -1;
+    for (const st of stages) {
+      while (P.stage < st) { E.evolve(); await sleep(30); }
+      curStage = P.stage;
+      for (const zi of zlist) {
+        const zn = zones[zi], pt = pickPoint(zn); if (!pt) continue;
+        P.xp = 0; clearNearFish();
+        P.x = pt.x; P.z = pt.z;
+        const floor = E.playerMinY(P.x, P.z);
+        P.y = Math.min(E.WORLD.yMax - 2, floor + 0.1 + rnd() * 8);
+        P.vx = P.vy = P.vz = 0; P.yaw = rnd() * 6.2832; P.stamina = 100; P.dashT = 0; P.dashCd = 0; P.invuln = 1e9; P.hp = P.maxHp; P.tilt = 0;
+        await new Promise(r => requestAnimationFrame(r));
+        pts++;
+        let pMax = 0, nf = 0, nextKeyT = 0, keyInt = 200 + rnd() * 280, bad = 0;
+        const t0 = performance.now();
+        let done = false;
+        const step = () => {
+          if (performance.now() - t0 >= holdMs) { done = true; return; }
+          const d = bodyDims();
+          const cp = solidPen(P.x, P.y, P.z, d.rb, d.hh), tp = tipPen(d);
+          const tot = Math.max(cp.pen, tp.pen);
+          nf++; frames++;
+          if (tot > pMax) pMax = tot;
+          if (tot > 0.02) {
+            bad++;
+            if (events.length < 30) events.push({ zone: zi, stage: curStage, t: Math.round(performance.now() - t0), x: +P.x.toFixed(1), y: +P.y.toFixed(1), z: +P.z.toFixed(1), body: +cp.pen.toFixed(2), tip: +tp.pen.toFixed(2), who: cp.who || tp.who, keys: Object.keys(held).filter(k => held[k]).join('') });
+          }
+          const tn = performance.now() - t0;
+          if (tn >= nextKeyT) {
+            nextKeyT = tn + keyInt; keyInt = 170 + rnd() * 320;
+            releaseAll();
+            const r = rnd();
+            if (r < 0.74) held.w = true;
+            if (r > 0.9) held.s = true;
+            if (rnd() < 0.42) { if (rnd() < 0.5) held.q = true; else held.e = true; }
+            if (rnd() < 0.38) { if (rnd() < 0.5) held.a = true; else held.d = true; }
+            for (const k of KEYS) if (held[k]) dispatch(k, true);
+            if (rnd() < 0.16) { P.stamina = 100; if (P.dashCd <= 0) { dispatch(' ', true); setTimeout(() => dispatch(' ', false), 40); } }
+            if (P.f && rnd() < 0.45) P.f._biteT = 0.66;     // r7 四阶段咬合（预备→lunge→咀嚼→吞下）
+            P.invuln = 1e9; P.xp = 0; P.hp = P.maxHp;
+            if (rnd() < 0.2) clearNearFish();
+          }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+        while (!done) await sleep(25);
+        releaseAll();
+        if (pMax > maxPen) maxPen = pMax;
+        out.fuzz = { points: pts, frames: frames, maxPen: +maxPen.toFixed(3), badPoints: out.fuzz.badPoints || 0, events: events };
+        if (bad) out.fuzz.badPoints = (out.fuzz.badPoints || 0) + 1;
+      }
+    }
+    out.fuzz.points = pts; out.fuzz.frames = frames; out.fuzz.maxPen = +maxPen.toFixed(3); out.fuzz.events = events;
+  }
+  // ---------- 4) r7 lunge 定点测试：大鱼贴石前扑（uBite.x 前伸 ≤0.16L + 着色器头拉伸 ≤0.15L 不得入石） ----------
+  {
+    const cands = [];
+    for (const s of solids) for (const L of layersOf(s)) {
+      if (L.r >= 1.0 && (L.y1 - L.y0) >= 1.5 && Math.hypot(L.x, L.z) < 80) cands.push({ s: s, L: L, area: L.r * (L.y1 - L.y0) });
+    }
+    cands.sort((a, b) => b.area - a.area);
+    for (const st of (cfg.lungeStages || [14, 26])) {
+      while (P.stage < st) { E.evolve(); await sleep(30); }
+      P.xp = 0; P.invuln = 1e9; P.hp = P.maxHp;
+      const d = bodyDims(); let rec = null;
+      for (const c of cands.slice(0, 14)) {
+        const L = c.L;
+        for (const ang of [0, 1.57, 3.14, 4.71, 0.8, 2.4, 3.9, 5.5]) {
+          const sx = L.x + Math.cos(ang) * (L.r + d.rb + 0.12), sz = L.z + Math.sin(ang) * (L.r + d.rb + 0.12);
+          if (Math.abs(sx) > E.WORLD.halfW - 3 || Math.abs(sz) > E.WORLD.halfD - 3) continue;
+          const y = Math.max(E.playerMinY(sx, sz), (L.y0 + L.y1) * 0.5);
+          if (solidPen(sx, y, sz, d.rb, d.hh).pen > 0.01) continue;
+          P.x = sx; P.y = y; P.z = sz; P.vx = P.vy = P.vz = 0;
+          P.yaw = Math.atan2(-(L.z - sz), L.x - sx);
+          clearNearFish(); releaseAll(); dispatch('w', true);
+          await new Promise(r => requestAnimationFrame(r));
+          let maxTip = 0, maxBody = 0; const t0 = performance.now();
+          if (P.f) P.f._biteT = 0.66;
+          while (performance.now() - t0 < 900) {
+            if (performance.now() - t0 > 470 && P.f) P.f._biteT = Math.max(P.f._biteT || 0, 0.4);
+            await new Promise(r => requestAnimationFrame(r));
+            const dd = bodyDims();
+            const tp = tipPen(dd).pen, bp = solidPen(P.x, P.y, P.z, dd.rb, dd.hh).pen;
+            if (tp > maxTip) maxTip = tp; if (bp > maxBody) maxBody = bp;
+          }
+          releaseAll();
+          rec = { stage: P.stage, len: +P.len.toFixed(2), rb: +d.rb.toFixed(2), hh: +d.hh.toFixed(2), maxTip: +maxTip.toFixed(3), maxBody: +maxBody.toFixed(3), layerR: +L.r.toFixed(2) };
+          break;
+        }
+        if (rec) break;
+      }
+      out.lunge.push(rec || { stage: P.stage, err: 'no-place' });
+    }
+  }
+  out.errors = (window.__errs || []).slice(0, 6);
+  return JSON.stringify(out);
+})()"""
+
+
+# --------------------------------------------------------------------------- v6.4 world fuzz + ground align probe
+# 探索式 fuzz：5 区随机点（离石 3~10m）× 阶段 0/14/20/26 × 随机按键/升降/转向/冲刺/r7 咬合，每帧核对
+#   鱼体中心球（0.46L / H/2）+ 渲染鼻/尾（root ±0.5L 含 lunge 偏移 + 着色器头拉伸 ≤0.15·uBite.x·L）对 zones.solids 多层圆柱穿透；
+# 贴地审计：zones glb 珊瑚 + flora 全部 InstancedMesh（含前景环带）世界包围盒底 vs 真实渲染沙地高度（env.seabedY 采样器，
+#   先用射线对沙地网格验证误差 <5mm）；另做 r7 lunge 贴石前扑定点测试（大鱼不得把鼻尖推进石/硬珊瑚）。
+
+
+async def c4_fuzz(base_index, root_url):
+    out = {"probe": "c4_fuzz", "errors": []}
+    b = Browser(1280, 800, "c4-fuzz-desk")
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=high")
+        out["boot"] = await _wait_boot(b)
+        await asyncio.sleep(0.5)
+        await b.ev("window.__c4cfg = " + json.dumps({"stages": [0, 14, 20, 26], "zones": [0, 1, 2, 3, 4], "holdMs": 800, "lungeStages": [26], "seed": 20261222}))
+        r = await b.ev(C4_FUZZ_JS)
+        out["desktop"] = r if isinstance(r, dict) else {"err": str(r)[:500]}
+        if C4_TOOL_JS and isinstance(out["desktop"], dict) and not out["desktop"].get("err"):
+            await b.ev("window.__fuzzCfg = " + json.dumps({"zones": [0, 1, 2, 3, 4], "stages": [0, 20], "perZone": 2, "holdMs": 600, "seed": 99}))
+            v = await b.ev(C4_TOOL_JS)
+            if isinstance(v, dict):
+                out["desktop"]["vfuzz"] = {"points": v.get("pointsN"), "frames": sum((q.get("frames") or 0) for q in (v.get("points") or [])), "events": (v.get("events") or [])[:4], "maxPen": v.get("maxPen"), "tri": v.get("tri"), "errs": v.get("errs") or []}
+            else:
+                out["desktop"]["vfuzz"] = {"err": str(v)[:200]}
+        out["errors"] += _errs(b)
+    finally:
+        await b.close()
+    b2 = Browser(390, 844, "c4-fuzz-mob")
+    await b2.start()
+    try:
+        await b2.goto(base_index + "?q=medium")
+        out["m_boot"] = await _wait_boot(b2)
+        await asyncio.sleep(0.5)
+        await b2.ev("window.__c4cfg = " + json.dumps({"stages": [0, 20], "zones": [0, 1, 2, 3, 4], "holdMs": 650, "lungeStages": [20], "seed": 7}))
+        r2 = await b2.ev(C4_FUZZ_JS)
+        out["mobile"] = r2 if isinstance(r2, dict) else {"err": str(r2)[:500]}
+        if C4_TOOL_JS and isinstance(out["mobile"], dict) and not out["mobile"].get("err"):
+            await b2.ev("window.__fuzzCfg = " + json.dumps({"zones": [0, 1, 2, 3, 4], "stages": [0, 20], "perZone": 2, "holdMs": 500, "seed": 7}))
+            v2 = await b2.ev(C4_TOOL_JS)
+            if isinstance(v2, dict):
+                out["mobile"]["vfuzz"] = {"points": v2.get("pointsN"), "frames": sum((q.get("frames") or 0) for q in (v2.get("points") or [])), "events": (v2.get("events") or [])[:4], "maxPen": v2.get("maxPen"), "tri": v2.get("tri"), "errs": v2.get("errs") or []}
+            else:
+                out["mobile"]["vfuzz"] = {"err": str(v2)[:200]}
+        out["errors"] += ["[mobile] " + e for e in _errs(b2)]
+    finally:
+        await b2.close()
+    return out
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz}
 
 
 async def _run(name, base_index, root_url):

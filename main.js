@@ -475,10 +475,16 @@ window.DSF = window.DSF || {};
   // 把实体 o {x,y,z,vx,vz} 从单个碰撞体推出；命中时写 o._hitNx/_hitNz（最近一次法线，供 NPC 正面撞石掉头判定）
   // v6.3 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
   //   入则把整体沿径向推出到端点在外 —— 细长鱼（鲨鱼/金枪鱼/鳗/海马等）拐弯时鼻尖/尾尖不刺入石面。
-  function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR) {
+  // v6.4：鼻/尾端点按渲染俯仰 tilt 计算实际高度（nose y = o.y + sin(tilt)·tipLen，tail y = o.y − …）：
+  //   旧版端点竖直只按身体半高判层 —— 大个体俯冲/上浮时鼻尖可离开身体竖直范围 ±0.8·tipLen（stage8 4.3m 鱼 ±1.7m），
+  //   会漏掉该层（fuzz：stage8 珊瑚层顶差 2cm 时鼻尖穿 0.71m 而中心球 0）。y0/y1 给定时端点球按自身 y 判层。
+  function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR, sinT, y0, y1) {
     let hit = false;
+    const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));   // v6.4：俯仰时端点水平投影 = tipLen·cos(tilt)（fuzz 抓到深俯冲鼻尖缩短后更靠内撞侧珊瑚）
     for (let sg = -1; sg <= 1; sg += 2) {
-      const rx = o.x + hx * tipLen * sg - cx, rz = o.z + hz * tipLen * sg - cz, rr = rad + tipR, d2 = rx * rx + rz * rz;
+      const ty = o.y + sg * sy * tipLen;
+      if (y0 !== undefined && (ty - tipR >= y1 || ty + tipR <= y0)) continue;
+      const rx = o.x + hx * cs * tipLen * sg - cx, rz = o.z + hz * cs * tipLen * sg - cz, rr = rad + tipR, d2 = rx * rx + rz * rz;
       if (d2 >= rr * rr) continue;
       const d = Math.sqrt(d2), ux = d > 1e-4 ? rx / d : 1, uz = d > 1e-4 ? rz / d : 0, push = rr - d;
       o.x += ux * push; o.z += uz * push;
@@ -487,15 +493,22 @@ window.DSF = window.DSF || {};
     }
     return hit;
   }
-  function pushOutSolid(s, o, bodyR, halfH, hx, hz, tipLen, tipR) {
+  function pushOutSolid(s, o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
     let hit = false;
-    const hasTip = tipLen > 0;
+    const hasTip = tipLen > 0, sy = sinT || 0;
     const layers = (s.layers && s.layers.length) ? s.layers : null;
+    const tipV = (y0, y1) => {
+      if (!hasTip) return false;
+      const ny = o.y + sy * tipLen, ty = o.y - sy * tipLen;
+      return !(ny - tipR >= y1 || ny + tipR <= y0) || !(ty - tipR >= y1 || ty + tipR <= y0);
+    };
     if (layers) {
       for (let k = 0; k < layers.length; k++) {
         const L = layers[k];
-        if (o.y - halfH >= L.y1 || o.y + halfH <= L.y0) continue;   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
-        if (hasTip && pushTipOut(L.x, L.z, L.r, o, hx, hz, tipLen, tipR)) hit = true;
+        const bodyV = !(o.y - halfH >= L.y1 || o.y + halfH <= L.y0);   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
+        if (!bodyV && !tipV(L.y0, L.y1)) continue;
+        if (hasTip && pushTipOut(L.x, L.z, L.r, o, hx, hz, tipLen, tipR, sy, L.y0, L.y1)) hit = true;
+        if (!bodyV) continue;
         const rr = L.r + bodyR, dx = o.x - L.x, dz = o.z - L.z, d2 = dx * dx + dz * dz;
         if (d2 >= rr * rr) continue;
         const topLayer = (k === layers.length - 1);
@@ -511,8 +524,10 @@ window.DSF = window.DSF || {};
       }
     } else {
       const y0 = s.y0 !== undefined ? s.y0 : -1e9, y1 = s.top !== undefined ? s.top : 1e9;
-      if (o.y - halfH >= y1 || o.y + halfH <= y0) return false;
-      if (hasTip && pushTipOut(s.x, s.z, s.r, o, hx, hz, tipLen, tipR)) hit = true;
+      const bodyV = !(o.y - halfH >= y1 || o.y + halfH <= y0);
+      if (!bodyV && !tipV(y0, y1)) return false;
+      if (hasTip && pushTipOut(s.x, s.z, s.r, o, hx, hz, tipLen, tipR, sy, y0, y1)) hit = true;
+      if (!bodyV) return hit;
       const rr = s.r + bodyR, dx = o.x - s.x, dz = o.z - s.z, d2 = dx * dx + dz * dz;
       if (d2 < rr * rr) {
         const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
@@ -534,7 +549,71 @@ window.DSF = window.DSF || {};
   //   本帧位移 > 0.6m（且 ≤ 8m，超过视为传送/瞬移不重放）时按 ≤0.6m 拆 2~4 步，从上一位置逐段前进并每段推出。
   //   prev 由调用方给（玩家=积分前位置；NPC=fishSys.update 前快照）→ 测试/重置里的瞬移不会被当成高速运动。
   const SOLID_SUBSTEP = 0.6, SOLID_SUBMAX = 4, SOLID_REPLAY_MAX = 8;
-  function resolveEntitySolids(o, bodyR, halfH, px, py, pz, hx, hz, tipLen, tipR) {
+  // 只读穿透深度（用于异形缝隙兜底搜索）：中心球 + 鼻/尾端点（与 pushOutSolid 同口径）
+  function solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
+    let mp = 0;
+    const sy = sinT || 0;
+    const near = collectNearSolids(o.x, o.z, bodyR);
+    for (let i = 0; i < near.length; i++) {
+      const s = near[i], Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+      for (let k = 0; k < Ls.length; k++) {
+        const L = Ls[k];
+        const bodyV = !(o.y - halfH >= L.y1 || o.y + halfH <= L.y0);
+        if (bodyV) { const p = L.r + bodyR - Math.hypot(o.x - L.x, o.z - L.z); if (p > mp) mp = p; }
+        if (tipLen > 0) {
+          const cs = Math.sqrt(Math.max(0, 1 - sy * sy));
+          for (let sg = -1; sg <= 1; sg += 2) {
+            const ty = o.y + sg * sy * tipLen;
+            if (ty - tipR >= L.y1 || ty + tipR <= L.y0) continue;
+            const q = L.r + tipR - Math.hypot(o.x + hx * cs * tipLen * sg - L.x, o.z + hz * cs * tipLen * sg - L.z); if (q > mp) mp = q;
+          }
+        }
+      }
+    }
+    return mp;
+  }
+  // v6.4 缝隙兜底：大个体（stage14+ 体长 9~11m，碰撞球半径 4.2~5m）在两根礁柱/珊瑚之间会被径向推出 A→B 来回弹（间距比鱼体直径窄 0.2m），
+  //   6~10 轮径向迭代卡在 0.02~0.1m 残留穿透。这里在常规推出后仍有余量时，沿 24 个方向 + 向上逐小步找「总穿透最小」的落点（切线滑出窄缝/爬顶），
+  //   只移动刚好够的小步（≤1m/轮，共 ≤8 轮），不改变正常非卡住路径。
+  const _penTry = { x: 0, y: 0, z: 0 };
+  function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
+    for (let it = 0; it < 8; it++) {
+      const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
+      if (cur <= 0.01) return;
+      const step = Math.min(1.0, Math.max(0.18, cur + 0.06));
+      let bx = o.x, by = o.y, bz = o.z, bp = cur;
+      _penTry.y = o.y;
+      for (let a = 0; a < 24; a++) {
+        const ang = a * Math.PI / 12, cx = Math.cos(ang), cz = Math.sin(ang);
+        for (let d = 0; d < 2; d++) {
+          const rr = step * (d ? 1.9 : 1);
+          _penTry.x = o.x + cx * rr; _penTry.z = o.z + cz * rr;
+          const p = solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
+          if (p < bp) { bp = p; bx = _penTry.x; bz = _penTry.z; }
+        }
+      }
+      {   // 向上越过当前压住的层顶（大个体从礁柱/珊瑚上方过去）
+        let top = -1e9;
+        const near = collectNearSolids(o.x, o.z, bodyR);
+        for (let i = 0; i < near.length; i++) {
+          const s = near[i], Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+          for (let k = 0; k < Ls.length; k++) {
+            const L = Ls[k];
+            if (o.y - halfH >= L.y1 || o.y + halfH <= L.y0) continue;
+            if (Math.hypot(o.x - L.x, o.z - L.z) < L.r + bodyR + 0.05 && L.y1 > top) top = L.y1;
+          }
+        }
+        if (top > -1e8) {
+          _penTry.x = o.x; _penTry.z = o.z; _penTry.y = top + halfH + 0.02;
+          const p = solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
+          if (p < bp - 0.02) { bp = p; bx = _penTry.x; by = _penTry.y; bz = _penTry.z; }
+        }
+      }
+      if (bp >= cur - 0.005) return;
+      o.x = bx; o.y = by; o.z = bz;
+    }
+  }
+  function resolveEntitySolids(o, bodyR, halfH, px, py, pz, hx, hz, tipLen, tipR, sinT) {
     let any = false, steps = 1;
     const tx = o.x, ty = o.y, tz = o.z;
     if (px !== undefined) {
@@ -549,24 +628,66 @@ window.DSF = window.DSF || {};
       o.x = px; o.y = py; o.z = pz;
       for (let st = 1; st <= steps; st++) {
         o.x += dx; o.y += dy; o.z += dz;              // 从上一子步解算后的位置继续前进（被推出后不会重置回石内）
-        for (let pass = 0; pass < 6; pass++) {
+        for (let pass = 0; pass < 10; pass++) {
           let moved = false;
           const near = collectNearSolids(o.x, o.z, bodyR);
-          for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR)) moved = true;
+          for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR, sinT)) moved = true;
           if (!moved) break;
           any = true;
         }
       }
     } else {
-      for (let pass = 0; pass < 6; pass++) {
+      for (let pass = 0; pass < 10; pass++) {
         let moved = false;
         const near = collectNearSolids(o.x, o.z, bodyR);
-        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR)) moved = true;
+        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR, sinT)) moved = true;
         if (!moved) break;
         any = true;
       }
     }
+    if (any && bodyR > 0) escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);   // 仅鱼体解算（tip-only 复检 bodyR=0 不做缝隙搜索，避免把中心拖进石）
     return any;
+  }
+  // v6.4：r7 咬合 lunge 视觉前伸限幅——driveJaw（fish.js）对 root 叠 translateX ≤0.16L（后仰 −0.06L）并叠加顶点着色器头拉伸 ≤0.15L，
+  //   逻辑碰撞（±0.5L 端点）通过后渲染鼻尖仍可能伸进石/硬珊瑚（大个体 0.16L≈1.6m）。这里按当前 uBite.x 检查渲染鼻/尾点，
+  //   超界就把 uBite.x 按比例收回到刚好不穿（同步 root 位置）→ 动画仍真实，但只在空间够时前扑。
+  const _lungeAxis = new THREE.Vector3();
+  function tipPointPen(x, y, z, r) {
+    let mp = 0;
+    for (let i = 0; i < solids.length; i++) {
+      const s = solids[i]; if (Math.abs(s.x - x) > r + (s.r || 0) + 4 || Math.abs(s.z - z) > r + (s.r || 0) + 4) continue;
+      const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+      for (let k = 0; k < Ls.length; k++) {
+        const L = Ls[k]; if (y - r >= L.y1 || y + r <= L.y0) continue;
+        const p = L.r + r - Math.hypot(x - L.x, z - L.z); if (p > mp) mp = p;
+      }
+    }
+    return mp;
+  }
+  function clampBiteLunge(f, bx, by, bz) {
+    if (!f || !f.glb || !f.glb.wave || !f.glb.wave.bite) return;
+    const bu = f.glb.wave.bite.value, bx0 = bu.x;
+    if (!(Math.abs(bx0) > 1e-3)) return;
+    const L = (f.len || 1) * (f.scale || 1), tipR = Math.max(0.05, L * 0.04);
+    if (!(L > 1e-3)) return;
+    _lungeAxis.set(1, 0, 0).applyQuaternion(f.root.quaternion);
+    const penAt = (b) => {
+      const off = (b >= 0 ? 0.16 : 0.06) * b * L;
+      const nose = 0.5 * L + 0.15 * b * L, tail = -0.5 * L;     // 着色器头拉伸 ≤0.15·b·L（fish.js r7 uBite.x）；尾端不拉伸
+      let mp = 0, d;
+      d = off + nose; mp = Math.max(mp, tipPointPen(bx + _lungeAxis.x * d, by + _lungeAxis.y * d, bz + _lungeAxis.z * d, tipR));
+      d = off + tail; mp = Math.max(mp, tipPointPen(bx + _lungeAxis.x * d, by + _lungeAxis.y * d, bz + _lungeAxis.z * d, tipR));
+      return mp;
+    };
+    if (penAt(bx0) <= 0.002) return;
+    let lo = 0, hi = 1;
+    for (let it = 0; it < 10; it++) { const mid = (lo + hi) * 0.5; if (penAt(bx0 * mid) <= 0.002) lo = mid; else hi = mid; }
+    const nb = bx0 * lo;
+    bu.x = nb;
+    const o0 = (bx0 >= 0 ? 0.16 : 0.06) * bx0 * L, o1 = (nb >= 0 ? 0.16 : 0.06) * nb * L;
+    f.root.position.x += _lungeAxis.x * (o1 - o0);
+    f.root.position.y += _lungeAxis.y * (o1 - o0);
+    f.root.position.z += _lungeAxis.z * (o1 - o0);
   }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
   const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
@@ -1195,10 +1316,12 @@ window.DSF = window.DSF || {};
     }
     // 石头实体碰撞（所有礁石/活石/礁石丘/沉船）：鱼体包围球（半径 len×0.46、半高 parts.H×scale/2）不穿模；
     // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
+    const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
+    player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, Math.hypot(player.vx, player.vz))), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);   // v6.4：先定本帧渲染俯仰，端点按倾角算实际高度（horiz 在后面才声明，这里直接算速度模长）
+    const tipSin = Math.sin(player.tilt || 0);
     {
-      const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
       const pyaw = player.yaw || 0, phx = Math.cos(pyaw), phz = -Math.sin(pyaw);
-      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04));   // v6.3 鼻/尾端点同样不入石
+      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);   // v6.3 鼻/尾端点同样不入石
     }
     // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1227,11 +1350,11 @@ window.DSF = window.DSF || {};
     const horiz = Math.hypot(player.vx, player.vz);
     if (horiz > 0.7) { player.dir = player.vx >= 0 ? 1 : -1; player.yaw = Math.atan2(-player.vz, player.vx); }
     // v6.3：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
+    // v6.4：用「渲染朝向」= yaw + 摆头 ±0.07rad（root.rotation.y 同款）核对：大个体 5m 半长 × 0.07rad ≈ 0.35m 摆头位移，按逻辑 yaw 核对会漏
     {
-      const tyaw = player.yaw || 0;
-      resolveEntitySolids(player, 0, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.04));
+      const _sw = 5.2 + sp * 0.9, tyaw = (player.yaw || 0) + Math.sin(game.time * _sw * 0.5 + 0.3) * 0.07;
+      resolveEntitySolids(player, pr, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);
     }
-    player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, horiz)), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);
     const f = player.f;
     if (f) {
       f.x = player.x; f.y = player.y; f.z = player.z;
@@ -1253,7 +1376,7 @@ window.DSF = window.DSF || {};
         f._pyaw = _py; f.yawV = _dy / Math.max(0.001, dt);
         f.flapBase = f.flapBase || 5; f.flapK = 1;
         if (fishSys.wagGlb) fishSys.wagGlb(f, tp + f.phase, 0.55 + 0.55 * Math.min(1.05, sp / Math.max(1, maxv)), dt);
-        if (fishSys.driveJaw) fishSys.driveJaw(f, T, dt, player.dashT > 0);   // j1 玩家鱼口裂：游动微呼吸 / 冲刺张嘴 / 咬中咀嚼 / 被咬微张
+        if (fishSys.driveJaw) { fishSys.driveJaw(f, T, dt, player.dashT > 0); clampBiteLunge(f, player.x, player.y, player.z); }   // j1 玩家鱼口裂；r7 lunge 视觉限幅
       }
       if (f.parts.fins) { const fins = f.parts.fins; for (let k = 0; k < fins.length; k++) fins[k].rotation.z = Math.sin(game.time * sw * 0.8 + k * 1.6) * 0.2; }
       if (f.parts.flippers) { const flp = f.parts.flippers; for (let k = 0; k < flp.length; k++) flp[k].piv.rotation.x = flp[k].side * Math.sin(game.time * 3.0 + k * 1.1) * 0.4; }
@@ -1467,7 +1590,8 @@ window.DSF = window.DSF || {};
       const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
       f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
       const fyaw = (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw), fhx = Math.cos(fyaw), fhz = -Math.sin(fyaw);
-      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0, fhx, fhz, fl * 0.5, Math.max(0.05, fl * 0.04))) {
+      clampBiteLunge(f, f.x, f.y, f.z);                                // v6.4：NPC 咬合 lunge 视觉前伸同样限幅（不把鼻/尾推进石）
+      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0, fhx, fhz, fl * 0.5, Math.max(0.05, fl * 0.04), 0)) {
         f.laneZ = f.z - zWob;
         if (f._hitTop) f.laneY = f.y;                                 // 从上方落到石顶：锁在顶面以上
         if (!f._hitTop && Math.abs(f._hitNz) < 0.4 && Math.abs(f._hitNx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s
