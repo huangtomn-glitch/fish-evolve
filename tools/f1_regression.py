@@ -170,7 +170,13 @@ JS_EVOLVE = r"""(async () => {
 
 JS_JAW = r"""(async () => {
   const E = window.__evo, P = E.player, sleep = ms => new Promise(r => setTimeout(r, ms));
-  E.startGame(); await sleep(300);
+  E.startGame();
+  // v10：清掉开局 6 条近身猎物 + 停掉刷鱼/道具/事件 —— 原来 300ms 内随机被自动吃掉 1~3 条，
+  //      eaten 3/4 时这一步再吃一条会触发 evolve()（新鱼 _biteT 归零 → uJaw 不咀嚼的假失败）；
+  //      同时也避免这 0.6s 内刷出护盾挡掉后面的 E.bite
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  E.game.spawnT = 1e9; E.game.pickupT = 1e9; E.game.eventT = 1e9;
+  await sleep(300);
   if (P.f) P.f._biteT = 0; await sleep(280);
   const jaw0 = P.f && P.f.jaw ? +P.f.jaw.value.toFixed(3) : null;
   const prey = E.spawnAt('shrimp', 1, P.x + 2.4, P.y, 1, P.z);
@@ -178,8 +184,15 @@ JS_JAW = r"""(async () => {
   const before = { eaten: P.eaten, xp: P.xp, score: P.score, need: P.need, len: P.len };
   const eatRet = E.eat(prey, prey.len * prey.scale);
   const justAfter = { biteT: +(P.f._biteT || 0).toFixed(3), eaten: P.eaten, xp: P.xp, score: P.score };
-  const ps = []; const t0 = performance.now();
-  while (performance.now() - t0 < 950) { ps.push(P.f && P.f.jaw ? +P.f.jaw.value.toFixed(3) : -1); await sleep(40); }
+  // v10：采样窗 950ms→最多 2400ms（headless 游戏内时间只有墙钟 0.6~0.8×，950ms 内 0.66s 咀嚼窗口走不完 →
+  //      jaw 只落到 0.55 左右就判 FAIL）；见到 max≥0.6 且 min≤0.4 即可提前结束
+  const ps = []; const t0 = performance.now(); let pmax = -1, pmin = 9;
+  while (performance.now() - t0 < 2400) {
+    const v = P.f && P.f.jaw ? +P.f.jaw.value.toFixed(3) : -1; ps.push(v);
+    if (v > pmax) pmax = v; if (v < pmin) pmin = v;
+    if (ps.length > 8 && pmax >= 0.6 && pmin <= 0.4) break;
+    await sleep(40);
+  }
   // ---- bite ----
   await sleep(150); P.invuln = 0; const hp0 = P.hp; const wasStealth = P.stealth;
   const pred = E.spawnAt('shark', 1, P.x - 3.2, P.y, 1, P.z);
@@ -188,8 +201,8 @@ JS_JAW = r"""(async () => {
   const predBiteT0 = pred ? +(pred._biteT || 0).toFixed(3) : null;
   const biteRet = E.bite(pred, pred.len * pred.scale);
   const afterBite = { hp: P.hp, hp0, jawSoft: +(P.f._jawSoft || 0).toFixed(3), predBiteT: pred ? +(pred._biteT || 0).toFixed(3) : null, predJawUniform: !!(pred && pred.jaw), invuln: +(P.invuln || 0).toFixed(2) };
-  const qs = []; const t1 = performance.now();
-  while (performance.now() - t1 < 520) { qs.push(pred && pred.jaw ? +pred.jaw.value.toFixed(3) : -1); await sleep(40); }
+  const qs = []; const t1 = performance.now(); let qmax = -1;
+  while (performance.now() - t1 < 1100) { const v = pred && pred.jaw ? +pred.jaw.value.toFixed(3) : -1; qs.push(v); if (v > qmax) qmax = v; if (qmax >= 0.78 && qs.length > 6) break; await sleep(40); }   // v10：520ms→最多 1100ms（同咀嚼窗口受游戏内时间 0.6~0.8× 拖慢）
   const pj = []; const t2 = performance.now();
   while (performance.now() - t2 < 360) { pj.push(P.f && P.f.jaw ? +P.f.jaw.value.toFixed(3) : -1); await sleep(40); }
   return JSON.stringify({ jaw0, before, justAfter, eatRet, playerJawSamples: ps, playerJawMax: Math.max.apply(null, ps), playerJawMin: Math.min.apply(null, ps),

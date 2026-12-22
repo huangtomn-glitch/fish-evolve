@@ -31,10 +31,11 @@ python3 tests/run_tests.py --list                # 列出 65 条用例（id/类�
 - 全部浏览器断言依赖 GPU（headless Chrome + `--use-angle=metal --ignore-gpu-blocklist --enable-gpu-rasterization`）；无 GPU/软件渲染时帧率、截图差分、`measureFps` 会失真，`PERF-001`/视觉指标可能 FAIL。
 - headless 帧率只有 10~20fps，游戏内 `dt=min(0.05, rawDt)` → **游戏内时间约为墙钟 0.5~0.8×**；带「游戏内秒数」的断言已按此留余量（如 n1 3s 采样、predator 20s 轮询）。
 - **已知抖动（自动重试，会在证据里标 `[retry#1]` / `[flaky retry]`）**：
-  - `COMBAT-002`（f1 手机 D_eat_bite_jaw）：`uJaw` 咬合最小值偶发采样到 0.53（阈值 ≤0.45），整页重跑一次通常过；
+  - `COMBAT-002`（f1 手机 D_eat_bite_jaw）：`uJaw` 咬合最小值偶发采样到 0.53（阈值 ≤0.45），整页重跑一次通常过；**v10 根治**：`JS_JAW` 先清掉开局 6 条近身猎物 + 停掉刷鱼/道具/事件（原来 300ms 内随机被自动吃掉 1~3 条，eaten 3/4 时再吃一条触发 `evolve()` → 新鱼 `_biteT` 归零，uJaw 不咀嚼的假失败；也防护盾挡 bite），并把 uJaw 采样窗从 950/520ms 放宽到最多 2400/1100ms（headless 游戏内时间仅墙钟 0.6~0.8×，原窗口走不完 0.66s 咀嚼）；
   - `AI-003` / `AI-005`（n1 real.*）：puffer / stingray / shark 平游帧样本少时 `flatOk` 偶发偏低 —— 已放宽（平游 |pitch|<0.06→0.09、flatOk 阈值 0.5→0.45、climb/desc 比例 0.7→0.65、bankInto 0.8→0.75），失败仍只重跑失败 kind 的 real 段；
-  - `COMBAT-004`（j1 手机 still）：390×844 上 angler 的下颌差分只剩几个像素（实测 0~214px，桌面全尺寸 26985px）→ 手机端允许 **1 种**弱项（headPx<60 或 0）其余 5 种必须头端 ≥60px 差分；`rearPx` 容差 = 3%·headPx + 4px（手机小丑鱼偶发 8~16px 漏边）；
-  - `ASSET-008`（r1 手机 fish_m 实拍）：WebGL 画布 `drawImage` 读回偶发拿到同一帧（34 种里 4~6 种 silhouette=0）→ `s2_check.H.sil` 每帧多渲染一次 + 轮廓为 0 时整段重试一次；`H.jawProbe` 同样双渲染 + diff=0 重试；
+  - `COMBAT-004`（j1 手机 still）：390×844 上 angler 的下颌差分只剩几个像素（实测 0~214px，桌面全尺寸 26985px）→ 手机端允许 **1 种**弱项（headPx<60 或 0）其余 5 种必须头端 ≥60px 差分；`rearPx` 容差 = 3%·headPx + 4px（手机小丑鱼偶发 8~16px 漏边）。**v10 加固**：`REAL_JS` 采样期同时停掉道具/随机事件（开局 5s 后护盾走到静止玩家 → `E.bite` 被护盾挡掉，predMax 0.84→0.18~0.29 的间歇假失败）；`jawProbe` 画布读回按「全分辨率 >thr 像素数 >300」校验，最多重试 4 次；
+  - `ASSET-008`（r1 手机 fish_m 实拍）：WebGL 画布 `drawImage` 读回偶发拿到同一帧（34 种里 4~6 种 silhouette=0）→ `s2_check.H.sil` 每帧多渲染一次 + 轮廓为 0 时整段重试（v10：2→5 次）；并隐藏 env.js 前景海带带（z≈6~10）—— r1 侧视机位 z≈8~9 会落进海带丛把整条鱼遮成 0（baseline 亦偶发）；`H.jawProbe` 同样双渲染 + 重试；
+  - `WORLD-007`（探针同点 6 小丑鱼）：v10 起 `main.js` 鱼-鱼分离对 d≈0 的同点对按 (i,j) 取确定性方向推开（原来被 `d>0.001` 跳过 → 有时 3s 后 ratio 0.06~0.11）；`ASSET-001` 的 `s2_check.finProbe` 先在差分帧里隐藏环境（新增前景环带后侧视机位可能被珊瑚/海草挡住尾鳍）；
   - `COMBAT-005`（探针吃鱼镜头）：采样前清掉玩家 9m 内野生鱼（原来偶尔顺手吞了一条路过的 → eaten+2），断言 1≤eaten≤2；
   - 其它浏览器组首次失败不自动重跑（j1/s2/r1env/w4/v9/r2/r1_fish_m），若遇 Chrome 启动偶发失败直接重跑该用例。
 - `--no-shots` 只影响 `f1_regression.py`（其余工具没有该开关，截图仍写入 `tests/artifacts/`）。
