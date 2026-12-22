@@ -739,21 +739,21 @@
     "species": "grouper",
     "res": 1024,
     "steps": {
-      "hi_build_s": 0.14,
+      "hi_build_s": 0.13,
       "lo_build_uv_s": 0.01,
       "rig_s": 0.0
     },
-    "hi_tris": 57772,
-    "lo_tris": 4612,
-    "lo_verts": 2404,
+    "hi_tris": 57624,
+    "lo_tris": 4464,
+    "lo_verts": 2462,
     "uv_method": "smart_project",
     "fin_faces": 1188,
     "bake_s": {
-      "basecolor": 1.16,
-      "roughness": 1.19,
-      "normal": 1.4
+      "basecolor": 1.14,
+      "roughness": 1.14,
+      "normal": 1.15
     },
-    "bake_total_s": 3.75,
+    "bake_total_s": 3.43,
     "normal_strength": 2.0,
     "fin_alpha": 0.97,
     "tail_boost": {
@@ -768,7 +768,7 @@
       "lip": 0.0116,
       "t_ext": 1.478,
       "maw": true,
-      "mouth_tris": 556,
+      "mouth_tris": 408,
       "jawline": [
         -0.0,
         0.069753,
@@ -817,42 +817,42 @@
         0.0
       ],
       "stats": {
-        "verts": 2404,
+        "verts": 2462,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "grouper.glb",
-    "glb_bytes": 2976704,
+    "glb_bytes": 2965500,
     "textures": {
-      "basecolor": 764223,
-      "normal": 1329525,
-      "roughness": 563541
+      "basecolor": 763150,
+      "normal": 1321963,
+      "roughness": 576697
     },
     "preview": "grouper_preview.png",
-    "preview_bytes": 740619,
-    "preview_s": 4.39,
-    "total_s": 8.49
+    "preview_bytes": 737562,
+    "preview_s": 3.57,
+    "total_s": 7.69
   },
   "lionfish": {
     "species": "lionfish",
     "res": 1024,
     "steps": {
-      "hi_build_s": 0.1,
-      "lo_build_uv_s": 0.02,
+      "hi_build_s": 0.09,
+      "lo_build_uv_s": 0.01,
       "rig_s": 0.0
     },
-    "hi_tris": 57692,
-    "lo_tris": 4532,
-    "lo_verts": 2356,
+    "hi_tris": 57556,
+    "lo_tris": 4396,
+    "lo_verts": 2390,
     "uv_method": "smart_project",
     "fin_faces": 1188,
     "bake_s": {
-      "basecolor": 1.0,
-      "roughness": 1.01,
-      "normal": 0.98
+      "basecolor": 1.09,
+      "roughness": 1.11,
+      "normal": 1.14
     },
-    "bake_total_s": 2.98,
+    "bake_total_s": 3.34,
     "normal_strength": 2.0,
     "fin_alpha": 0.9299999999999999,
     "tail_boost": {
@@ -867,7 +867,7 @@
       "lip": 0.0078,
       "t_ext": 1.434,
       "maw": true,
-      "mouth_tris": 476,
+      "mouth_tris": 340,
       "jawline": [
         0.007425,
         0.08401,
@@ -916,22 +916,22 @@
         0.0
       ],
       "stats": {
-        "verts": 2356,
+        "verts": 2390,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "lionfish.glb",
-    "glb_bytes": 2901852,
+    "glb_bytes": 3158652,
     "textures": {
-      "basecolor": 877709,
-      "normal": 1239318,
-      "roughness": 482468
+      "basecolor": 967032,
+      "normal": 1375238,
+      "roughness": 530458
     },
     "preview": "lionfish_preview.png",
-    "preview_bytes": 729434,
-    "preview_s": 4.15,
-    "total_s": 7.43
+    "preview_bytes": 728569,
+    "preview_s": 3.39,
+    "total_s": 7.38
   },
   "puffer": {
     "species": "puffer",
@@ -1121,21 +1121,21 @@
     "species": "shark",
     "res": 1024,
     "steps": {
-      "hi_build_s": 0.08,
+      "hi_build_s": 0.07,
       "lo_build_uv_s": 0.02,
       "rig_s": 0.0
     },
-    "hi_tris": 73084,
-    "lo_tris": 5956,
-    "lo_verts": 3094,
+    "hi_tris": 72856,
+    "lo_tris": 5728,
+    "lo_verts": 3104,
     "uv_method": "smart_project",
     "fin_faces": 1820,
     "bake_s": {
-      "basecolor": 0.68,
-      "roughness": 0.64,
-      "normal": 0.64
+      "basecolor": 0.67,
+      "roughness": 0.66,
+      "normal": 0.67
     },
-    "bake_total_s": 1.96,
+    "bake_total_s": 2.0,
     "normal_strength": 2.0,
     "fin_alpha": 0.97,
     "tail_boost": {
@@ -1150,11 +1150,11 @@
       "lip": 0.0078,
       "t_ext": 1.434,
       "maw": true,
-      "mouth_tris": 636,
+      "mouth_tris": 408,
       "jawline": [
-        0.002325,
+        -0.00248,
         0.085002,
-        0.0242,
+        -0.0154,
         0.48,
         0.35,
         0.13
@@ -1199,22 +1199,22 @@
         0.0
       ],
       "stats": {
-        "verts": 3094,
+        "verts": 3104,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "shark.glb",
-    "glb_bytes": 2570476,
+    "glb_bytes": 2569184,
     "textures": {
-      "basecolor": 636555,
-      "normal": 1071203,
-      "roughness": 436748
+      "basecolor": 656228,
+      "normal": 1077307,
+      "roughness": 436083
     },
     "preview": "shark_preview.png",
-    "preview_bytes": 672438,
-    "preview_s": 4.56,
-    "total_s": 7.18
+    "preview_bytes": 666430,
+    "preview_s": 3.79,
+    "total_s": 6.61
   },
   "hammerhead": {
     "species": "hammerhead",
@@ -1224,17 +1224,17 @@
       "lo_build_uv_s": 0.02,
       "rig_s": 0.0
     },
-    "hi_tris": 75612,
-    "lo_tris": 5976,
-    "lo_verts": 3090,
+    "hi_tris": 75496,
+    "lo_tris": 5860,
+    "lo_verts": 3136,
     "uv_method": "smart_project",
     "fin_faces": 1820,
     "bake_s": {
-      "basecolor": 0.79,
-      "roughness": 0.76,
-      "normal": 0.78
+      "basecolor": 0.68,
+      "roughness": 0.68,
+      "normal": 0.68
     },
-    "bake_total_s": 2.33,
+    "bake_total_s": 2.03,
     "normal_strength": 2.0,
     "fin_alpha": 0.97,
     "tail_boost": {
@@ -1242,21 +1242,21 @@
       "span_k": 1.1
     },
     "mouth": {
-      "corner_x": 0.315,
-      "length": 0.145,
+      "corner_x": 0.31,
+      "length": 0.08,
       "depth_k": 0.7424,
       "line_w": 0.014,
       "lip": 0.0078,
       "t_ext": 1.434,
       "maw": true,
-      "mouth_tris": 476,
+      "mouth_tris": 360,
       "jawline": [
-        -0.03625,
-        0.057415,
+        -0.031177,
+        0.055723,
         0.0242,
-        0.46,
-        0.315,
-        0.145
+        0.39,
+        0.31,
+        0.08
       ]
     },
     "rough_range": {
@@ -1298,22 +1298,22 @@
         0.0
       ],
       "stats": {
-        "verts": 3090,
+        "verts": 3136,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "hammerhead.glb",
-    "glb_bytes": 2582096,
+    "glb_bytes": 2608948,
     "textures": {
-      "basecolor": 651647,
-      "normal": 1065695,
-      "roughness": 453985
+      "basecolor": 666062,
+      "normal": 1065558,
+      "roughness": 448826
     },
     "preview": "hammerhead_preview.png",
-    "preview_bytes": 650500,
-    "preview_s": 3.28,
-    "total_s": 5.9
+    "preview_bytes": 648430,
+    "preview_s": 3.25,
+    "total_s": 5.91
   },
   "wrasse": {
     "species": "wrasse",
@@ -1687,21 +1687,21 @@
     "species": "barracuda",
     "res": 1024,
     "steps": {
-      "hi_build_s": 0.11,
+      "hi_build_s": 0.1,
       "lo_build_uv_s": 0.01,
       "rig_s": 0.0
     },
-    "hi_tris": 62716,
-    "lo_tris": 4916,
-    "lo_verts": 2566,
+    "hi_tris": 62696,
+    "lo_tris": 4896,
+    "lo_verts": 2608,
     "uv_method": "smart_project",
     "fin_faces": 1300,
     "bake_s": {
-      "basecolor": 1.03,
-      "roughness": 1.04,
-      "normal": 1.03
+      "basecolor": 1.0,
+      "roughness": 1.01,
+      "normal": 1.04
     },
-    "bake_total_s": 3.1,
+    "bake_total_s": 3.05,
     "normal_strength": 2.0,
     "fin_alpha": 0.95,
     "tail_boost": {
@@ -1716,11 +1716,11 @@
       "lip": 0.007,
       "t_ext": 1.478,
       "maw": true,
-      "mouth_tris": 636,
+      "mouth_tris": 616,
       "jawline": [
-        -0.00205,
+        -0.00287,
         0.016564,
-        0.022,
+        0.0198,
         0.47,
         0.335,
         0.135
@@ -1765,22 +1765,22 @@
         0.0
       ],
       "stats": {
-        "verts": 2566,
+        "verts": 2608,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "barracuda.glb",
-    "glb_bytes": 3047528,
+    "glb_bytes": 2798084,
     "textures": {
-      "basecolor": 841745,
-      "normal": 1302064,
-      "roughness": 552167
+      "basecolor": 765928,
+      "normal": 1190864,
+      "roughness": 514796
     },
     "preview": "barracuda_preview.png",
-    "preview_bytes": 625499,
-    "preview_s": 3.87,
-    "total_s": 7.6
+    "preview_bytes": 623215,
+    "preview_s": 3.32,
+    "total_s": 7.32
   },
   "golden": {
     "species": "golden",
@@ -1970,21 +1970,21 @@
     "species": "angler",
     "res": 1024,
     "steps": {
-      "hi_build_s": 0.08,
+      "hi_build_s": 0.09,
       "lo_build_uv_s": 0.02,
       "rig_s": 0.0
     },
-    "hi_tris": 61700,
-    "lo_tris": 5048,
-    "lo_verts": 2630,
+    "hi_tris": 61596,
+    "lo_tris": 4944,
+    "lo_verts": 2756,
     "uv_method": "smart_project",
     "fin_faces": 1188,
     "bake_s": {
-      "basecolor": 0.77,
-      "roughness": 0.78,
-      "normal": 0.77
+      "basecolor": 0.8,
+      "roughness": 0.81,
+      "normal": 0.82
     },
-    "bake_total_s": 2.31,
+    "bake_total_s": 2.43,
     "normal_strength": 2.0,
     "fin_alpha": 0.97,
     "tail_boost": {
@@ -1999,7 +1999,7 @@
       "lip": 0.0186,
       "t_ext": 1.501,
       "maw": true,
-      "mouth_tris": 596,
+      "mouth_tris": 492,
       "jawline": [
         -0.0208,
         0.046655,
@@ -2048,22 +2048,22 @@
         0.0
       ],
       "stats": {
-        "verts": 2630,
+        "verts": 2756,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "angler.glb",
-    "glb_bytes": 2478936,
+    "glb_bytes": 2649672,
     "textures": {
-      "basecolor": 564099,
-      "normal": 1071833,
-      "roughness": 481619
+      "basecolor": 638605,
+      "normal": 1135005,
+      "roughness": 527863
     },
     "preview": "angler_preview.png",
-    "preview_bytes": 715927,
-    "preview_s": 3.68,
-    "total_s": 6.25
+    "preview_bytes": 712975,
+    "preview_s": 3.65,
+    "total_s": 6.72
   },
   "sunfish": {
     "species": "sunfish",
@@ -2165,17 +2165,17 @@
       "lo_build_uv_s": 0.02,
       "rig_s": 0.0
     },
-    "hi_tris": 73004,
-    "lo_tris": 5876,
-    "lo_verts": 3046,
+    "hi_tris": 72856,
+    "lo_tris": 5728,
+    "lo_verts": 3104,
     "uv_method": "smart_project",
     "fin_faces": 1820,
     "bake_s": {
-      "basecolor": 0.78,
+      "basecolor": 0.77,
       "roughness": 0.77,
-      "normal": 0.79
+      "normal": 0.78
     },
-    "bake_total_s": 2.34,
+    "bake_total_s": 2.33,
     "normal_strength": 2.0,
     "fin_alpha": 0.97,
     "tail_boost": {
@@ -2190,11 +2190,11 @@
       "lip": 0.0078,
       "t_ext": 1.456,
       "maw": true,
-      "mouth_tris": 556,
+      "mouth_tris": 408,
       "jawline": [
-        0.00155,
+        -0.00465,
         0.06815,
-        0.0242,
+        -0.0132,
         0.47,
         0.325,
         0.145
@@ -2239,22 +2239,22 @@
         0.0
       ],
       "stats": {
-        "verts": 3046,
+        "verts": 3104,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "whaleshark.glb",
-    "glb_bytes": 2565248,
+    "glb_bytes": 2600576,
     "textures": {
-      "basecolor": 626280,
-      "normal": 1084794,
-      "roughness": 445461
+      "basecolor": 646310,
+      "normal": 1094321,
+      "roughness": 452360
     },
     "preview": "whaleshark_preview.png",
-    "preview_bytes": 670013,
-    "preview_s": 3.38,
-    "total_s": 5.99
+    "preview_bytes": 665414,
+    "preview_s": 3.29,
+    "total_s": 6.23
   },
   "orca": {
     "species": "orca",
@@ -2264,17 +2264,17 @@
       "lo_build_uv_s": 0.01,
       "rig_s": 0.0
     },
-    "hi_tris": 45436,
-    "lo_tris": 4020,
-    "lo_verts": 2110,
+    "hi_tris": 45348,
+    "lo_tris": 3932,
+    "lo_verts": 2104,
     "uv_method": "smart_project",
     "fin_faces": 852,
     "bake_s": {
-      "basecolor": 0.83,
-      "roughness": 0.81,
-      "normal": 0.82
+      "basecolor": 0.86,
+      "roughness": 0.86,
+      "normal": 0.89
     },
-    "bake_total_s": 2.46,
+    "bake_total_s": 2.61,
     "normal_strength": 2.0,
     "fin_alpha": 0.97,
     "tail_boost": {
@@ -2289,7 +2289,7 @@
       "lip": 0.0078,
       "t_ext": 1.456,
       "maw": true,
-      "mouth_tris": 636,
+      "mouth_tris": 548,
       "jawline": [
         -0.004875,
         0.04368,
@@ -2338,21 +2338,21 @@
         0.0
       ],
       "stats": {
-        "verts": 2110,
+        "verts": 2104,
         "max_influences": 2,
         "unweighted": 0
       }
     },
     "glb": "orca.glb",
-    "glb_bytes": 2250748,
+    "glb_bytes": 2074772,
     "textures": {
-      "basecolor": 509783,
-      "normal": 993710,
-      "roughness": 461793
+      "basecolor": 436883,
+      "normal": 933176,
+      "roughness": 445603
     },
     "preview": "orca_preview.png",
-    "preview_bytes": 648048,
-    "preview_s": 3.25,
-    "total_s": 5.95
+    "preview_bytes": 645547,
+    "preview_s": 3.29,
+    "total_s": 6.48
   }
 }

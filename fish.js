@@ -6347,8 +6347,9 @@ window.DSF = window.DSF || {};
             '\t}',
             '\tfloat _fj = (_fr > 0.5 && abs(_jaw) < 0.5) ? 0.0 : 1.0;',   // 鳍不随颚动；牙/口腔（|_jaw|≥0.5）按属性跟上下颌
             '\tfloat _qa = _jaw;',
-            '\tfloat _jloW = max(_jlo, max(_qa, 0.0)) * _jw * _fj;',
-            '\tfloat _jupW = max(_jup, max(-_qa, 0.0)) * _jw * _fj;',
+            '\tfloat _tj = abs(_qa) > 0.5 ? 1.0 : 0.0;',               // 牙/口腔件：刚性跟随上下颌（不吃口裂线 smoothstep —— 否则牙尖跨线会被拉长）
+            '\tfloat _jloW = mix(_jlo, max(_qa, 0.0), _tj) * _jw * _fj;',
+            '\tfloat _jupW = mix(_jup, max(-_qa, 0.0), _tj) * _jw * _fj;',
             '\ttransformed.y -= _jloW * uJawAmp * uJaw;',              // 下颌下移（张口主体）
             '\ttransformed.x += _jloW * uJawAmp * 0.22 * uJaw;',       // 下颌略向前探
             '\ttransformed.y += _jupW * uJawAmp * 0.16 * uJaw;',       // 上颌微抬
