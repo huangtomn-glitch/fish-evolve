@@ -2130,6 +2130,7 @@ window.DSF = window.DSF || {};
       if (f) { f.x = cam.lx + rand(-view.halfW * 0.7, view.halfW * 0.7); f.laneY = f.y; }
     }
     hudDirty = true; updateHUD();
+    if (window.__perfT && window.__perfT.gameStart == null) window.__perfT.gameStart = Math.round(performance.now());
   }
   let hintTimer = 0;
   function showOver() {
@@ -2530,6 +2531,9 @@ window.DSF = window.DSF || {};
     if (st) st.textContent = '进入深海'; else startBtn.textContent = '进入深海';
   }
   { const eb = $('err'); if (eb && !eb.classList.contains('err')) { eb.style.display = 'none'; eb.textContent = ''; } }
+  // v6.1 启动优化：首屏可点后再放行延后的 glb 解析（fetch 已在鱼/环境代码里并行跑），并记录可点时刻
+  if (window.__perfT) window.__perfT.startClick = Math.round(performance.now());
+  if (window.__glbWake) window.__glbWake();
 
   // ---------- 性能诊断：遍历 scene 统计可见 Mesh/InstancedMesh 数（近似 draw calls；不改正式渲染） ----------
   const _ccFrustum = new THREE.Frustum(), _ccMat = new THREE.Matrix4(), _ccSph = new THREE.Sphere();

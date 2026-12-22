@@ -6044,14 +6044,16 @@ window.DSF = window.DSF || {};
   // 开关：URL ?glb=0（或 window.DSF_GLB_FISH = false）整体关闭；运行时 DSF.glbFish.setEnabled(false/true)。
   // 进度：window.__glbReady（成功数 0..34）/ __glbFailed / __glbState[kind]='off'|'queued'|'loading'|'ok'|'fail'。
   // v3.9.1 加载优化：① 优先级队列 GLB_PRIORITY（开局形态 + 早期小猎物）先拉，其余按 GLB_KINDS 顺序；
-  // ② spawn() 按需插队：spawn 到尚未开始加载的 glb 鱼种 → 立刻插到队首（下一次 nextOne 先拉它）；
-  // ③ 手机端（UA 手机或屏宽<600）默认拉精简版 assets/fish_m/<kind>.glb（404/失败自动回退 assets/fish/<kind>.glb），
-  //    桌面默认 assets/fish；URL ?lite=1 / ?lite=0 强制；GLB_BASE 为当前前缀，window.__glbBase/__glbLite/__glbUrls 可查。
+  // ② spawn() 按需插队：spawn 到尚未开始加载的 glb 鱼种 → 立刻插到队首（下一次 glbPump 先拉它）；
+  // ③ 手机端默认拉超精简版 assets/fish_xs/<kind>.glb（256 贴图 JPEG，~11MB；失败自动回退 fish_m 512 → fish 1024），
+  //    桌面默认 assets/fish_m（512 PNG，~33MB），?lite=0 强制 1024 全量；?lite=1 强制 fish_m；?lite=xs 强制 fish_xs；
+  // ④ v6.1 启动优化：fish.js 解析完即开始拉取（不等 main.js 建场景）；前 10 优先鱼并发 2、其余并发 3（去掉 30ms 间隔）；
+  //    boot 期间只下载不解析（__glbWake 在 main.js 就绪后放行），避免抢主线程；进度打点 window.__perfT。
   const GLB_KINDS = ['clown', 'tang', 'tuna', 'sardine', 'butterfly', 'angel', 'yellowtail', 'snapper', 'grouper', 'lionfish', 'puffer', 'dolphin', 'shark', 'wrasse', 'parrot', 'triggerfish', 'mahi', 'barracuda', 'golden', 'eel', 'angler', 'sunfish', 'hammerhead', 'whaleshark', 'orca', 'turtle', 'manta', 'stingray', 'jelly', 'octopus', 'squid', 'seahorse', 'crab', 'shrimp'];
   // 优先级：main.js STAGE_SEQ 开局形态（sardine→clown→butterfly→tang→wrasse→yellowtail→snapper→triggerfish…）+ PREY_POOL 早期小猎物（angel/shrimp）
   const GLB_PRIORITY = ['sardine', 'clown', 'butterfly', 'tang', 'yellowtail', 'angel', 'snapper', 'wrasse', 'shrimp', 'triggerfish'];
-  const GLB_BASE_FULL = 'assets/fish/', GLB_BASE_LITE = 'assets/fish_m/';
-  let GLB_BASE = GLB_BASE_FULL;                                 // 当前默认前缀（由 ?lite / 设备决定；精简版失败时单种回退 FULL）
+  const GLB_BASE_FULL = 'assets/fish/', GLB_BASE_LITE = 'assets/fish_m/', GLB_BASE_XS = 'assets/fish_xs/';
+  let GLB_BASE = GLB_BASE_FULL;                                 // 当前默认前缀（由 ?lite / 设备决定；失败时逐级回退 fish_xs→fish_m→fish）
   const GLB_BONE_ORDER = ['bone_head', 'spine', 'spine2', 'tailbase', 'tail', 'tailfin'];   // 头 → 尾
   // v4.6 S 形身体行波：头 0.02 → 尾 0.28 rad 向尾端递增；每节相位滞后 0.62 rad（6 节累计 ~3.1 rad ≈ 半波）→ 头尾反相的 S 形
   const GLB_BONE_AMP = [0.026, 0.068, 0.108, 0.165, 0.25, 0.34];  // 每根骨骼行波摆幅（rad），头→尾递增（m3：前半身微扭 + 尾 2 骨 0.25/0.34）
@@ -6063,7 +6065,7 @@ window.DSF = window.DSF || {};
   const GLB_FIN_FREQ = 2.8;                                     // 鳍相位 = 体波相位 × 2.8（= 胸鳍 1.2~2.1Hz；随速）
   const GLB_JAW_AMP = { shark: 0.085, hammerhead: 0.085, whaleshark: 0.080, angler: 0.085, barracuda: 0.070, grouper: 0.065, lionfish: 0.062, orca: 0.062 };   // uJaw=1 下颌下移（×体长）；掠食者张大嘴
   const GLB_JAW_AMP_DEF = 0.06;
-  const GLB = { tpl: {}, started: false, disabled: false, active: false, queue: [], busy: false, current: null, lite: false, src: {}, loader: null };
+  const GLB = { tpl: {}, started: false, disabled: false, active: false, queue: [], busy: 0, current: null, activeKinds: [], prioLeft: 0, lite: false, variant: 'full', src: {}, loader: null };
   const _glbQ = new THREE.Quaternion(), _glbWQ = new THREE.Quaternion();
   const _glbUp = new THREE.Vector3(0, 1, 0), _glbSide = new THREE.Vector3(0, 0, 1);
 
@@ -6073,8 +6075,33 @@ window.DSF = window.DSF || {};
   window.__glbState = {};
   window.__glbBase = GLB_BASE;
   window.__glbLite = false;
-  window.__glbUrls = [];        // 实际 fetch 过的 URL 序列（含精简版 404 → 回退完整版），便于自动化核对
+  window.__glbVariant = 'full';
+  window.__glbUrls = [];        // 实际 fetch 过的 URL 序列（含回退链），便于自动化核对
   window.__glbQueue = GLB.queue;
+
+  // ---- 启动性能打点（window.__perfT）：t0 由 index.html 首段内联脚本写入；这里补鱼/字节节点 ----
+  window.__perfT = window.__perfT || {};
+  function perfMark(k) { try { if (window.__perfT && window.__perfT[k] == null) window.__perfT[k] = Math.round(performance.now()); } catch (e) { /* ignore */ } }
+  function perfBytes() {
+    try {
+      let n = 0;
+      for (const r of performance.getEntriesByType('resource')) n += (r.transferSize || r.encodedBodySize || 0);
+      return n;
+    } catch (e) { return 0; }
+  }
+  // ---- 解析闸门：首屏 boot 期间只并行下载、不抢主线程解析；main.js 就绪后调用 __glbWake() 统一放行（5s 兜底） ----
+  let glbGateOpen = false; const glbGateQ = [];
+  window.__glbWake = function () {
+    if (glbGateOpen) return;
+    glbGateOpen = true;
+    const q = glbGateQ.splice(0);
+    for (const f of q) { try { f(); } catch (e) { /* ignore */ } }
+  };
+  try { setTimeout(function () { window.__glbWake(); }, 5000); } catch (e) { /* ignore */ }
+  function glbAfterBoot(fn) {
+    if (glbGateOpen || window.__evo) { fn(); return; }
+    glbGateQ.push(fn);
+  }
 
   function glbOn() {
     if (GLB.disabled) return false;
@@ -6086,17 +6113,19 @@ window.DSF = window.DSF || {};
     return !!(window.THREE && THREE.GLTFLoader);
   }
 
-  // 是否用精简版资产（assets/fish_m）：?lite=1 / ?lite=0 强制；否则手机 UA 或屏宽 < 600 → 精简版，桌面 → 完整版
-  function glbLiteWanted() {
+  // 资产档位：?lite=xs(256 JPEG) / ?lite=1(512 PNG) / ?lite=0(1024 全量)；缺省手机→xs，桌面→m
+  // 返回 'xs' | 'm' | 'full'（旧 glbLiteWanted 语义保留：非 full 即精简版）
+  function glbVariantWanted() {
     try {
       const q = new URLSearchParams(location.search).get('lite');
-      if (q === '1' || q === 'true' || q === 'on') return true;
-      if (q === '0' || q === 'false' || q === 'off') return false;
+      if (q === 'xs' || q === '256') return 'xs';
+      if (q === '1' || q === 'true' || q === 'on') return 'm';
+      if (q === '0' || q === 'false' || q === 'off') return 'full';
     } catch (e) { /* ignore */ }
     const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-    if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua)) return true;
+    if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua)) return 'xs';
     const w = (typeof window !== 'undefined' && (window.innerWidth || (document.documentElement && document.documentElement.clientWidth))) || 0;
-    return w > 0 && w < 600;
+    return w > 0 && w < 600 ? 'xs' : 'm';
   }
 
   // 记录模板：包围盒（缩放到 sp.len 用）、绑定姿势四元数、每根骨骼局部空间里的「世界竖直轴 / 侧向轴」
@@ -6394,7 +6423,7 @@ window.DSF = window.DSF || {};
     };
   }
 
-  // 拉取并注册单个 kind：先按 GLB_BASE（手机 fish_m / 桌面 fish），精简版 404 或失败 → 自动回退完整版 assets/fish
+  // 拉取并注册单个 kind：按 GLB_BASE 拉取，失败逐级回退（fish_xs → fish_m → fish 全量）；缺失(404/403)立即回退，其它错误重试 1 次
   function glbLoad(kind, onFinished) {
     if (!GLB.loader) GLB.loader = new THREE.GLTFLoader();
     const loader = GLB.loader;
@@ -6408,17 +6437,33 @@ window.DSF = window.DSF || {};
         if (!r.ok) { const e = new Error('HTTP ' + r.status); e.http = r.status; throw e; }
         return r.arrayBuffer();
       }).then(buf => {
-        loader.parse(buf, cur, gltf => {
-          try { registerGlb(kind, gltf); window.__glbReady++; window.__glbState[kind] = 'ok'; GLB.src[kind] = cur; }
-          catch (e) { fail(e); return; }
-          onFinished();
-        }, err => retry(err));
+        // 首屏 boot 期间先攒着：网络并行下载，但把 parse/贴图解码推迟到 __glbWake()（首屏可点后）再跑
+        glbAfterBoot(function () {
+          loader.parse(buf, cur, gltf => {
+            try {
+              registerGlb(kind, gltf); window.__glbReady++; window.__glbState[kind] = 'ok'; GLB.src[kind] = cur;
+              if (window.__glbReady === 1) perfMark('firstFish');
+              if (window.__glbReady === 10) perfMark('glb10');
+              if (window.__glbReady + window.__glbFailed >= GLB_KINDS.length) finishAll();
+            } catch (e) { fail(e); return; }
+            onFinished();
+          }, err => retry(err));
+        });
       }).catch(err => retry(err));
     }
+    function finishAll() {
+      perfMark('allFish');
+      const b = perfBytes();
+      if (window.__perfT && window.__perfT.bytes == null) window.__perfT.bytes = b;
+    }
     function retry(err) {
+      const missing = err && (err.http === 404 || err.http === 403);
+      if (cur === GLB_BASE_XS) {
+        if (!missing && tried < 2) { setTimeout(attempt, 300); return; }   // 超精简版：缺失立即回退 512，其它错误重试 1 次
+        cur = GLB_BASE_LITE; tried = 0; attempt(); return;
+      }
       if (cur === GLB_BASE_LITE) {
         // 精简版：404/403 缺失 → 立即回退完整版；其它错误先重试 1 次再回退
-        const missing = err && (err.http === 404 || err.http === 403);
         if (!missing && tried < 2) { setTimeout(attempt, 300); return; }
         cur = GLB_BASE_FULL; tried = 0; attempt(); return;
       }
@@ -6428,30 +6473,40 @@ window.DSF = window.DSF || {};
     function fail(err) {
       window.__glbFailed++; window.__glbState[kind] = 'fail'; window.__glbErr = window.__glbErr || {};
       window.__glbErr[kind] = String(err && (err.message || err) || err).slice(0, 240);
+      if (window.__glbReady + window.__glbFailed >= GLB_KINDS.length) finishAll();
       onFinished();
     }
     attempt();
   }
 
-  // 串行队列泵：一次拉一个（间隔 30ms）；队首优先，所以 spawn 插队后下一次 nextOne 先拉它
+  // 有界并发队列泵：前 10 优先鱼并发 2（iOS Safari 高并发曾 Load failed），其余并发 3；完成立刻补位（无 30ms 间隔）；
+  // 队首优先，所以 spawn 插队后下一次 glbPump 先拉它
   function glbPump() {
-    if (!GLB.active || GLB.busy) return;
-    let kind = null;
-    while (GLB.queue.length) {
-      const k = GLB.queue.shift();
-      const st = window.__glbState[k];
-      if (st === 'ok' || st === 'fail' || st === 'loading') continue;
-      kind = k; break;
+    if (!GLB.active) return;
+    const maxC = GLB.prioLeft > 0 ? 2 : 3;
+    while (GLB.busy < maxC && GLB.queue.length) {
+      let kind = null;
+      while (GLB.queue.length) {
+        const k = GLB.queue.shift();
+        const st = window.__glbState[k];
+        if (st === 'ok' || st === 'fail' || st === 'loading') continue;
+        kind = k; break;
+      }
+      if (!kind) break;
+      GLB.busy++; GLB.current = kind; GLB.activeKinds.push(kind);
+      if (GLB_PRIORITY.indexOf(kind) >= 0 && GLB.prioLeft > 0) GLB.prioLeft--;
+      glbLoad(kind, (function (kd) {
+        return function () {
+          GLB.busy = Math.max(0, GLB.busy - 1);
+          const i = GLB.activeKinds.indexOf(kd); if (i >= 0) GLB.activeKinds.splice(i, 1);
+          GLB.current = GLB.activeKinds[GLB.activeKinds.length - 1] || null;
+          glbPump();
+        };
+      })(kind));
     }
-    if (!kind) return;
-    GLB.busy = true; GLB.current = kind;
-    glbLoad(kind, function () {
-      GLB.busy = false; GLB.current = null;
-      setTimeout(glbPump, 30);
-    });
   }
 
-  // 按需插队：spawn(kind) 时若该 glb 鱼种尚未开始加载（state 'off'/'queued'/不存在）→ 立刻插到队首；队列空闲则立刻启动
+  // 按需插队：spawn(kind) 时若该 glb 鱼种尚未开始加载（state 'off'/'queued'/不存在）→ 立刻插到队首；有空槽就立刻启动
   function glbNeed(kind) {
     if (!GLB.active || GLB_KINDS.indexOf(kind) < 0) return;
     const st = window.__glbState[kind];
@@ -6462,7 +6517,7 @@ window.DSF = window.DSF || {};
     else if (st && st !== 'off' && st !== 'queued') return;
     GLB.queue.unshift(kind);
     window.__glbState[kind] = 'queued';
-    if (!GLB.busy) glbPump();
+    glbPump();
   }
 
   // 异步预加载 34 个 glb（不阻塞开局；单个失败只回退该鱼种）
@@ -6472,13 +6527,17 @@ window.DSF = window.DSF || {};
     for (const k of GLB_KINDS) window.__glbState[k] = 'off';   // 全部先标记未开始（失败/关闭时保持 'off'）
     if (!glbOn()) return;
     GLB.active = true;
-    GLB.lite = glbLiteWanted();
-    GLB_BASE = GLB.lite ? GLB_BASE_LITE : GLB_BASE_FULL;
+    const variant = glbVariantWanted();
+    GLB.variant = variant;
+    GLB.lite = variant !== 'full';
+    GLB_BASE = variant === 'xs' ? GLB_BASE_XS : (variant === 'm' ? GLB_BASE_LITE : GLB_BASE_FULL);
     window.__glbBase = GLB_BASE;
     window.__glbLite = GLB.lite;
+    window.__glbVariant = variant;
     // 优先级队列：GLB_PRIORITY（开局形态 + 早期小猎物）排最前，其余按 GLB_KINDS 原顺序
     for (const k of GLB_PRIORITY) if (GLB_KINDS.indexOf(k) >= 0 && GLB.queue.indexOf(k) < 0) GLB.queue.push(k);
     for (const k of GLB_KINDS) if (GLB_PRIORITY.indexOf(k) < 0) GLB.queue.push(k);
+    GLB.prioLeft = GLB_PRIORITY.length;
     for (const k of GLB.queue) window.__glbState[k] = 'queued';
     glbPump();
   }
@@ -6534,7 +6593,7 @@ window.DSF = window.DSF || {};
       enabled: () => glbOn(),
       setEnabled: (v) => { GLB.disabled = !v; return glbOn(); },
       base: () => GLB_BASE,
-      info: () => ({ ready: window.__glbReady, total: GLB_KINDS.length, failed: window.__glbFailed, state: window.__glbState, loaded: Object.keys(GLB.tpl), disabled: GLB.disabled, base: GLB_BASE, lite: GLB.lite, src: GLB.src, current: GLB.current, queue: GLB.queue.slice(0, 12), pending: GLB.queue.length, urls: window.__glbUrls.slice() }),
+      info: () => ({ ready: window.__glbReady, total: GLB_KINDS.length, failed: window.__glbFailed, state: window.__glbState, loaded: Object.keys(GLB.tpl), disabled: GLB.disabled, base: GLB_BASE, lite: GLB.lite, variant: GLB.variant, src: GLB.src, current: GLB.current, active: GLB.busy, activeKinds: GLB.activeKinds.slice(), maxC: GLB.prioLeft > 0 ? 2 : 3, queue: GLB.queue.slice(0, 12), pending: GLB.queue.length, urls: window.__glbUrls.slice() }),
     };
 
 
@@ -7131,4 +7190,9 @@ window.DSF = window.DSF || {};
 
     return { SPECIES, list, spawn, remove, update, bounds, setFlash, GLOW_TEX, wagGlb, driveJaw, floorMinY, fishHalfH };
   };
+
+  // 启动优化：fish.js 解析完即开始拉取优先 glb（不等 main.js 建完场景）；createFishSystem 里的 preloadGlb 因 GLB.started 直接返回
+  try {
+    if (typeof window !== 'undefined' && window.THREE && THREE.GLTFLoader && typeof fetch === 'function') preloadGlb();
+  } catch (e) { /* ignore */ }
 })();

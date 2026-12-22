@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.." || exit 1
 TERSER="${TERSER:-$HOME/agent-lab/tools/min/node_modules/.bin/terser}"
 [ -x "$TERSER" ] || { echo "no terser at $TERSER"; exit 1; }
 mkdir -p min
-for f in audio.js env.js reefwater.js fish.js main.js zones.js flora.js wreck.js; do
+for f in audio.js env.js reefwater.js fish.js main.js zones.js flora.js wreck.js gltf_loader.js; do
   [ -f "$f" ] || continue
   "$TERSER" "$f" -c -m -o "min/$f" || { echo "terser fail $f"; exit 1; }
 done

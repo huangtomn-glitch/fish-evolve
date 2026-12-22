@@ -714,3 +714,77 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 > - **WebGL context 丢失兜底**：`canvas` 新增 `webglcontextlost`（`preventDefault` + 游戏中 2.5s 未恢复则自动刷新一次，30s 内只刷一次防循环）与 `webglcontextrestored`（toast「画面已恢复」）；three 自身恢复逻辑不变。
 > - **验证**（`?q=high`，1280×800 / 390×844，`--js` 真实点击 `#btn-start` + `--wait2 4s`）：进入游戏后 `#start` `display:none / backdrop-filter:none / inline:none`，`elementFromPoint(屏中)=scene`，HUD 显示，零 console/page 报错；`tests --fast` **27/27 PASS**（STATIC-008 min 一致性 PASS）。实拍 `shots2/hot1_{start,in}_{desktop,mobile}.png`：游戏内 meanL 桌面 132.6 / 手机 129.7（v5.8 同流程 128.0 / 128.7，v5.9 修复前 127.3 / 126.0），非黑占比 1.0，清晰度（Laplacian 方差）桌面 1009 / 手机 1513（v5.8 1277 / 1526）；与 v5.8 游戏内图 64×40 缩略图相关系数 0.926（桌面）/ 0.946（手机）。开始页 meanL 78.8（桌面）/ 92.8（手机），不再整屏模糊。WebKit iPhone 13 模拟（DPR 3）修复后同样正常（in meanL 127.3，start 91.3，`bf=none`）。iOS UA + 触屏模拟下 `html.className = "no-bf"`，#hud-tl `backdrop-filter = none`，游戏内 meanL 127.2。
 > - **文件**：`index.html`、`main.js`、`min/main.js`、`README.md`、`tests/report*.{md,json}`；实拍（`shots2/` 已 gitignore）：`hot1_start_desktop.png`、`hot1_in_desktop.png`、`hot1_start_mobile.png`、`hot1_in_mobile.png`。
+
+## v6.1 启动性能优化：首屏关键路径 / 并行预加载 / fish_xs 256 手机档 / 解析闸门 / __perfT（分支 fish/perf1）
+
+> 目标「启动速度优化 100 倍，不丢功能、体验不变」。100× 字面不可能（首屏至少要下 three.min.js 670KB 与核心逻辑；4G 下光是 three+核心 JS 就是数秒），这里把「到可点」「到首批鱼」「到全鱼就绪」「总字节」分别压到本链路的下限并给出前后实测。玩法 / 画面效果 / UI 设计零改动；鱼资产只是同模型换更小的贴图档。
+
+### 改了什么
+
+- **首屏关键路径（index.html）**：7 个核心脚本全部 `defer`（不阻塞解析与首次绘制）并改走 `min/` 压缩版（`min/gltf_loader.js` 新增，`tools/minify.sh` 同步）。首屏 JS 原始 1,576,269 B → **1,114,898 B（-29.3%）**，gzip -9 440,763 B → **323,212 B（-26.7%）**。原 `setTimeout(700)` 拉 flora/wreck/zones 的脚本改成 **DOMContentLoaded 之后**再拉（defer 后不这样会在慢网下先于 three.min.js 执行 → `THREE is not defined`，实测踩到并修复）。开始页样式本来就在内联 `<style>`、DOM 在脚本之前，首帧不受影响；点击开始不需要等任何 glb（原本也不等，仍然不等）。
+- **鱼 GLB 并行预加载（fish.js）**：串行队列 → **有界并发**：前 10 个优先鱼（sardine/clown/butterfly/tang/yellowtail/angel/snapper/wrasse/shrimp/triggerfish）**并发 2**（保留 iOS Safari 高并发 Load failed 的规避），之后 **并发 3**；完成立即补位，**去掉 30ms 间隔**；`spawn()` 插队逻辑保留（`glbNeed` 有空槽就立刻启动）。`fish.js` 解析完就立即开始拉取（不再等 main.js 建完场景）。
+- **解析闸门**：网络并行下载，但 `loader.parse` / 贴图解码在 boot 期间先攒着（`glbAfterBoot`），main.js 就绪、开始按钮可点后调用 `__glbWake()` 统一放行（5s 兜底），不抢首屏主线程。
+- **资产档位（fish.js / assets/fish_xs）**：新增超精简档 `assets/fish_xs/*.glb`（34 个，`tools/make_lite_glb.py --size 256 --encode jpeg`，只改内嵌贴图：法线 256² JPEG q90 4:4:4，basecolor q86 / roughness q84 4:2:0，几何/骨骼/蒙皮字节与原版逐字节一致）：**83.8MB（1024 PNG 全量）→ 32.8MB（fish_m 512 PNG）→ 11.3MB（fish_xs 256 JPEG）**。档位选择：**手机/窄屏默认 xs**、**桌面默认 m(512 PNG)**、`?lite=xs` 强制 xs、`?lite=1` 强制 fish_m、`?lite=0` 强制 1024 全量；回退链 xs→m→full（404/403 立即回退，其它错误重试 1 次），`window.__glbBase/__glbLite/__glbVariant` 可查。
+- **环境 GLB 调度（zones.js）**：不再 14 个一起抢带宽——等优先鱼（前 10）到货后再开始（最多等 30s，`?glb=0` 立即开始），**有界并发 4**（wreck 第一），完成/失败立即补位；env_m 资产本身不变（画面零改动）。
+- **启动打点 `window.__perfT`**（只写不参与逻辑）：`t0`（首段内联脚本时刻）/ `startVisible`（开始页首帧可见）/ `startClick`（开始按钮可点，main.js 就绪）/ `gameStart`（点了开始后进入游戏）/ `firstFish` / `glb10` / `allFish`（34 个鱼 glb 全部结束）/ `envAll`（14 个环境 glb 全部结束）/ `bytes`（allFish 时刻的 resource transfer 合计）。`DSF.glbFish.info()` 新增 `variant/active/activeKinds/maxC`。
+- **测试**：新增 STATIC-016（`make_lite_glb.py --check --all --size 256 --encode jpeg --out assets/fish_xs` 34/34）；STATIC-011 改为校验有界并发 / 三级回退 / 解析闸门 / perfT；`MIN_FILES` 加 `gltf_loader.js`（9 个 min）；BOOT-003 期望改为手机默认 `fish_xs`。`--fast` 用例 27 → **28/28 PASS**。
+
+### 前后实测（同一台机器、冷 profile、禁缓存；`perf_probe.py` = CDP 导航后每 12ms 轮询 + `__perfT`，Chrome for Testing headless ANGLE Metal；本地静态服务 = `python3 -m http.server`，**未开 gzip**，所以 JS 字节差被放大）
+
+**手机 390×844 本地（CPU ×1）**
+
+| 指标 | 基线 v6.0 | v6.1 | 倍数 |
+|---|---|---|---|
+| 开始页可见 startVisible / FCP | 76 ms（FCP） | **19 ms / FCP 44 ms** | — |
+| 开始按钮可点（轮询 / perfT.startClick） | 414 ms | **305 ms / 197 ms** | 1.36×（perfT 2.1×） |
+| 第 1 条鱼 glb firstFish | 706 ms | **286 ms** | 2.5× |
+| __glbReady=10 | 1.094 s | **0.609 s** | 1.8× |
+| 全部 34 条鱼 allFish | 2.315 s | **0.649 s** | **3.6×** |
+| 环境 14/14 envAll | 1.222 s | 1.062 s | 1.15× |
+| 点击开始→可操作 clickToPlay | 141 ms | 93 ms | 1.5× |
+| 总传输字节 | 43.47 MB | **20.79 MB** | **-52.2%** |
+| 其中鱼 glb / JS | 33.56 MB / 1.69 MB | **11.33 MB / 1.23 MB** | -66% / -27% |
+| JS heap | 38 MB | 40.5 MB | +2.5 MB |
+
+**桌面 1440×900 本地（默认档：v6.0 = fish 1024 + env；v6.1 = fish_m 512 + env）**
+
+| 指标 | 基线 | v6.1 | 倍数 |
+|---|---|---|---|
+| 开始按钮可点 | 398 ms | **362 ms** | 1.10× |
+| firstFish | 827 ms | **342 ms** | 2.4× |
+| __glbReady=10 | 1.639 s | **0.685 s** | 2.4× |
+| allFish | 2.936 s | **1.253 s** | **2.3×** |
+| 环境 14/14 | 1.429 s | 1.273 s | 1.12× |
+| 总传输字节 | 124.83 MB | **74.11 MB** | **-40.6%** |
+
+**手机 390×844 慢网 4G（`--net 1.6Mbps/150ms` + `--cpu 4`，冷 profile）**
+
+| 指标 | 基线 | v6.1 | 倍数 |
+|---|---|---|---|
+| FCP / startVisible | 612 ms | **592 / 530 ms** | 1.03× |
+| 开始按钮可点（轮询 / perfT.startClick） | 9.224 s | **6.923 s / 6.787 s** | **1.33×** |
+| 点击开始→可操作 | 0.11 s（click→started 0.087s） | 0.13 s（clickToPlay 0.249s） | ≈ |
+| firstFish | 31.755 s | **10.875 s** | **2.9×** |
+| __glbReady=10 | 100.994 s | **23.415 s** | **4.3×** |
+| 全部 34 条鱼 allFish | 230.131 s | **106.211 s** | **2.17×** |
+| 环境 14/14 envAll | 65.239 s | 99.221 s | 0.66×（为优先鱼让路的取舍，见下） |
+| zones 建好 | 12.05 s | 10.09 s | 1.2× |
+| 总传输字节 | 43.47 MB | **20.79 MB** | **-52.2%** |
+
+补：JS 执行（`__bootT.t0` main.js 开始 → DCL）：慢网 342 ms → **210 ms**（压缩后解析更快）；长任务总时长 2409→2433ms、最长 538→582ms（主要来自 glb 解析/贴图解码，与基线同量级）；JS heap 40.6→47.4MB（并发 2~3 个 buffer 的代价，+6.8MB）。**没有加 `<link rel=preload as=fetch>` 预拉鱼 glb**：实测 `rel=preload` 虽能与 `fetch(cache:'force-cache')` 复用同一请求，但在 1.6Mbps 下会和关键 JS 抢带宽、把可点时间往后推；`rel=prefetch` 更会重复下载（实测 2 次请求、2 倍字节）。改为「fish.js 一解析就起下载队列 + 优先 2 并发 + 环境排在优先鱼之后」，效果等价且不误伤 TTI。
+
+### 验收探针
+
+- **`tools/r1_fish_xs.py`（新，390×844：`?lite=xs` 34 种逐条实拍 vs `?lite=0` 1024 全量同机位对拍）**：34/34 vs 34/34、0 报错；xs 全部材质贴图 `256×256`、noMap=0、暗块 0；**清晰度比（Laplacian 方差 xs/full）中位 0.94**（min 0.41 = seahorse，max 1.12）、梯度比中位 1.00、轮廓内平均 RGB 差中位 **1**（max 3）；`problems=[]`。→ 256 JPEG 在 390 屏上不掉档（`shots2/r1_fish_xs_all.png`，报告 `shots2/r1_fish_xs_report.json`）。`?lite=1`（fish_m 512）既有 `r1_fish_m` 仍 34/34、清晰度比中位 1.04。
+- `tests --fast` **28/28 PASS**（含 STATIC-001..016、BOOT-001/002、s2 快速 8 种、j1、rock_collision）；手机侧 `--only BOOT-003,BOOT-004,BOOT-005,MOBILE-001,MOBILE-002,MOBILE-003,ASSET-008,QUALITY-003,PERF-001,UI-003,WORLD-006,COMBAT-005` **12/12 PASS**（默认 fish_xs 34/34、env_m 14/14、`?lite=1` fish_m 34/34、env_m 被 block 回退 env 14/14、uJaw/贴地/镜头/HUD/帧率不降：PERF-001 fps 中位 17.3、calls 136、tris 372,644）。
+- `?glb=0&envglb=0` 冒烟：0 glb 请求、零报错、可点 333 ms。
+
+### 诚实评价与限制
+
+- **100× 不现实**：瓶颈是 three.min.js（670KB，gzip 167KB）+ 核心逻辑（gzip 后合计 323KB）与鱼 glb 字节。**「到可点」只快了 1.33×（慢网）/ 1.36×（本地）**，没达到 2×：v6.0 的 1.56MB 源码 JS 已被浏览器并行下载，min 化省 29% 原始字节 / 27% gzip 字节；真实 GitHub Pages 走 gzip（441KB→323KB），TTI 的真实差距更接近 1.3× 而不是表里的 1.5~1.7×。要再快只能把 3D 世界/three 延后到点击之后（会改变开始页「透出实时 3D 海底」的观感与点击即玩），没做。
+- **真正大幅变快的是鱼/资产加载**：手机慢网 firstFish 2.9×、glb10 4.3×、全鱼 2.17×；本地全鱼 3.6×；手机总字节 -52%（43.5→20.8MB），桌面 -41%（124.8→74.1MB，桌面默认从 1024 降到 512 PNG）。慢网全鱼仍要 106s 是 19.5MB ÷ 1.6Mbps 的物理下限。
+- **env14 在慢网变慢（65→99s）**：为了把带宽让给优先鱼（glb10 101→23s）刻意把 env 排到优先鱼之后；总字节不变，相当于把「环境先到」换成「鱼先到」。视觉上 env 未加载时本来就有程序化回退，不黑屏不报错。
+- **桌面默认改为 fish_m 512**（原 1024 全量），`?lite=0` 仍可取全量；s2 快速 8 种、r1_fish_m 对拍、PERF-001 帧率均通过。桌面 env 仍是 39MB 全量（`assets/env`），未改，是桌面启动字节的最大剩余项。
+- **fish_xs 用 JPEG 贴图**：法线 4:4:4 q90、basecolor/roughness 4:2:0，靠 glTF 核心 `image/jpeg`（与 env_m 同路径，gltf_loader 走 Blob+mimeType 解码）；seahorse 清晰度比 0.41 是唯一明显项（鱼小、细纹多），其余 0.64~1.12。
+- 未做：env_m 再压缩（wreck 1024→768/q82、reef_rock 512→384，预计 env 8.2→5.5MB、慢网全就绪 -15s；会动环境贴图观感，留作下一步）；three.js 裁剪；fish.js 拆包（程序化构建器 ~75% 体积，拆出后需处理点击时构建器未到的竞态，风险大）。
+- 文件：`index.html`、`fish.js`、`main.js`、`zones.js`、`min/*.js`（含新 `min/gltf_loader.js`）、`assets/fish_xs/*.glb`（新 34 个 11.3MB）、`tools/make_lite_glb.py`（新增 `--encode jpeg/--quality`，默认行为不变）、`tools/minify.sh`、`tools/r1_fish_xs.py`（新）、`tests/run_tests.py`、`tests/suite.json`、`README.md`、`tests/report*.{md,json}`。

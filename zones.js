@@ -32,6 +32,11 @@
   };
   window.__envGlb = ENVGLB;
   function envNow() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
+  function envAllMark() {   // v6.1：__perfT.envAll = 14 个环境 glb 全部结束时刻
+    try {
+      if (window.__perfT && ENVGLB.ready + ENVGLB.failed >= ENVGLB.total && window.__perfT.envAll == null) window.__perfT.envAll = Math.round(envNow());
+    } catch (e) { /* ignore */ }
+  }
   function envParam() {
     try { if (typeof location !== 'undefined' && location.search) return new URLSearchParams(location.search).get('envglb') || ''; } catch (e) { /* ignore */ }
     return '';
@@ -924,21 +929,23 @@
       group.add(wrap);
       ENVGLB.wreckOk = true; ENVGLB.wreckMs = ENVGLB.ms.wreck;
     }
-    function loadEnvGlb(kind, t0, onOk) {
+    function loadEnvGlb(kind, t0, onOk, onDone) {
       ENVGLB.state[kind] = 'loading';
       const fail = () => {
         ENVGLB.ms[kind] = Math.round(envNow() - t0);
         ENVGLB.failed++; ENVGLB.state[kind] = 'fail';
         if (kind === 'wreck') wreckGlbFallback();
+        envAllMark(); if (onDone) onDone();
       };
       const attempt = (dir, retried) => {
         try {
           new THREE.GLTFLoader().load(dir + kind + '.glb', (gltf) => {
             ENVGLB.ms[kind] = Math.round(envNow() - t0);
-            try { onOk(gltf); ENVGLB.ready++; ENVGLB.state[kind] = 'ok'; ENVGLB.dir[kind] = dir; }
+            try { onOk(gltf); ENVGLB.ready++; ENVGLB.state[kind] = 'ok'; ENVGLB.dir[kind] = dir; envAllMark(); if (onDone) onDone(); }
             catch (e) {
               ENVGLB.failed++; ENVGLB.state[kind] = 'fail'; ENVGLB.err = String(e && e.message || e);
               if (kind === 'wreck') wreckGlbFallback();
+              envAllMark(); if (onDone) onDone();
             }
           }, undefined, () => {
             // env_m 精简版失败 → 回退全量 assets/env/<kind>.glb 再试一次；仍失败才判 fail
@@ -955,9 +962,35 @@
     }
     if (GLB_ON) {
       const t0 = envNow();
-      if (wreckPending) loadEnvGlb('wreck', t0, addWreckGlb);
-      for (const kind of ENV_CORAL_KINDS) loadEnvGlb(kind, t0, (gltf) => addGlbInstances(kind, gltf));
-      for (const kind of ENV_ROCK_KINDS) loadEnvGlb(kind, t0, (gltf) => addRockInstances(kind, gltf));
+      const jobs = [];
+      if (wreckPending) jobs.push(['wreck', addWreckGlb]);
+      for (const kind of ENV_CORAL_KINDS) jobs.push([kind, (gltf) => addGlbInstances(kind, gltf)]);
+      for (const kind of ENV_ROCK_KINDS) jobs.push([kind, (gltf) => addRockInstances(kind, gltf)]);
+      // v6.1 启动优化：环境 glb 等优先鱼（前 10）到货后再开始（最多等 9s）——避免 8MB 环境抢 4G 带宽拖慢优先鱼；
+      // 有界并发 4（wreck 排第一，随后 3 个），load 完成/失败立即补位
+      let envStarted = false;
+      const startEnv = () => {
+        if (envStarted) return;
+        envStarted = true;
+        let next = 0, active = 0;
+        const pump = () => {
+          while (active < 4 && next < jobs.length) {
+            const j = jobs[next++]; active++;
+            loadEnvGlb(j[0], t0, j[1], () => { active--; pump(); });
+          }
+        };
+        pump();
+      };
+      const envWaitT0 = envNow();
+      const envWait = () => {
+        if (envStarted) return;
+        const st = window.__glbState || {};
+        const pendingFish = Object.keys(st).some((k) => st[k] === 'queued' || st[k] === 'loading');
+        const r = window.__glbReady | 0, f = window.__glbFailed | 0, tot = window.__glbTotal || 34;
+        if (!pendingFish || r >= 10 || (r + f) >= tot || (envNow() - envWaitT0) > 30000) { startEnv(); return; }
+        setTimeout(envWait, 120);
+      };
+      envWait();
     }
 
     return {

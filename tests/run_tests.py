@@ -45,7 +45,7 @@ import probes  # noqa: E402
 PY = sys.executable
 NODE = shutil.which("node") or "node"
 TERSER = os.environ.get("TERSER") or os.path.expanduser("~/agent-lab/tools/min/node_modules/.bin/terser")
-MIN_FILES = ["audio.js", "env.js", "reefwater.js", "fish.js", "main.js", "zones.js", "flora.js", "wreck.js"]
+MIN_FILES = ["audio.js", "env.js", "reefwater.js", "fish.js", "main.js", "zones.js", "flora.js", "wreck.js", "gltf_loader.js"]
 ROOT_JS = ["audio.js", "env.js", "fish.js", "flora.js", "gltf_loader.js", "main.js", "reefwater.js", "wreck.js", "zones.js"]
 ENV_KINDS = ["wreck", "staghorn", "brain", "seafan", "table", "rock_a", "rock_b",
              "reef_rock_a", "reef_rock_b", "reef_rock_c", "reef_rock_d", "reef_rock_e", "reef_rock_f", "reef_rock_g"]
@@ -254,6 +254,19 @@ def static_make_lite(ctx):
     return (STATUS_PASS if ok else STATUS_FAIL), f"rc={r['rc']}; " + " / ".join(tail)
 
 
+def static_make_xs(ctx):
+    """手机默认超精简 fish_xs：256×256 JPEG，34/34 合法（只改内嵌贴图），逐字节校验非贴图数据不变。"""
+    xs_dir = os.path.join(ROOT, "assets", "fish_xs")
+    r = run_cmd([PY, os.path.join(TOOLS, "make_lite_glb.py"), "--check", "--all", "--quiet", "--size", "256", "--encode", "jpeg", "--out", xs_dir], timeout=240, env=ctx.env)
+    ok = r["rc"] == 0 and "校验通过：34" in r["out"]
+    n = len([f for f in os.listdir(xs_dir) if f.endswith(".glb")]) if os.path.isdir(xs_dir) else 0
+    tot = sum(os.path.getsize(os.path.join(xs_dir, f)) for f in os.listdir(xs_dir) if f.endswith(".glb")) if n else 0
+    fm = sum(os.path.getsize(os.path.join(ROOT, "assets", "fish_m", f)) for f in os.listdir(xs_dir) if f.endswith(".glb") and os.path.exists(os.path.join(ROOT, "assets", "fish_m", f))) if n else 0
+    tail = [l for l in r["out"].strip().splitlines() if l.strip()][-2:]
+    ev = f"rc={r['rc']}; fish_xs {n}/34 合计 {tot/1048576:.1f}MB（fish_m {fm/1048576:.1f}MB, -{(1-tot/max(1,fm))*100:.0f}%）; " + " / ".join(tail)
+    return (STATUS_PASS if ok else STATUS_FAIL), ev
+
+
 def static_make_env_lite(ctx):
     r = run_cmd([PY, os.path.join(TOOLS, "make_env_lite.py"), "--check"], timeout=120, env=ctx.env)
     ok = r["rc"] == 0 and f"校验通过：{len(ENV_KINDS)}" in r["out"]
@@ -346,13 +359,15 @@ def static_glb_loader(ctx):
         ("fetch(", "fetch(url" in src or "fetch(url, { cache: 'force-cache' })" in src),
         ("loader.parse(buf", "loader.parse(buf" in src),
         ("__glbUrls", "__glbUrls" in src),
-        ("serial glbPump", "function glbPump" in src and "GLB.busy" in src),
+        ("glbPump 有界并发", "function glbPump" in src and "GLB.busy" in src and "GLB.prioLeft > 0 ? 2 : 3" in src),
         ("no loader.load(", "loader.load(" not in src),
-        ("lite fallback", "GLB_BASE_LITE" in src and "cur = GLB_BASE_FULL" in src),
+        ("三级回退", all(x in src for x in ("GLB_BASE_XS", "GLB_BASE_LITE", "cur = GLB_BASE_FULL", "cur = GLB_BASE_LITE"))),
+        ("boot 解析闸门", "__glbWake" in src and "glbAfterBoot" in src),
+        ("perfT 打点", "window.__perfT" in src and "perfMark" in src),
     ]
     fails = [k for k, v in checks if not v]
     ok = not fails
-    return (STATUS_PASS if ok else STATUS_FAIL), ("fetch()+loader.parse()+串行队列+fish_m 回退 均在" if ok else "缺: " + ",".join(fails))
+    return (STATUS_PASS if ok else STATUS_FAIL), ("fetch()+loader.parse()+有界并发(优先 2/其余 3)+fish_xs→fish_m→fish 三级回退+boot 解析闸门+perfT 均在" if ok else "缺: " + ",".join(fails))
 
 
 def static_index_refs(ctx):
@@ -431,6 +446,7 @@ STATIC_CHECKS = {
     "check_glb": static_check_glb,
     "check_env_glb": static_check_env_glb,
     "make_lite": static_make_lite,
+    "make_xs": static_make_xs,
     "make_env_lite": static_make_env_lite,
     "min_consistent": static_min_consistent,
     "species_names": static_species,
