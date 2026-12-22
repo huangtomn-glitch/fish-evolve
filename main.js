@@ -473,7 +473,7 @@ window.DSF = window.DSF || {};
     return _nearSolids;
   }
   // 把实体 o {x,y,z,vx,vz} 从单个碰撞体推出；命中时写 o._hitNx/_hitNz（最近一次法线，供 NPC 正面撞石掉头判定）
-  // v6.3 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
+  // v6.4 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
   //   入则把整体沿径向推出到端点在外 —— 细长鱼（鲨鱼/金枪鱼/鳗/海马等）拐弯时鼻尖/尾尖不刺入石面。
   function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR) {
     let hit = false;
@@ -529,7 +529,7 @@ window.DSF = window.DSF || {};
     const h = (f && f.parts && f.parts.H) ? f.parts.H : ((f && f.len) || 1) * 0.4;
     return h * 0.5 * sc;
   }
-  // 迭代推出：最多 6 轮（v6.3：硬质珊瑚让礁石密度升高，3 轮在密集珊瑚丛里对大鱼不够 → 6 轮；无命中提前结束）
+  // 迭代推出：最多 6 轮（v6.4：硬质珊瑚让礁石密度升高，3 轮在密集珊瑚丛里对大鱼不够 → 6 轮；无命中提前结束）
   // v5.10 子步防隧穿：冲刺（2.15× 速度）在低帧率 dt=0.05 下单帧位移可达 ~1.0m，一步从石缘跨过薄层/细顶会被推到另一侧。
   //   本帧位移 > 0.6m（且 ≤ 8m，超过视为传送/瞬移不重放）时按 ≤0.6m 拆 2~4 步，从上一位置逐段前进并每段推出。
   //   prev 由调用方给（玩家=积分前位置；NPC=fishSys.update 前快照）→ 测试/重置里的瞬移不会被当成高速运动。
@@ -1198,7 +1198,7 @@ window.DSF = window.DSF || {};
     {
       const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
       const pyaw = player.yaw || 0, phx = Math.cos(pyaw), phz = -Math.sin(pyaw);
-      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04));   // v6.3 鼻/尾端点同样不入石
+      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04));   // v6.4 鼻/尾端点同样不入石
     }
     // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1226,7 +1226,7 @@ window.DSF = window.DSF || {};
     if (player.hitFlash > 0) player.hitFlash -= dt;
     const horiz = Math.hypot(player.vx, player.vz);
     if (horiz > 0.7) { player.dir = player.vx >= 0 ? 1 : -1; player.yaw = Math.atan2(-player.vz, player.vx); }
-    // v6.3：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
+    // v6.4：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
     {
       const tyaw = player.yaw || 0;
       resolveEntitySolids(player, 0, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.04));
@@ -2723,7 +2723,7 @@ window.DSF = window.DSF || {};
     if (st) st.textContent = '进入深海'; else startBtn.textContent = '进入深海';
   }
   { const eb = $('err'); if (eb && !eb.classList.contains('err')) { eb.style.display = 'none'; eb.textContent = ''; } }
-  // v6.3 启动优化：首屏可点后再放行延后的 glb 解析（fetch 已在鱼/环境代码里并行跑），并记录可点时刻
+  // v6.4 启动优化：首屏可点后再放行延后的 glb 解析（fetch 已在鱼/环境代码里并行跑），并记录可点时刻
   if (window.__perfT) window.__perfT.startClick = Math.round(performance.now());
   if (window.__glbWake) window.__glbWake();
 
