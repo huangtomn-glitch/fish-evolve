@@ -442,7 +442,7 @@ ROCK_INIT_JS = r"""(async () => {
     const yOv = Math.min(y + hh, rk.y1) - Math.max(y - hh, rk.y0);
     for (const s of rk.slices) {
       if (y - hh >= s.y1 || y + hh <= s.y0) continue;
-      const d = Math.hypot(x - rk.cx, z - rk.cz);
+      const d = Math.hypot(x - (s.x !== undefined ? s.x : rk.cx), z - (s.z !== undefined ? s.z : rk.cz));
       const p = s.r + rb - d; if (p > pen) pen = p;
       if (d - s.r < dmin) dmin = d - s.r;
     }
@@ -454,10 +454,29 @@ ROCK_INIT_JS = r"""(async () => {
     return { pen, aabbPen, dmin };
   };
   const body2 = () => body();
-  async function swim(rk, ang, holdMs) {
+  // v6.1 鼻/尾端点（±0.5L 沿航向）对实体多层圆柱的穿透深度（>0 = 尖端入石）
+  const tipPen = (yaw, hh) => {
+    const L = P.len, hx = Math.cos(yaw), hz = -Math.sin(yaw);
+    let mp = 0;
+    for (let sg = -1; sg <= 1; sg += 2) {
+      const tx = P.x + hx * L * 0.5 * sg, tz = P.z + hz * L * 0.5 * sg;
+      for (let si = 0; si < E.solids.length; si++) {
+        const s = E.solids[si];
+        const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+        for (let k = 0; k < Ls.length; k++) {
+          const q = Ls[k];
+          if (P.y - hh >= q.y1 || P.y + hh <= q.y0) continue;
+          const p = q.r - Math.hypot(tx - q.x, tz - q.z);
+          if (p > mp) mp = p;
+        }
+      }
+    }
+    return mp;
+  };
+  async function swim(rk, ang, holdMs, startDist) {
     const b = body();
     P.xp = 0;   // 防止撞石途中误食路过鱼触发进化（改变体型使方向/阶段对比失效）
-    const startD = rk.maxR + b.rb + 1.2;
+    const startD = startDist || (rk.maxR + b.rb + 1.2);
     const sx = rk.cx + Math.cos(ang) * startD, sz = rk.cz + Math.sin(ang) * startD;
     P.x = sx; P.z = sz; P.y = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.45, E.playerMinY(sx, sz) + 0.05);
     P.vx = P.vy = P.vz = 0;
@@ -465,19 +484,20 @@ ROCK_INIT_JS = r"""(async () => {
     await sleep(100);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
     const t0 = performance.now();
-    let maxPen = 0, maxAabb = 0, minGap = 1e9, n = 0;
+    let maxPen = 0, maxAabb = 0, minGap = 1e9, maxTip = 0, n = 0;
     while (performance.now() - t0 < holdMs) {
       P.yaw = Math.atan2(-(rk.cz - P.z), rk.cx - P.x); P.vy = 0;
-      await sleep(60);
+      await new Promise(r => requestAnimationFrame(r));   // 等主循环用新 yaw 解算完一帧再量（headless 帧率低，防采样竞态）
       const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh);
       if (m.pen > maxPen) maxPen = m.pen;
       if (m.aabbPen > maxAabb) maxAabb = m.aabbPen;
       if (m.dmin < minGap) minGap = m.dmin;
+      const tp = tipPen(P.yaw, b.hh); if (tp > maxTip) maxTip = tp;
       n++;
     }
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
     const endD = Math.hypot(P.x - rk.cx, P.z - rk.cz);
-    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), minGap: +minGap.toFixed(2), endD: +endD.toFixed(2), n };
+    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), minGap: +minGap.toFixed(2), tipPen: +maxTip.toFixed(2), endD: +endD.toFixed(2), n };
   }
   function pick(grp, n) {
     const rows = rocks.map((r, i) => ({ i, r })).filter(o => o.r.grp === grp).sort((a, b) => b.r.sc - a.r.sc);
@@ -518,6 +538,19 @@ ROCK_INIT_JS = r"""(async () => {
         if (Math.max(Math.abs(_as.x), Math.abs(_as.z)) < 0.5) continue;                 // <0.5m 卵石不计
         audItems.push({ cls: 'flora', kind: 'flora_rock', zone: o.userData.zone, sc: +Math.max(_as.x, _as.z).toFixed(2), flat: audFlatInst(o, _am) });
       }
+    } else if (o.isInstancedMesh && o.material && /^flora_coral_(branch|brain|table|tube)$/.test(o.material.name || '')) {
+      // v6.1：flora 程序化硬质珊瑚（≥0.6m）纳入审计（海草/anemone/soft/fan 保持可穿）
+      const kd = o.material.name.slice(12);
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, _am); _am.decompose(_av, _aq, _as);
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.y), Math.abs(_as.z)) < 0.05) continue;
+        const hs = Math.max(Math.abs(_as.x), Math.abs(_as.z));
+        if (hs < 0.6) continue;
+        audItems.push({ cls: 'fcoral', kind: 'flora_' + kd, zone: o.userData.zone, sc: +hs.toFixed(2), flat: audFlatInst(o, _am) });
+      }
+    } else if (eg === 'brain' || eg === 'table' || eg === 'staghorn') {
+      // v6.1：glb 硬质珊瑚（桌面 22 / 手机 12）纳入审计
+      audItems.push({ cls: 'gcoral', kind: eg, zone: o.userData.zone, sc: +(o.scale ? o.scale.x : 0).toFixed(2), flat: audFlatGroup(o) });
     } else if (eg === 'rock_a' || eg === 'rock_b') {
       audItems.push({ cls: 'coral', kind: eg, zone: o.userData.zone, sc: +(o.scale ? o.scale.x : 0).toFixed(2), flat: audFlatGroup(o) });
     }
@@ -557,7 +590,7 @@ ROCK_INIT_JS = r"""(async () => {
     it.bad = it.noSolid || best.deficit > 0.05 || best.topGap < -0.05 || best.botGap < -0.05;
     if (it.bad) audBad.push({ cls: it.cls, kind: it.kind, zone: it.zone, x: +cx.toFixed(1), y: +y0.toFixed(1), z: +cz.toFixed(1), sc: it.sc || 0, deficit: it.deficit, noSolid: it.noSolid });
   }
-  const audBy = { live: 0, coral: 0, flora: 0 }; for (const it of audItems) audBy[it.cls] = (audBy[it.cls] || 0) + 1;
+  const audBy = { live: 0, coral: 0, flora: 0, gcoral: 0, fcoral: 0 }; for (const it of audItems) audBy[it.cls] = (audBy[it.cls] || 0) + 1;
   const audit = { total: audItems.length, by: audBy, bad: audBad.length, noSolid: audBad.filter(b => b.noSolid).length, list: audBad.slice(0, 8) };
 
   // ---------- 1c) 每类代表（flora 中石 / 解锁区 glb coral rock）：本地轮廓剖面 → 世界 slices，供 swim 实测（与生成算法同口径） ----------
@@ -572,13 +605,15 @@ ROCK_INIT_JS = r"""(async () => {
     for (let b = 0; b < AUD_NB; b++) if (!bands[b]) bands[b] = Math.max(b ? bands[b-1] : 0, b + 1 < AUD_NB ? bands[b+1] : 0);
     return { cx, cz, y0, y1, span, bands };
   }
-  function audRk(flatLocal, mtx, rScale, kind, sc) {
+  function audRk(flatLocal, mtx, rScale, kind, sc, sliceCtr) {
     const pr = audProfLocal(flatLocal), slices = [];
     for (let bi = 0; bi < AUD_NB; bi++) {
       if (pr.bands[bi] <= 0) continue;
       const la = pr.y0 + pr.span * bi / AUD_NB, lb = pr.y0 + pr.span * (bi + 1) / AUD_NB;
       const a = new T.Vector3(pr.cx, la, pr.cz).applyMatrix4(mtx), b = new T.Vector3(pr.cx, lb, pr.cz).applyMatrix4(mtx);
-      slices.push({ y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), r: pr.bands[bi] * rScale });
+      const sl = { y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), r: pr.bands[bi] * rScale };
+      if (sliceCtr) { const c = new T.Vector3(pr.cx, (la + lb) / 2, pr.cz).applyMatrix4(mtx); sl.x = c.x; sl.z = c.z; }   // 倾斜层心跟随（与实体多层圆柱同口径）
+      slices.push(sl);
     }
     const c = new T.Vector3(pr.cx, 0, pr.cz).applyMatrix4(mtx);
     let maxR = 0, y0 = 1e9, y1 = -1e9; for (const s of slices) { if (s.r > maxR) maxR = s.r; if (s.y0 < y0) y0 = s.y0; if (s.y1 > y1) y1 = s.y1; }
@@ -612,11 +647,86 @@ ROCK_INIT_JS = r"""(async () => {
     for (const s of E.solids) if (s.layers && s.layers.length && Math.abs(s.x - extra.coralRk.cx) < 0.8 && Math.abs(s.z - extra.coralRk.cz) < 0.8) { extra.coralSolid = s; break; }
   }
   for (const s of E.solids) if (s.smallKeep) { extra.floraSolid = s; break; }
-  window.__rcp = { rocks, body, measure, swim, pick, E, P, extra, audit };
+
+  // ---------- v6.1 硬质珊瑚样本：glb brain/table/staghorn 各最大 1 个 + flora branch/brain/table/tube 各最大 1 个 ----------
+  //   slices 直接用世界顶点按 16 带剖面（与审计同口径；不含任何碰撞余量）→ swim / dash / turn 实测的是真实视觉穿透
+  function audRkWorld(flatWorld, kind, sc) {
+    const pr = audProfLocal(flatWorld), slices = [];
+    for (let bi = 0; bi < AUD_NB; bi++) {
+      if (pr.bands[bi] <= 0) continue;
+      slices.push({ y0: pr.y0 + pr.span * bi / AUD_NB, y1: pr.y0 + pr.span * (bi + 1) / AUD_NB, r: pr.bands[bi], x: pr.cx, z: pr.cz });
+    }
+    let maxR = 0; for (const s of slices) if (s.r > maxR) maxR = s.r;
+    return { kind, sc, cx: pr.cx, cz: pr.cz, y0: pr.y0, y1: pr.y1, maxR, slices };
+  }
+  const hard = [], _bestGlb = {}, _bestFlora = {};
+  E.scene.traverse(o => {
+    const eg = o.userData && o.userData.envGlb;
+    if (eg === 'brain' || eg === 'table' || eg === 'staghorn') {
+      o.updateMatrixWorld(true);
+      const bb = new T.Box3().setFromObject(o), sz = bb.getSize(new T.Vector3()), sp = Math.max(sz.x, sz.z);
+      if (!_bestGlb[eg] || sp > _bestGlb[eg].span) _bestGlb[eg] = { o: o, span: sp };
+    } else if (o.isInstancedMesh && o.material && /^flora_coral_(branch|brain|table|tube)$/.test(o.material.name || '')) {
+      const kd = o.material.name.slice(12);
+      if (!_bestFlora[kd]) _bestFlora[kd] = { hs: 0, i: -1, o: null };
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, _am); _am.decompose(_av, _aq, _as);
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.y), Math.abs(_as.z)) < 0.05) continue;
+        const hs = Math.max(Math.abs(_as.x), Math.abs(_as.z));
+        if (hs >= 0.6 && hs > _bestFlora[kd].hs) { _bestFlora[kd].hs = hs; _bestFlora[kd].i = i; _bestFlora[kd].o = o; }
+      }
+    }
+  });
+  const _findSolid = (cx, cz) => {
+    let best = null, bd = 1e9;
+    for (const s of E.solids) {
+      if (!s.layers || !s.layers.length) continue;
+      for (const L of s.layers) { const d = Math.hypot(L.x - cx, L.z - cz); if (d < bd) { bd = d; best = s; } }
+    }
+    return bd < 1.5 ? best : null;
+  };
+  for (const kd of ['brain', 'table', 'staghorn']) {
+    const bg = _bestGlb[kd]; if (!bg) continue;
+    const o = bg.o;
+    const rk = audRkWorld(audFlatGroup(o), 'glb_' + kd, +o.scale.x.toFixed(2));
+    rk.cls = 'glbcoral'; rk.zone = o.userData.zone; rk.solid = _findSolid(rk.cx, rk.cz); hard.push(rk);
+  }
+  for (const kd of ['branch', 'brain', 'table', 'tube']) {
+    const bf = _bestFlora[kd]; if (!bf || bf.i < 0) continue;
+    const o = bf.o; o.getMatrixAt(bf.i, _am);
+    const rk = audRkWorld(audFlatInst(o, _am), 'flora_' + kd, +bf.hs.toFixed(2));
+    rk.cls = 'floracoral'; rk.zone = o.userData.zone; rk.solid = _findSolid(rk.cx, rk.cz); hard.push(rk);
+  }
+  // 每类再给一个「unlocked 区（zone 4 核心礁/出生环带）」样本：stage0 不被锁区推回，可真实撞到
+  const hardU = [];
+  for (const kd of ['brain', 'table', 'staghorn']) {
+    let best = null;
+    E.scene.traverse(o => { if (o.userData && o.userData.envGlb === kd && o.userData.zone === 4) {
+      o.updateMatrixWorld(true); const bb = new T.Box3().setFromObject(o), sz = bb.getSize(new T.Vector3()), sp = Math.max(sz.x, sz.z);
+      if (!best || sp > best.span) best = { o: o, span: sp }; } });
+    if (!best) continue;
+    const o = best.o, rk = audRkWorld(audFlatGroup(o), 'glb_' + kd, +o.scale.x.toFixed(2));
+    rk.cls = 'glbcoral'; rk.zone = 4; rk.solid = _findSolid(rk.cx, rk.cz); hardU.push(rk);
+  }
+  for (const kd of ['branch', 'brain', 'table', 'tube']) {
+    let best = null;
+    E.scene.traverse(o => { if (o.isInstancedMesh && o.material && o.material.name === 'flora_coral_' + kd && o.userData.zone === 4) {
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _am); _am.decompose(_av, _aq, _as);
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.y), Math.abs(_as.z)) < 0.05) continue;
+        const hs = Math.max(Math.abs(_as.x), Math.abs(_as.z));
+        if (hs >= 0.6 && (!best || hs > best.hs)) best = { hs: hs, i: i, o: o }; } } });
+    if (!best) continue;
+    best.o.getMatrixAt(best.i, _am);
+    const rk = audRkWorld(audFlatInst(best.o, _am), 'flora_' + kd, +best.hs.toFixed(2));
+    rk.cls = 'floracoral'; rk.zone = 4; rk.solid = _findSolid(rk.cx, rk.cz); hardU.push(rk);
+  }
+  extra.hard = hard; extra.hardU = hardU;
+  window.__rcp = { rocks, body, measure, swim, pick, E, P, extra, audit, tipPen };
   return JSON.stringify({ rocks: rocks.length, kinds: Array.from(new Set(rocks.map(r => r.kind))).length,
     withLayers: rocks.filter(r => r.solid && r.solid.layers && r.solid.layers.length).length,
     groups: rocks.reduce((m, r) => { m[r.grp] = (m[r.grp] || 0) + 1; return m; }, {}),
-    audit, extra: { flora: !!extra.floraRk, coral: !!extra.coralRk, coralKind: extra.coralRk ? extra.coralRk.kind : '', coralSolid: !!extra.coralSolid, floraSolid: !!extra.floraSolid } });
+    audit, extra: { flora: !!extra.floraRk, coral: !!extra.coralRk, coralKind: extra.coralRk ? extra.coralRk.kind : '', coralSolid: !!extra.coralSolid, floraSolid: !!extra.floraSolid,
+      hard: hard.length, hardU: hardU.length, hardKinds: hard.map(h => h.kind), hardZones: hard.map(h => h.zone), hardSlices: hard.map(h => h.slices.length), hardSolid: hard.filter(h => h.solid).length, hardUSolid: hardU.filter(h => h.solid).length } });
 })()"""
 
 ROCK_DESKTOP_JS = r"""(async () => {
@@ -669,19 +779,79 @@ ROCK_DESKTOP_JS = r"""(async () => {
     if (dive) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' }));
     const t0 = performance.now(), ux = Math.cos(ang), uz = Math.sin(ang);
     const sub0 = (window.__solSub ? window.__solSub.n : 0);
-    let maxPen = 0, maxAabb = 0, minGap = 1e9, minProj = 1e9, dashed = 0, maxSp = 0, n = 0;
+    let maxPen = 0, maxAabb = 0, minGap = 1e9, minProj = 1e9, maxTip = 0, dashed = 0, maxSp = 0, n = 0;
     while (performance.now() - t0 < holdMs) {
       if (P.dashCd <= 0 && dashed < 2) { P.stamina = P.maxStamina; E.dash(); dashed++; }
       await sleep(40);
       const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh);
       if (m.pen > maxPen) maxPen = m.pen; if (m.aabbPen > maxAabb) maxAabb = m.aabbPen; if (m.dmin < minGap) minGap = m.dmin;
+      const tp = R.tipPen(P.yaw, b.hh); if (tp > maxTip) maxTip = tp;
       const proj = (P.x - rk.cx) * ux + (P.z - rk.cz) * uz; if (proj < minProj) minProj = proj;
       maxSp = Math.max(maxSp, Math.hypot(P.vx, P.vy, P.vz)); n++;
     }
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE' }));
-    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), minGap: +minGap.toFixed(2), minProj: +minProj.toFixed(2), dashed, maxSp: +maxSp.toFixed(1), n,
+    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), minGap: +minGap.toFixed(2), minProj: +minProj.toFixed(2), tipPen: +maxTip.toFixed(2), dashed, maxSp: +maxSp.toFixed(1), n,
       subSteps: (window.__solSub ? window.__solSub.n : 0) - sub0 };
+  };
+  // v6.1：硬质珊瑚（glb brain/table/staghorn + flora branch/brain/table/tube）直线游向实测 + 鼻/尾端点穿透
+  //   起点必须在实体圆柱之外（含 0.35m 余量）→ 大鱼不会被别的珊瑚/礁石从起点直接推走；自动选第一个干净方向
+  const freeStart = (rk, a, rb, hh, extra) => {
+    const sd = rk.maxR + rb + extra, sx = rk.cx + Math.cos(a) * sd, sz = rk.cz + Math.sin(a) * sd;
+    const sy = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.45, E.playerMinY(sx, sz) + 0.05);
+    for (const s of E.solids) {
+      const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+      for (const L of Ls) {
+        if (sy - hh >= L.y1 || sy + hh <= L.y0) continue;
+        if (Math.hypot(sx - L.x, sz - L.z) < L.r + rb + 0.35) return false;
+      }
+    }
+    return true;
+  };
+  // 16 个方向 × 3 个起距（1.2/2.2/3.2m 余量）→ 第一个不在任何实体圆柱内的干净起点（大鱼在密集珊瑚丛里需要退远一点）
+  const freeStarts = (rk, rb, hh) => {
+    const out = [];
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      for (const ex of [1.2, 2.2, 3.2]) { if (freeStart(rk, a, rb, hh, ex)) { out.push({ a: a, sd: rk.maxR + rb + ex }); break; } }
+    }
+    return out;
+  };
+  const hardRuns = [], _hardSeen = {};
+  const hardSwim = async (items, ndir, hold, tag) => {
+    for (const h of items) {
+      const bb = body(), seenKey = tag + '|' + h.kind;
+      if (_hardSeen[seenKey]) continue;
+      const st = freeStarts(h, bb.rb, bb.hh);
+      if (!st.length) continue;
+      _hardSeen[seenKey] = 1;
+      for (let k = 0; k < Math.min(ndir, st.length); k++) {
+        const a = st[k].a;
+        P.invuln = 1e9; P.xp = 0;
+        const r = await swim(h, a, hold, st[k].sd), b2 = body();
+        hardRuns.push({ tag, stage: P.stage, cls: h.cls, kind: h.kind, sc: h.sc, maxR: +h.maxR.toFixed(2), rb: +b2.rb.toFixed(2), hh: +b2.hh.toFixed(2), dir: +a.toFixed(2), startD: +st[k].sd.toFixed(2), ...r });
+      }
+    }
+  };
+  out.hardRuns = hardRuns;
+  // v6.1：原地转身（鼻尖/尾尖扫过石面）—— 大鱼中心球贴着轮廓，鼻/尾 ±0.5L 端点扫一圈须始终在圆柱外
+  const turnTip = async (rk, tag, holdMs) => {
+    const b = body(); P.invuln = 1e9; P.xp = 0;
+    const yy = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.5, 0);
+    P.x = rk.cx + rk.maxR + b.rb + 0.03; P.z = rk.cz;
+    P.y = Math.max(yy, E.playerMinY(P.x, P.z) + 0.05);
+    P.vx = P.vy = P.vz = 0; P.yaw = Math.PI;
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    await sleep(140);
+    const t0 = performance.now(); let maxTip = 0, maxPen = 0, n = 0;
+    while (performance.now() - t0 < holdMs) {
+      P.yaw += 0.16; P.vy = 0;
+      await new Promise(r => requestAnimationFrame(r));   // 等主循环用新 yaw 解算完一帧再量（headless 帧率低）
+      const tp = R.tipPen(P.yaw, b.hh); if (tp > maxTip) maxTip = tp;
+      const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh); if (m.pen > maxPen) maxPen = m.pen;
+      n++;
+    }
+    return { tag, stage: P.stage, kind: rk.kind, maxTip: +maxTip.toFixed(2), maxPen: +maxPen.toFixed(2), n };
   };
   E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
   await runStage(plan0, [0, 2.0944, 4.1888], 1500, 's0');
@@ -692,10 +862,18 @@ ROCK_DESKTOP_JS = r"""(async () => {
     if (ex.coralRk) for (const a of [0, 2.0944]) { P.invuln = 1e9; P.xp = 0; clsRuns.push({ cls: 'coral', kind: ex.coralRk.kind, sc: ex.coralRk.sc, dir: a, ...(await swim(ex.coralRk, a, 1000)) }); }
     out.classRuns = clsRuns;
     out.push0 = [await pushOutTest('live', rocks[plan0[0]].solid), await pushOutTest('coral', ex.coralSolid), await pushOutTest('flora', ex.floraSolid)];
+    // v6.1：硬质珊瑚（7 样本：glb 3 + flora 4，取 unlocked 区样本使 stage0 可真实撞到）stage0 两向直游 + 传送到石心须被推出
+    const hardAll = ex.hardU || [];
+    const gh0 = hardAll.find(h => h.cls === 'glbcoral' && h.kind === 'glb_brain') || hardAll[0];
+    const fh0 = hardAll.find(h => h.cls === 'floracoral' && h.kind === 'flora_brain') || hardAll[0];
+    out.push0.push(await pushOutTest('glbcoral', gh0 && gh0.solid), await pushOutTest('floracoral', fh0 && fh0.solid));
+    await hardSwim(hardAll, 2, 900, 's0');
     const i0 = pick('core', 1)[0], dash = [];
     dash.push({ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 0, ...(await dashRun(rocks[i0], 0, false, 1500)) });
     dash.push({ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 2.0944, ...(await dashRun(rocks[i0], 2.0944, false, 1500)) });
     if (ex.coralRk) dash.push({ stage: P.stage, on: 'coral', kind: ex.coralRk.kind, ang: 0.7, ...(await dashRun(ex.coralRk, 0.7, false, 1500)) });
+    if (gh0) dash.push({ stage: P.stage, on: 'glb-coral', kind: gh0.kind, ang: 0.7, ...(await dashRun(gh0, 0.7, false, 1400)) });
+    if (fh0) dash.push({ stage: P.stage, on: 'flora-coral', kind: fh0.kind, ang: 2.0944, ...(await dashRun(fh0, 2.0944, false, 1400)) });
     out.dash = dash;
   }
   // ---------- 2b) 掠食者追猎穿石（stage0 小个体，玩家在石后 +x，掠食者在 -x） ----------
@@ -714,7 +892,19 @@ ROCK_DESKTOP_JS = r"""(async () => {
       E.game.safeT = 0; E.game.predT = 999;
       const fr = flTarget * 0.46, fhh = ((f.parts && f.parts.H) || flTarget * 0.4) * 0.5 * sc;
       const t0 = performance.now(), f0 = { x: f.x, z: f.z };
-      let seen = {}, minD = 1e9, moved = 0, maxPen = 0, n = 0, diag = [];
+      const fTip = () => {   // v6.1：掠食者鼻/尾端点（±0.5L）对实体圆柱穿透
+        const L = f.len * (f.scale || 1), yw = (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw);
+        const hx = Math.cos(yw), hz = -Math.sin(yw); let mp = 0;
+        for (let sg = -1; sg <= 1; sg += 2) {
+          const tx = f.x + hx * L * 0.5 * sg, tz = f.z + hz * L * 0.5 * sg;
+          for (const s of E.solids) {
+            const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+            for (const q of Ls) { if (f.y - fhh >= q.y1 || f.y + fhh <= q.y0) continue; const p = q.r - Math.hypot(tx - q.x, tz - q.z); if (p > mp) mp = p; }
+          }
+        }
+        return mp;
+      };
+      let seen = {}, minD = 1e9, moved = 0, maxPen = 0, maxTip = 0, n = 0, diag = [];
       const startD = Math.hypot(f.x - P.x, f.z - P.z);
       while (performance.now() - t0 < 6000) {
         await sleep(80);
@@ -724,17 +914,27 @@ ROCK_DESKTOP_JS = r"""(async () => {
         moved = Math.max(moved, Math.hypot(f.x - f0.x, f.z - f0.z));
         const m = measure(rk, f.x, f.y, f.z, fr, fhh);
         if (m.pen > maxPen) maxPen = m.pen;
+        maxTip = Math.max(maxTip, fTip());
         if (n % 10 === 0 || n === 1) diag.push([pi && pi.ai, +dnow.toFixed(2), P.hidden ? 1 : 0, +E.game.safeT.toFixed(2), +(f._restT || 0).toFixed(2), f._hunt ? 1 : 0, +(P.len).toFixed(2), f.state, f.ai, +f.x.toFixed(1), +f.y.toFixed(1), +f.z.toFixed(1), f.dir]);
         n++;
       }
       E.fishSys.remove(f);
       out.pred = { rock: chosen.i, grp: rk.grp, kind: rk.kind, maxR: +rk.maxR.toFixed(2), fl: +flTarget.toFixed(2), rb: +fr.toFixed(2), hh: +fhh.toFixed(2),
-        maxPen: +maxPen.toFixed(2), states: Object.keys(seen), minD: +minD.toFixed(2), startD: +startD.toFixed(2), moved: +moved.toFixed(2), n, diag };
+        maxPen: +maxPen.toFixed(2), maxTip: +maxTip.toFixed(2), states: Object.keys(seen), minD: +minD.toFixed(2), startD: +startD.toFixed(2), moved: +moved.toFixed(2), n, diag };
     }
   }
   E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
   while (P.stage < 14) { E.evolve(); await sleep(60); }
   await runStage(plan14, [0, 3.1416], 1800, 's14');
+  // ---------- 3a) v6.1 stage14 硬质珊瑚直游 + 原地转身鼻/尾端点（大鱼 len≈9m，中心球贴轮廓转圈） ----------
+  if (R.extra && R.extra.hard) await hardSwim((R.extra.hard || []).concat(R.extra.hardU || []), 1, 1700, 's14');
+  {
+    const tG = (R.extra.hard || []).find(h => h.cls === 'glbcoral' && h.kind === 'glb_table') || (R.extra.hard || [])[0];
+    const tR = rocks[plan14[0]];
+    out.turn = [];
+    if (tG) out.turn.push(await turnTip(tG, 's14-glbcoral', 2400));
+    if (tR) out.turn.push(await turnTip(tR, 's14-live', 2400));
+  }
   // ---------- 3) 俯冲落顶（stage14 高柱/平顶各 1 块）＋ 侧面不可穿 ----------
   {
     const cand = rocks.map((r, i) => ({ i, r })).filter(o => o.r.grp === 'canyon' && o.r.kind === 'reef_rock_g');
@@ -761,18 +961,44 @@ ROCK_DESKTOP_JS = r"""(async () => {
     dash.push({ stage: P.stage, on: 'live', kind: rocks[iK].kind, ang: 0, ...(await dashRun(rocks[iK], 0, false, 1600)) });
     dash.push({ stage: P.stage, on: 'live', kind: rocks[iC].kind, ang: 2.0944, ...(await dashRun(rocks[iC], 2.0944, false, 1600)) });
     dash.push({ stage: P.stage, on: 'live-dive', kind: rocks[iDive].kind, ang: 0.5, ...(await dashRun(rocks[iDive], 0.5, true, 1500)) });
+    // v6.1：硬质珊瑚 dash（水平 + 斜向俯冲落顶）
+    const hT = (R.extra.hard || []).find(h => h.cls === 'glbcoral' && h.kind === 'glb_table') || (R.extra.hard || [])[0];
+    const hB = (R.extra.hard || []).find(h => h.cls === 'floracoral' && h.kind === 'flora_brain') || (R.extra.hard || [])[0];
+    if (hT) dash.push({ stage: P.stage, on: 'glb-coral-dive', kind: hT.kind, ang: 0.5, ...(await dashRun(hT, 0.5, true, 1500)) });
+    if (hB) dash.push({ stage: P.stage, on: 'flora-coral', kind: hB.kind, ang: 0.7, ...(await dashRun(hB, 0.7, false, 1500)) });
   }
-  // ---------- 4) glb 珊瑚礁石（rock_a/rock_b）碰撞存在性 ----------
+  // ---------- 3c) v6.1 stage20 大鱼（len≈10m）：硬质珊瑚直游 + dash + 原地转身鼻/尾端点 ----------
+  P.xp = 0;
+  while (P.stage < 20) { E.evolve(); await sleep(60); }
+  if (R.extra && R.extra.hard) await hardSwim((R.extra.hard || []).concat(R.extra.hardU || []), 1, 1900, 's20');
   {
-    let n = 0, ok = 0;
+    const tG = (R.extra.hard || []).find(h => h.cls === 'floracoral' && h.kind === 'flora_table') || (R.extra.hard || [])[0];
+    out.turn = out.turn || [];
+    if (tG) out.turn.push(await turnTip(tG, 's20-floracoral', 2400));
+    const hT2 = (R.extra.hard || []).find(h => h.cls === 'glbcoral' && h.kind === 'glb_brain') || (R.extra.hard || [])[0];
+    if (hT2) {
+      const dash = out.dash || (out.dash = []);
+      dash.push({ stage: P.stage, on: 'glb-coral', kind: hT2.kind, ang: 2.0944, ...(await dashRun(hT2, 2.0944, false, 1500)) });
+    }
+    const hR = (R.extra.hard || []).slice().sort((a, b) => b.maxR - a.maxR)[0];
+    if (hR) { const dash = out.dash || (out.dash = []); dash.push({ stage: P.stage, on: 'flora-coral', kind: hR.kind, ang: 4.1888, ...(await dashRun(hR, 4.1888, false, 1500)) }); }
+  }
+  // ---------- 4) glb 珊瑚礁石（rock_a/rock_b）碰撞存在性 + v6.1 glb 硬质珊瑚（brain/table/staghorn）碰撞存在性 ----------
+  {
+    let n = 0, ok = 0, hc = 0, hcOk = 0;
     E.scene.traverse(o => {
       if (o.userData && (o.userData.envGlb === 'rock_a' || o.userData.envGlb === 'rock_b')) {
         n++;
         const p = o.position;
         for (const s of E.solids) if (Math.abs(s.x - p.x) < 0.6 && Math.abs(s.z - p.z) < 0.6 && s.layers && s.layers.length) { ok++; break; }
+      } else if (o.userData && (o.userData.envGlb === 'brain' || o.userData.envGlb === 'table' || o.userData.envGlb === 'staghorn')) {
+        hc++;
+        const p = o.position;
+        for (const s of E.solids) if (Math.abs(s.x - p.x) < 0.6 && Math.abs(s.z - p.z) < 0.6 && s.layers && s.layers.length) { hcOk++; break; }
       }
     });
     out.glbRocks = { n, withLayers: ok };
+    out.glbCorals = { n: hc, withLayers: hcOk };
   }
   out.fps = await E.measureFps(1400);
   out.errors = (window.__errs || []).slice(0, 4);
@@ -783,7 +1009,43 @@ ROCK_DESKTOP_JS = r"""(async () => {
 ROCK_MOBILE_JS = r"""(async () => {
   const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const out = { stageRuns: {}, glbRocks: {} };
+  const out = { stageRuns: {}, glbRocks: {}, glbCorals: {}, hardRuns: [] };
+  const freeStart = (rk, a, rb, hh, extra) => {
+    const sd = rk.maxR + rb + extra, sx = rk.cx + Math.cos(a) * sd, sz = rk.cz + Math.sin(a) * sd;
+    const sy = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.45, E.playerMinY(sx, sz) + 0.05);
+    for (const s of E.solids) {
+      const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+      for (const L of Ls) {
+        if (sy - hh >= L.y1 || sy + hh <= L.y0) continue;
+        if (Math.hypot(sx - L.x, sz - L.z) < L.r + rb + 0.35) return false;
+      }
+    }
+    return true;
+  };
+  const freeStarts = (rk, rb, hh) => {
+    const out = [];
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      for (const ex of [1.2, 2.2, 3.2]) { if (freeStart(rk, a, rb, hh, ex)) { out.push({ a: a, sd: rk.maxR + rb + ex }); break; } }
+    }
+    return out;
+  };
+  const _hardSeen = {};
+  const hardSwim = async (items, ndir, hold, tag) => {
+    for (const h of items) {
+      const bb = body(), seenKey = tag + '|' + h.kind;
+      if (_hardSeen[seenKey]) continue;
+      const st = freeStarts(h, bb.rb, bb.hh);
+      if (!st.length) continue;
+      _hardSeen[seenKey] = 1;
+      for (let k = 0; k < Math.min(ndir, st.length); k++) {
+        const a = st[k].a;
+        P.invuln = 1e9; P.xp = 0;
+        const r = await swim(h, a, hold, st[k].sd), b2 = body();
+        out.hardRuns.push({ tag, stage: P.stage, cls: h.cls, kind: h.kind, sc: h.sc, maxR: +h.maxR.toFixed(2), rb: +b2.rb.toFixed(2), hh: +b2.hh.toFixed(2), dir: +a.toFixed(2), startD: +st[k].sd.toFixed(2), ...r });
+      }
+    }
+  };
   const runStage = async (idx, dirs, hold, key) => {
     P.invuln = 1e9; P.vx = P.vy = P.vz = 0;
     const b = body(), runs = [];
@@ -840,27 +1102,44 @@ ROCK_MOBILE_JS = r"""(async () => {
     if (ex.coralRk) for (const a of [0, 2.0944]) { P.invuln = 1e9; P.xp = 0; clsRuns.push({ cls: 'coral', kind: ex.coralRk.kind, sc: ex.coralRk.sc, dir: a, ...(await swim(ex.coralRk, a, 900)) }); }
     out.classRuns = clsRuns;
     out.push0 = [await pushOutTest('live', (rocks[pick('core', 1)[0]] || {}).solid), await pushOutTest('coral', ex.coralSolid), await pushOutTest('flora', ex.floraSolid)];
+    // v6.1 手机：硬质珊瑚 unlocked 区样本 1 向直游 + 推心 + dash
+    const hardAll = ex.hardU || [];
+    const gh0 = hardAll.find(h => h.cls === 'glbcoral' && h.kind === 'glb_brain') || hardAll[0];
+    const fh0 = hardAll.find(h => h.cls === 'floracoral' && h.kind === 'flora_table') || hardAll[0];
+    out.push0.push(await pushOutTest('glbcoral', gh0 && gh0.solid), await pushOutTest('floracoral', fh0 && fh0.solid));
+    await hardSwim(hardAll, 1, 800, 's0');
     const i0 = pick('core', 1)[0];
     out.dash = [{ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 0, ...(await dashRun(rocks[i0], 0, 1300)) }];
     if (ex.coralRk) out.dash.push({ stage: P.stage, on: 'coral', kind: ex.coralRk.kind, ang: 0.7, ...(await dashRun(ex.coralRk, 0.7, 1300)) });
+    if (gh0) out.dash.push({ stage: P.stage, on: 'glb-coral', kind: gh0.kind, ang: 0.7, ...(await dashRun(gh0, 0.7, 1200)) });
   }
   P.xp = 0;
   while (P.stage < 14) { E.evolve(); await sleep(60); }
   await runStage([...pick('core', 1), ...pick('garden', 1)], [0], 1600, 's14');
   {
+    // v6.1 stage14 手机：7 类硬质珊瑚样本各 1 向直游（含鼻/尾端点采样）
+    const hh = (R.extra.hard || []).concat(R.extra.hardU || []);
+    await hardSwim(hh, 1, 1400, 's14');
     const i0 = pick('core', 1)[0];
     out.dash.push({ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 2.0944, ...(await dashRun(rocks[i0], 2.0944, 1500)) });
+    const hD = (R.extra.hardU || [])[0];
+    if (hD) out.dash.push({ stage: P.stage, on: 'glb-coral', kind: hD.kind, ang: 0.7, ...(await dashRun(hD, 0.7, 1300)) });
   }
   {
-    let n = 0, ok = 0;
+    let n = 0, ok = 0, hc = 0, hcOk = 0;
     E.scene.traverse(o => {
       if (o.userData && (o.userData.envGlb === 'rock_a' || o.userData.envGlb === 'rock_b')) {
         n++;
         const p = o.position;
         for (const s of E.solids) if (Math.abs(s.x - p.x) < 0.6 && Math.abs(s.z - p.z) < 0.6 && s.layers && s.layers.length) { ok++; break; }
+      } else if (o.userData && (o.userData.envGlb === 'brain' || o.userData.envGlb === 'table' || o.userData.envGlb === 'staghorn')) {
+        hc++;
+        const p = o.position;
+        for (const s of E.solids) if (Math.abs(s.x - p.x) < 0.6 && Math.abs(s.z - p.z) < 0.6 && s.layers && s.layers.length) { hcOk++; break; }
       }
     });
     out.glbRocks = { n, withLayers: ok };
+    out.glbCorals = { n: hc, withLayers: hcOk };
   }
   out.fps = await E.measureFps(1200);
   out.errors = (window.__errs || []).slice(0, 4);

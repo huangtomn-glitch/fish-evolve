@@ -1274,10 +1274,10 @@ def _probe_eval(case, res):
         aby = aud.get("by") or {}
         if aud.get("bad", 99) != 0 or aud.get("noSolid", 99) != 0:
             fails.append(f"穷举审计 无碰撞/覆盖不足石头 {aud.get('bad')} 块 noSolid={aud.get('noSolid')} {str(aud.get('list'))[:220]}")
-        if aby.get("live", 0) < 80 or aby.get("coral", 0) < 14 or aby.get("flora", 0) < 1 or aud.get("total", 0) < 95:
+        if aby.get("live", 0) < 80 or aby.get("coral", 0) < 14 or aby.get("flora", 0) < 1 or aby.get("gcoral", 0) < 22 or aby.get("fcoral", 0) < 140 or aud.get("total", 0) < 260:
             fails.append(f"穷举审计 覆盖实例不足 total={aud.get('total')} by={aby}")
         else:
-            evs.append(f"穷举审计 {aud.get('total')} 块（活石 {aby.get('live')}/glb 礁石 {aby.get('coral')}/flora 中石 {aby.get('flora')}）：无碰撞石头=0")
+            evs.append(f"穷举审计 {aud.get('total')} 块（活石 {aby.get('live')}/glb 礁石 {aby.get('coral')}/flora 中石 {aby.get('flora')}/glb 硬质珊瑚 {aby.get('gcoral')}/flora 硬质珊瑚 {aby.get('fcoral')}）：无碰撞石头=0")
         for key, need_rocks, need_runs, need_kinds in (("s0", 8, 24, 4), ("s14", 12, 24, 6)):
             st = (d.get("stageRuns") or {}).get(key) or {}
             runs = st.get("runs") or []
@@ -1310,12 +1310,41 @@ def _probe_eval(case, res):
                 evs.append(f"{nm} 2 向 maxPen={mp}m")
         push0 = d.get("push0") or []
         labels = set(p.get("label") for p in push0)
-        for lb in ("live", "coral", "flora"):
+        for lb in ("live", "coral", "flora", "glbcoral", "floracoral"):
             if lb not in labels:
                 fails.append(f"传送入石推出缺少 {lb}")
         for p in push0:
             if p.get("pen", 9) > 0.02:
                 fails.append(f"传送到石心未推出 {p}")
+        # v6.1：硬质珊瑚（glb brain/table/staghorn + flora branch/brain/table/tube）直游 stage0/14/20 + 鼻/尾端点
+        hr = d.get("hardRuns") or []
+        if len(hr) < 20:
+            fails.append(f"硬质珊瑚直游 runs={len(hr)} < 20")
+        else:
+            hk = set(x.get("kind") for x in hr); hs = set(x.get("stage") for x in hr)
+            hmp = max(x.get("maxPen", 9) for x in hr); htip = max(x.get("tipPen", 9) for x in hr)
+            hmg = min(x.get("minGap", -99) for x in hr)
+            if len(hk) < 7:
+                fails.append(f"硬质珊瑚直游 kinds {len(hk)} < 7: {sorted(hk)}")
+            if not ({0, 14, 20} <= hs):
+                fails.append(f"硬质珊瑚直游 stages={sorted(hs)} 缺 0/14/20")
+            if hmp > 0.01:
+                fails.append(f"硬质珊瑚直游最大穿透 {hmp}m > 0.01")
+            if htip > 0.01:
+                fails.append(f"鼻/尾端点穿透 {htip}m > 0.01")
+            touched = set(x.get("kind") for x in hr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
+            if len(touched) < 5:
+                fails.append(f"硬质珊瑚直游贴面样本 kinds {len(touched)} < 5: {sorted(touched)}")
+            evs.append(f"硬质珊瑚 {len(hr)} 次/{len(hk)} 类/stage {sorted(hs)}：maxPen={hmp}m，鼻尾端点={htip}m，minGap={hmg}m")
+        turn = d.get("turn") or []
+        if len(turn) < 3:
+            fails.append(f"原地转身鼻/尾端点测试 {len(turn)} < 3")
+        else:
+            ttip = max(x.get("maxTip", 9) for x in turn); tpen = max(x.get("maxPen", 9) for x in turn)
+            if ttip > 0.01 or tpen > 0.01:
+                fails.append(f"原地转身鼻/尾端点穿透 maxTip={ttip} maxPen={tpen}")
+            else:
+                evs.append(f"原地转身 ×{len(turn)}（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0")
         dash = d.get("dash") or []
         dps = [x.get("maxPen", 9) for x in dash]
         maxd = max(dps or [9])
@@ -1325,8 +1354,14 @@ def _probe_eval(case, res):
             fails.append("dash 子步未触发（stage14 subSteps=0）")
         elif not any(x.get("on") == "live-dive" for x in dash):
             fails.append("缺少斜向俯冲 dash")
+        elif not any(x.get("on") == "glb-coral-dive" for x in dash):
+            fails.append("缺少硬质珊瑚斜向俯冲 dash")
         else:
-            evs.append(f"dash ×{len(dash)}（s0/s14 水平+斜俯冲）maxPen={maxd} 子步={sum((x.get('subSteps') or 0) for x in dash)}")
+            dmp2 = max([x.get("tipPen", 0) for x in dash] or [0])
+            if dmp2 > 0.01:
+                fails.append(f"dash 鼻/尾端点穿透 {dmp2}m")
+            else:
+                evs.append(f"dash ×{len(dash)}（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen={maxd} 鼻尾端点={dmp2} 子步={sum((x.get('subSteps') or 0) for x in dash)}")
         evs.append("push0 " + " ".join(f"{p.get('label')}={p.get('pen')}" for p in push0))
         dive = d.get("dive") or {}
         if not dive:
@@ -1344,6 +1379,8 @@ def _probe_eval(case, res):
             stt = pred.get("states") or []
             if pred.get("maxPen", 9) > 0.05:
                 fails.append(f"掠食者穿石 maxPen={pred.get('maxPen')}")
+            if pred.get("maxTip", 0) > 0.05:
+                fails.append(f"掠食者鼻/尾端点穿石 maxTip={pred.get('maxTip')}")
             if pred.get("moved", 0) < 0.5:
                 fails.append(f"掠食者未移动 moved={pred.get('moved')}")
             if not (pred.get("minD", 99) < pred.get("startD", 0)):
@@ -1356,6 +1393,11 @@ def _probe_eval(case, res):
             fails.append(f"glb 礁石碰撞 {glb.get('withLayers')}/{glb.get('n')}")
         else:
             evs.append(f"glb 礁石 {glb.get('withLayers')}/{glb.get('n')} 有分层碰撞")
+        glbc = d.get("glbCorals") or {}
+        if glbc.get("n", 0) < 22 or glbc.get("withLayers") != glbc.get("n"):
+            fails.append(f"glb 硬质珊瑚碰撞 {glbc.get('withLayers')}/{glbc.get('n')}")
+        else:
+            evs.append(f"glb 硬质珊瑚 {glbc.get('withLayers')}/{glbc.get('n')} 有分层碰撞")
         # mobile 390x844
         ms0 = (m.get("stageRuns") or {}).get("s0") or {}
         ms14 = (m.get("stageRuns") or {}).get("s14") or {}
@@ -1373,10 +1415,10 @@ def _probe_eval(case, res):
                 fails.append(f"手机最小间隙 {mmg}m")
             maud = (res.get("m_init") or {}).get("audit") or {}
             maby = maud.get("by") or {}
-            if maud.get("bad", 99) != 0 or maud.get("noSolid", 99) != 0 or maby.get("live", 0) < 37 or maby.get("coral", 0) < 8 or maby.get("flora", 0) < 1:
+            if maud.get("bad", 99) != 0 or maud.get("noSolid", 99) != 0 or maby.get("live", 0) < 37 or maby.get("coral", 0) < 8 or maby.get("flora", 0) < 1 or maby.get("gcoral", 0) < 10 or maby.get("fcoral", 0) < 68:
                 fails.append(f"手机穷举审计 bad={maud.get('bad')} noSolid={maud.get('noSolid')} by={maby} {str(maud.get('list'))[:160]}")
             else:
-                evs.append(f"手机审计 {maud.get('total')} 块（活石 {maby.get('live')}/礁石 {maby.get('coral')}/flora {maby.get('flora')}）无碰撞=0")
+                evs.append(f"手机审计 {maud.get('total')} 块（活石 {maby.get('live')}/礁石 {maby.get('coral')}/flora {maby.get('flora')}/glb 硬质珊瑚 {maby.get('gcoral')}/flora 硬质珊瑚 {maby.get('fcoral')}）无碰撞=0")
             mcls = m.get("classRuns") or []
             for nm in ("flora", "coral"):
                 rs = [r for r in mcls if r.get("cls") == nm]
@@ -1384,18 +1426,39 @@ def _probe_eval(case, res):
                 if len(rs) < 2 or mp2 > 0.01:
                     fails.append(f"手机 {nm} runs={len(rs)} maxPen={mp2}")
             mpush = m.get("push0") or []
-            if not {"live", "coral", "flora"} <= set(p.get("label") for p in mpush):
+            if not {"live", "coral", "flora", "glbcoral", "floracoral"} <= set(p.get("label") for p in mpush):
                 fails.append("手机推出缺类 " + str([p.get("label") for p in mpush]))
             for p in mpush:
                 if p.get("pen", 9) > 0.02:
                     fails.append(f"手机传送到石心未推出 {p}")
+            # v6.1 手机：硬质珊瑚直游（stage0/14）+ 鼻/尾端点
+            mhr = m.get("hardRuns") or []
+            if len(mhr) < 12:
+                fails.append(f"手机硬质珊瑚直游 runs={len(mhr)} < 12")
+            else:
+                mhk = set(x.get("kind") for x in mhr); mhs = set(x.get("stage") for x in mhr)
+                mhmp = max(x.get("maxPen", 9) for x in mhr); mhtip = max(x.get("tipPen", 9) for x in mhr)
+                if len(mhk) < 7:
+                    fails.append(f"手机硬质珊瑚直游 kinds {len(mhk)} < 7: {sorted(mhk)}")
+                if not ({0, 14} <= mhs):
+                    fails.append(f"手机硬质珊瑚直游 stages={sorted(mhs)} 缺 0/14")
+                if mhmp > 0.01 or mhtip > 0.01:
+                    fails.append(f"手机硬质珊瑚直游 maxPen={mhmp} tipPen={mhtip}")
+                mtouch = set(x.get("kind") for x in mhr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
+                if len(mtouch) < 5:
+                    fails.append(f"手机硬质珊瑚直游贴面 kinds {len(mtouch)} < 5: {sorted(mtouch)}")
             mdash = m.get("dash") or []
             mdmp = max([x.get("maxPen", 9) for x in mdash] or [9])
             if len(mdash) < 3 or mdmp > 0.01:
                 fails.append(f"手机 dash dash={len(mdash)} maxPen={mdmp}")
+            if not any(x.get("on") == "glb-coral" for x in mdash):
+                fails.append("手机缺少硬质珊瑚 dash")
             mglb = m.get("glbRocks") or {}
             if not mglb.get("n") or mglb.get("withLayers") != mglb.get("n"):
                 fails.append(f"手机 glb 礁石碰撞 {mglb.get('withLayers')}/{mglb.get('n')}")
+            mglbc = m.get("glbCorals") or {}
+            if mglbc.get("n", 0) < 10 or mglbc.get("withLayers") != mglbc.get("n"):
+                fails.append(f"手机 glb 硬质珊瑚碰撞 {mglbc.get('withLayers')}/{mglbc.get('n')}")
             evs.append(f"手机 390×844：{len(mruns)} 次/2 块，最大穿透={mmp}m，最小间隙={mmg}m，glb 礁石 {mglb.get('withLayers')}/{mglb.get('n')}")
         fps = d.get("fps")
         if fps is not None and fps < 8:
