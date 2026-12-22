@@ -374,7 +374,280 @@ async def glb_ingame(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame}
+# --------------------------------------------------------------------------- r3 live-rock collision regression
+# 活石碰撞不穿模（r3 回归）：真实 index.html ?q=high。采集 InstancedMesh 活石实例（reef_rock_a..g）的视觉轮廓
+# （网格顶点逐高度带最大水平半径 = 视觉 bbox/profile），把玩家鱼体按「半径 len×0.46、半高 parts.H×scale/2」的包围球
+# 从多方向直线游向各区活石 1.5~1.8s，采样穿透深度；并验证俯冲落顶、掠食者追猎、glb 珊瑚礁石（rock_a/rock_b）碰撞、
+# 手机 390×844 两块活石。全部穿透深度须为 0（<=0.01m 容差）。
+ROCK_INIT_JS = r"""(async () => {
+  const E = window.__evo, P = E.player, Z = window.__zones, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!E.game.started) { E.startGame(); await sleep(500); }
+  P.invuln = 1e9; P.hp = P.maxHp;
+  // ---------- 1) 采集活石实例 + 每块视觉剖面（顶点逐高度带最大水平半径，24 细带） ----------
+  const T = THREE, kindData = {}, insts = [];
+  E.scene.traverse(o => {
+    if (!(o.isInstancedMesh && o.userData && typeof o.userData.envGlb === 'string' && o.userData.envGlb.indexOf('reef_rock_') === 0)) return;
+    const kind = o.userData.envGlb, geo = o.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    if (!kindData[kind]) {
+      const pa = geo.attributes.position, NB = 24, span = Math.max(1e-6, bb.max.y - bb.min.y);
+      const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2, bands = new Array(NB).fill(0);
+      for (let i = 0; i < pa.count; i++) {
+        let bi = Math.floor((pa.getY(i) - bb.min.y) / span * NB); bi = bi < 0 ? 0 : bi >= NB ? NB - 1 : bi;
+        const r = Math.hypot(pa.getX(i) - cx, pa.getZ(i) - cz); if (r > bands[bi]) bands[bi] = r;
+      }
+      for (let b = 0; b < NB; b++) if (!bands[b]) bands[b] = Math.max(b ? bands[b - 1] : 0, b + 1 < NB ? bands[b + 1] : 0);
+      kindData[kind] = { bb: { min: bb.min.clone(), max: bb.max.clone() }, cx, cz, bands, nb: NB, span };
+    }
+    const kd = kindData[kind], m = new T.Matrix4(), pos = new T.Vector3(), q = new T.Quaternion(), sc = new T.Vector3();
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m); m.decompose(pos, q, sc);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let k = 0; k < 8; k++) {
+        const v = new T.Vector3(k & 1 ? kd.bb.max.x : kd.bb.min.x, k & 2 ? kd.bb.max.y : kd.bb.min.y, k & 4 ? kd.bb.max.z : kd.bb.min.z).applyMatrix4(m);
+        if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y; if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
+      }
+      const c0 = new T.Vector3(kd.cx, 0, kd.cz).applyMatrix4(m), slices = [];
+      for (let bi = 0; bi < kd.nb; bi++) {
+        if (kd.bands[bi] <= 0) continue;
+        const la = kd.bb.min.y + kd.span * bi / kd.nb, lb = kd.bb.min.y + kd.span * (bi + 1) / kd.nb;
+        const pa2 = new T.Vector3(kd.cx, la, kd.cz).applyMatrix4(m), pb2 = new T.Vector3(kd.cx, lb, kd.cz).applyMatrix4(m);
+        slices.push({ y0: Math.min(pa2.y, pb2.y), y1: Math.max(pa2.y, pb2.y), r: kd.bands[bi] * sc.x });
+      }
+      let maxR = 0; for (const s of slices) if (s.r > maxR) maxR = s.r;
+      insts.push({ kind, zone: o.userData.zone, cx: c0.x, cz: c0.z, x0, x1, y0, y1, z0, z1, maxR, slices, x: pos.x, z: pos.z });
+    }
+  });
+  const rocks = [];
+  for (const pl of Z.rockPlan) {
+    let best = null, bd = 1e9;
+    for (const r of insts) { if (r.kind !== pl.kind) continue; const d = Math.hypot(r.x - pl.x, r.z - pl.z); if (d < bd) { bd = d; best = r; } }
+    if (!best || bd > 0.2) continue;
+    // solid（多层圆柱）对应条目
+    let solid = null;
+    for (const s of E.solids) if (Math.abs(s.x - best.x) < 0.4 && Math.abs(s.z - best.z) < 0.4) { solid = s; break; }
+    rocks.push({ grp: pl.grp, kind: pl.kind, zone: pl.zone, sc: pl.sc, cx: best.cx, cz: best.cz, y0: best.y0, y1: best.y1,
+      x0: best.x0, x1: best.x1, z0: best.z0, z1: best.z1, maxR: best.maxR, slices: best.slices, solid });
+  }
+  const body = () => {
+    const f = P.f, H = (f && f.parts && f.parts.H) ? f.parts.H * (f.scale || 1) : P.len * 0.4;
+    return { rb: P.len * 0.46, hh: H * 0.5 };
+  };
+  const measure = (rk, x, y, z, rb, hh) => {
+    let pen = 0, aabbPen = 0, dmin = 1e9;
+    const yOv = Math.min(y + hh, rk.y1) - Math.max(y - hh, rk.y0);
+    for (const s of rk.slices) {
+      if (y - hh >= s.y1 || y + hh <= s.y0) continue;
+      const d = Math.hypot(x - rk.cx, z - rk.cz);
+      const p = s.r + rb - d; if (p > pen) pen = p;
+      if (d - s.r < dmin) dmin = d - s.r;
+    }
+    if (yOv > 0) {   // 鱼体包围球（半径 rb）× 石头世界 bbox：点-AABB 距离 < rb 记穿透深度
+      const qx = Math.max(rk.x0 - x, 0, x - rk.x1), qz = Math.max(rk.z0 - z, 0, z - rk.z1);
+      const dbox = Math.hypot(qx, qz);
+      if (dbox < rb) aabbPen = Math.min(rb - dbox, yOv);
+    }
+    return { pen, aabbPen, dmin };
+  };
+  const body2 = () => body();
+  async function swim(rk, ang, holdMs) {
+    const b = body();
+    P.xp = 0;   // 防止撞石途中误食路过鱼触发进化（改变体型使方向/阶段对比失效）
+    const startD = rk.maxR + b.rb + 1.2;
+    const sx = rk.cx + Math.cos(ang) * startD, sz = rk.cz + Math.sin(ang) * startD;
+    P.x = sx; P.z = sz; P.y = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.45, E.playerMinY(sx, sz) + 0.05);
+    P.vx = P.vy = P.vz = 0;
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    await sleep(100);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
+    const t0 = performance.now();
+    let maxPen = 0, maxAabb = 0, minGap = 1e9, n = 0;
+    while (performance.now() - t0 < holdMs) {
+      P.yaw = Math.atan2(-(rk.cz - P.z), rk.cx - P.x); P.vy = 0;
+      await sleep(60);
+      const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh);
+      if (m.pen > maxPen) maxPen = m.pen;
+      if (m.aabbPen > maxAabb) maxAabb = m.aabbPen;
+      if (m.dmin < minGap) minGap = m.dmin;
+      n++;
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    const endD = Math.hypot(P.x - rk.cx, P.z - rk.cz);
+    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), minGap: +minGap.toFixed(2), endD: +endD.toFixed(2), n };
+  }
+  function pick(grp, n) {
+    const rows = rocks.map((r, i) => ({ i, r })).filter(o => o.r.grp === grp).sort((a, b) => b.r.sc - a.r.sc);
+    const out = [], kinds = new Set();
+    for (const o of rows) { if (out.length >= n) break; if (kinds.has(o.r.kind)) continue; out.push(o.i); kinds.add(o.r.kind); }
+    for (const o of rows) { if (out.length >= n) break; if (out.indexOf(o.i) < 0) out.push(o.i); }
+    return out;
+  }
+  window.__rcp = { rocks, body, measure, swim, pick, E, P };
+  return JSON.stringify({ rocks: rocks.length, kinds: Array.from(new Set(rocks.map(r => r.kind))).length,
+    withLayers: rocks.filter(r => r.solid && r.solid.layers && r.solid.layers.length).length,
+    groups: rocks.reduce((m, r) => { m[r.grp] = (m[r.grp] || 0) + 1; return m; }, {}) });
+})()"""
+
+ROCK_DESKTOP_JS = r"""(async () => {
+  const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P;
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const out = { rocks: rocks.length, ms: {}, groups: {}, stageRuns: {}, pred: null, glbRocks: {}, errors: [] };
+  // ---------- 2) 各形态玩家直线撞石 ----------
+  const plan0 = [...pick('core', 3), ...pick('wreck', 3), ...pick('open', 2)];
+  const plan14 = [...pick('core', 3), ...pick('garden', 3), ...pick('wreck', 2), ...pick('open', 2), ...pick('canyon', 2)];
+  const runStage = async (idx, dirs, hold, key) => {
+    P.invuln = 1e9; P.vx = P.vy = P.vz = 0;
+    const b = body(), runs = [];
+    for (const i of idx) for (const a of dirs) {
+      const r = await swim(rocks[i], a, hold);
+      runs.push({ i, grp: rocks[i].grp, kind: rocks[i].kind, sc: rocks[i].sc, dir: +a.toFixed(2), ...r });
+    }
+    out.stageRuns[key] = { stage: P.stage, len: +P.len.toFixed(2), rb: +b.rb.toFixed(2), hh: +b.hh.toFixed(2), rocks: idx, runs };
+  };
+  E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
+  await runStage(plan0, [0, 2.0944, 4.1888], 1500, 's0');
+  // ---------- 2b) 掠食者追猎穿石（stage0 小个体，玩家在石后 +x，掠食者在 -x） ----------
+  {
+    E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
+    const b = body();
+    const cand = rocks.map((r, i) => ({ i, r })).filter(o => (o.r.grp === 'core' || o.r.grp === 'wreck') && o.r.maxR < 3.6);
+    if (cand.length) {
+      const chosen = cand[0], rk = chosen.r;
+      const px = rk.cx + rk.maxR + b.rb + 0.8, pz = rk.cz, py = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.45, E.playerMinY(px, pz) + 0.05);
+      P.x = px; P.z = pz; P.y = py; P.vx = P.vy = P.vz = 0;
+      const flTarget = P.len * 1.35, sp = E.fishSys.SPECIES.lionfish, sc = flTarget / sp.len;
+      const fx = rk.cx - rk.maxR - b.rb - 0.8 - flTarget * 0.46;
+      for (const o of E.fishSys.list.slice()) if (o !== P.f && Math.hypot(o.x - P.x, o.z - P.z) < 40) E.fishSys.remove(o);
+      const f = E.spawnAt('lionfish', sc, fx, py, 1, pz);
+      E.game.safeT = 0; E.game.predT = 999;
+      const fr = flTarget * 0.46, fhh = ((f.parts && f.parts.H) || flTarget * 0.4) * 0.5 * sc;
+      const t0 = performance.now(), f0 = { x: f.x, z: f.z };
+      let seen = {}, minD = 1e9, moved = 0, maxPen = 0, n = 0, diag = [];
+      const startD = Math.hypot(f.x - P.x, f.z - P.z);
+      while (performance.now() - t0 < 6000) {
+        await sleep(80);
+        const pi = E.predInfo(f); if (pi) seen[pi.ai] = 1;
+        const dnow = Math.hypot(f.x - P.x, f.y - P.y, f.z - P.z);
+        minD = Math.min(minD, Math.hypot(f.x - P.x, f.z - P.z));
+        moved = Math.max(moved, Math.hypot(f.x - f0.x, f.z - f0.z));
+        const m = measure(rk, f.x, f.y, f.z, fr, fhh);
+        if (m.pen > maxPen) maxPen = m.pen;
+        if (n % 10 === 0 || n === 1) diag.push([pi && pi.ai, +dnow.toFixed(2), P.hidden ? 1 : 0, +E.game.safeT.toFixed(2), +(f._restT || 0).toFixed(2), f._hunt ? 1 : 0, +(P.len).toFixed(2), f.state, f.ai, +f.x.toFixed(1), +f.y.toFixed(1), +f.z.toFixed(1), f.dir]);
+        n++;
+      }
+      E.fishSys.remove(f);
+      out.pred = { rock: chosen.i, grp: rk.grp, kind: rk.kind, maxR: +rk.maxR.toFixed(2), fl: +flTarget.toFixed(2), rb: +fr.toFixed(2), hh: +fhh.toFixed(2),
+        maxPen: +maxPen.toFixed(2), states: Object.keys(seen), minD: +minD.toFixed(2), startD: +startD.toFixed(2), moved: +moved.toFixed(2), n, diag };
+    }
+  }
+  E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
+  while (P.stage < 14) { E.evolve(); await sleep(60); }
+  await runStage(plan14, [0, 3.1416], 1800, 's14');
+  // ---------- 3) 俯冲落顶（stage14 高柱/平顶各 1 块）＋ 侧面不可穿 ----------
+  {
+    const cand = rocks.map((r, i) => ({ i, r })).filter(o => o.r.grp === 'canyon' && o.r.kind === 'reef_rock_g');
+    if (cand.length) {
+      const rk = cand[0].r, b = body();
+      P.x = rk.cx; P.z = rk.cz; P.y = rk.y1 + b.hh + 1.2; P.vx = P.vy = P.vz = 0;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' }));
+      const t0 = performance.now(); let maxPen = 0, minAbove = 1e9;
+      while (performance.now() - t0 < 1400) {
+        await sleep(60);
+        const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh);
+        maxPen = Math.max(maxPen, m.pen);
+        minAbove = Math.min(minAbove, (P.y - b.hh) - rk.y1);
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE' }));
+      out.dive = { rock: cand[0].i, maxPen: +maxPen.toFixed(2), minAbove: +minAbove.toFixed(2), y: +P.y.toFixed(2), top: +rk.y1.toFixed(2), hh: +b.hh.toFixed(2) };
+    }
+  }
+  // ---------- 4) glb 珊瑚礁石（rock_a/rock_b）碰撞存在性 ----------
+  {
+    let n = 0, ok = 0;
+    E.scene.traverse(o => {
+      if (o.userData && (o.userData.envGlb === 'rock_a' || o.userData.envGlb === 'rock_b')) {
+        n++;
+        const p = o.position;
+        for (const s of E.solids) if (Math.abs(s.x - p.x) < 0.6 && Math.abs(s.z - p.z) < 0.6 && s.layers && s.layers.length) { ok++; break; }
+      }
+    });
+    out.glbRocks = { n, withLayers: ok };
+  }
+  out.fps = await E.measureFps(1400);
+  out.errors = (window.__errs || []).slice(0, 4);
+  return JSON.stringify(out);
+
+})()"""
+
+ROCK_MOBILE_JS = r"""(async () => {
+  const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P;
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const out = { stageRuns: {}, glbRocks: {} };
+  const runStage = async (idx, dirs, hold, key) => {
+    P.invuln = 1e9; P.vx = P.vy = P.vz = 0;
+    const b = body(), runs = [];
+    for (const i of idx) for (const a of dirs) {
+      const r = await swim(rocks[i], a, hold);
+      runs.push({ i, grp: rocks[i].grp, kind: rocks[i].kind, sc: rocks[i].sc, dir: +a.toFixed(2), ...r });
+    }
+    out.stageRuns[key] = { stage: P.stage, len: +P.len.toFixed(2), rb: +b.rb.toFixed(2), hh: +b.hh.toFixed(2), rocks: idx, runs };
+  };
+  await runStage([...pick('core', 1), ...pick('wreck', 1)], [0, 2.0944], 1400, 's0');
+  P.xp = 0;
+  while (P.stage < 14) { E.evolve(); await sleep(60); }
+  await runStage([...pick('core', 1), ...pick('garden', 1)], [0], 1600, 's14');
+  {
+    let n = 0, ok = 0;
+    E.scene.traverse(o => {
+      if (o.userData && (o.userData.envGlb === 'rock_a' || o.userData.envGlb === 'rock_b')) {
+        n++;
+        const p = o.position;
+        for (const s of E.solids) if (Math.abs(s.x - p.x) < 0.6 && Math.abs(s.z - p.z) < 0.6 && s.layers && s.layers.length) { ok++; break; }
+      }
+    });
+    out.glbRocks = { n, withLayers: ok };
+  }
+  out.fps = await E.measureFps(1200);
+  out.errors = (window.__errs || []).slice(0, 4);
+  return JSON.stringify(out);
+})()"""
+
+
+async def rock_collision(base_index, root_url):
+    out = {"probe": "rock_collision", "errors": []}
+    b = Browser(1280, 800, "t2-rockcol")
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=high")
+        out["boot"] = await _wait_boot(b)
+        await asyncio.sleep(0.5)
+        init = await b.ev(ROCK_INIT_JS)
+        out["init"] = init if isinstance(init, dict) else {"err": str(init)[:300]}
+        if isinstance(init, dict) and init.get("rocks", 0) > 0:
+            d = await b.ev(ROCK_DESKTOP_JS)
+            out["desktop"] = d if isinstance(d, dict) else {"err": str(d)[:400]}
+        out["errors"] += _errs(b)
+    finally:
+        await b.close()
+    b2 = Browser(390, 844, "t2-rockcol-m")
+    await b2.start()
+    try:
+        await b2.goto(base_index + "?q=medium")
+        out["m_boot"] = await _wait_boot(b2)
+        await asyncio.sleep(0.5)
+        init2 = await b2.ev(ROCK_INIT_JS)
+        out["m_init"] = init2 if isinstance(init2, dict) else {"err": str(init2)[:300]}
+        if isinstance(init2, dict) and init2.get("rocks", 0) > 0:
+            m = await b2.ev(ROCK_MOBILE_JS)
+            out["mobile"] = m if isinstance(m, dict) else {"err": str(m)[:400]}
+        out["errors"] += ["[mobile] " + e for e in _errs(b2)]
+    finally:
+        await b2.close()
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame}
 
 
 async def _run(name, base_index, root_url):

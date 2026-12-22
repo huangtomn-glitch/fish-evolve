@@ -569,6 +569,84 @@ window.DSF = window.DSF || {};
   const YMIN = WORLD.yMin, YMAX = () => WORLD.yMax;
   const covers = env.covers || [];
   const solids = (env.solids || []).concat(glowWorld && glowWorld.solids ? glowWorld.solids : []);   // 所有礁石/船体的碰撞圆柱（zones 加载后再 push）
+  // ---------- 碰撞体查询：多层圆柱 + 空间哈希（玩家 / 掠食者 / NPC 共用一套） ----------
+  // solid：旧 {x,z,r,top}（y 从 -∞ 到 top）；r3 活石 {x,z,r,top,y0,layers:[{x,z,y0,y1,r}]}（沿视觉轮廓 2~4 层圆柱，覆盖底~顶）
+  // 鱼体 = 半径 len×0.46、半高 parts.H×scale/2 的包围球（与鱼-鱼分离 / 探针同口径）；身体下缘高于层顶才可越过。
+  const SOLID_CELL = 24;                       // 24m 网格：最大石半径 ~5m + 最大鱼体半径 ~4.2m，3×3 网格足够
+  let solidGrid = null, solidGridN = -1, solidGridMaxR = 0;
+  function ensureSolidGrid() {
+    if (solidGrid && solidGridN === solids.length) return solidGrid;
+    const g = new Map(); let mr = 0;
+    for (let i = 0; i < solids.length; i++) {
+      const s = solids[i]; if (s.r > mr) mr = s.r;
+      const k = Math.floor(s.x / SOLID_CELL) + ',' + Math.floor(s.z / SOLID_CELL);
+      let a = g.get(k); if (!a) { a = []; g.set(k, a); } a.push(s);
+    }
+    solidGrid = g; solidGridN = solids.length; solidGridMaxR = mr; return g;
+  }
+  const _nearSolids = [];
+  function collectNearSolids(x, z, bodyR) {
+    const g = ensureSolidGrid();
+    const span = Math.max(1, Math.ceil((solidGridMaxR * 1.25 + bodyR) / SOLID_CELL));
+    const cx = Math.floor(x / SOLID_CELL), cz = Math.floor(z / SOLID_CELL);
+    _nearSolids.length = 0;
+    for (let ix = cx - span; ix <= cx + span; ix++) for (let iz = cz - span; iz <= cz + span; iz++) {
+      const a = g.get(ix + ',' + iz); if (a) for (let i = 0; i < a.length; i++) _nearSolids.push(a[i]);
+    }
+    return _nearSolids;
+  }
+  // 把实体 o {x,y,z,vx,vz} 从单个碰撞体推出；命中时写 o._hitNx/_hitNz（最近一次法线，供 NPC 正面撞石掉头判定）
+  function pushOutSolid(s, o, bodyR, halfH) {
+    let hit = false;
+    const layers = (s.layers && s.layers.length) ? s.layers : null;
+    if (layers) {
+      for (let k = 0; k < layers.length; k++) {
+        const L = layers[k];
+        if (o.y - halfH >= L.y1 || o.y + halfH <= L.y0) continue;   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
+        const rr = L.r + bodyR, dx = o.x - L.x, dz = o.z - L.z, d2 = dx * dx + dz * dz;
+        if (d2 >= rr * rr) continue;
+        const topLayer = (k === layers.length - 1);
+        if (topLayer && o.y >= L.y1 && o.vy !== undefined && o.vy < -1e-4) {   // 从上方俯冲（向下速度）到石顶：抬到顶面以上可停在石顶；水平/上浮则按侧面推出
+          o.y = L.y1 + halfH;
+          o.vy = 0;
+          o._hitTop = true; hit = true; continue;
+        }
+        const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
+        o.x = L.x + ux * rr; o.z = L.z + uz * rr;
+        if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
+        o._hitNx = ux; o._hitNz = uz; hit = true;
+      }
+    } else {
+      const y0 = s.y0 !== undefined ? s.y0 : -1e9, y1 = s.top !== undefined ? s.top : 1e9;
+      if (o.y - halfH >= y1 || o.y + halfH <= y0) return false;
+      const rr = s.r + bodyR, dx = o.x - s.x, dz = o.z - s.z, d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr) {
+        const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
+        if (o.y >= y1 && o.vy !== undefined && o.vy < -1e-4) { o.y = y1 + halfH; o.vy = 0; o._hitTop = true; return true; }
+        o.x = s.x + ux * rr; o.z = s.z + uz * rr;
+        if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
+        o._hitNx = ux; o._hitNz = uz; hit = true;
+      }
+    }
+    return hit;
+  }
+  function solidBodyHalfH(f) {
+    const sc = (f && f.scale) || 1;
+    const h = (f && f.parts && f.parts.H) ? f.parts.H : ((f && f.len) || 1) * 0.4;
+    return h * 0.5 * sc;
+  }
+  // 迭代推出：最多 3 轮（≥2，防止被 A 石推出又贴进 B 石 / 多层圆柱间互推）；无命中提前结束
+  function resolveEntitySolids(o, bodyR, halfH) {
+    let any = false;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      const near = collectNearSolids(o.x, o.z, bodyR);
+      for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH)) moved = true;
+      if (!moved) break;
+      any = true;
+    }
+    return any;
+  }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
   const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
   const predThr = () => player.len * (isFinal() ? 999 : 1.02);   // 与掠食者 PRED_EDIBLE_K=1.02 统一（图鉴『可吃/看个体/危险』阈值 = AI 可猎阈值）
@@ -1084,6 +1162,12 @@ window.DSF = window.DSF || {};
     const h = (f && f.parts && f.parts.H) ? f.parts.H : (player.len * 0.4) / sc;
     return env.seabedY(x, z) + h * 0.5 * sc + 0.15;
   }
+  function playerHalfH() {   // 玩家鱼体半高（世界单位）= parts.H × scale / 2（与 playerMinY 同一口径）
+    const f = player.f;
+    const sc = (f && f.scale) || 1;
+    const h = (f && f.parts && f.parts.H) ? f.parts.H : (player.len * 0.4) / sc;
+    return h * 0.5 * sc;
+  }
   // ---------- 玩家移动 ----------
   function updatePlayer(dt) {
     const st = STAGES[player.stage];
@@ -1172,22 +1256,11 @@ window.DSF = window.DSF || {};
         }
       }
     }
-    // 石头实体碰撞（所有礁石/礁石丘）：不能穿进石头，会贴着石面滑开；游得比石头顶高可以直接越过去
+    // 石头实体碰撞（所有礁石/活石/礁石丘/沉船）：鱼体包围球（半径 len×0.46、半高 parts.H×scale/2）不穿模；
+    // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
     {
-      const pr = Math.max(0.32, Math.min(1.05, player.len * 0.17));   // 碰撞半径按鱼体半宽而不是体长（大鱼不再被卡在石缝外）
-      for (let i = 0; i < solids.length; i++) {
-        const s = solids[i];
-        if (player.y - player.len * 0.10 > s.top - 0.15) continue;   // 身体下缘高于石顶才算越过
-        const dx = player.x - s.x, dz = player.z - s.z, rr = s.r + pr;
-        if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < rr * rr) {
-          const d = Math.sqrt(d2) || 0.001;
-          player.x = s.x + dx / d * rr; player.z = s.z + dz / d * rr;
-          const vn = (player.vx * dx + player.vz * dz) / d;
-          if (vn < 0) { player.vx -= vn * dx / d; player.vz -= vn * dz / d; }   // 去掉撞向石头的速度 → 贴面滑行
-        }
-      }
+      const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
+      resolveEntitySolids(player, pr, playerHalfH());
     }
     // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1437,6 +1510,28 @@ window.DSF = window.DSF || {};
     return true;
   }
 
+  // NPC 撞石解析（在 fishSys.update 之后调用 → 修正的是最终渲染位置，不会出现「AI 帧碰撞后被游动位移推进石头」的瞬态）：
+  // 与玩家同一套多层圆柱 + 鱼体包围球（0.46×体长 + 0.06 余量、半高 parts.H×scale/2）+ 近处空间哈希；
+  // n2 行为保留：正对石心（法线切向小）→ 掉头并锁 0.5s；斜擦只滑不反号。
+  function resolveNpcSolids() {
+    const list = fishSys.list;
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (f.state !== 'swim' || f === player.f) continue;
+      const fl = f.len * (f.scale || 1), nbodyR = fl * 0.46 + 0.06, nhalfH = solidBodyHalfH(f);
+      const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
+      f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
+      if (resolveEntitySolids(f, nbodyR, nhalfH)) {
+        f.laneZ = f.z - zWob;
+        if (f._hitTop) f.laneY = f.y;                                 // 从上方落到石顶：锁在顶面以上
+        if (!f._hitTop && Math.abs(f._hitNz) < 0.4 && Math.abs(f._hitNx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s
+          faceDir(f, f._hitNx >= 0 ? 1 : -1, f._hitNx, 0.15);
+          f._dirCd = Math.max(f._dirCd || 0, 0.5);
+        }
+        if (f.root) f.root.position.set(f.x, f.y, f.z);               // 同步本帧渲染位置
+      }
+    }
+  }
   function updateFishAI(dt) {
     const list = fishSys.list;
     ecoT -= dt;
@@ -1641,25 +1736,6 @@ window.DSF = window.DSF || {};
         f._vLy = (f._vLy || 0) * dk; f._vLz = (f._vLz || 0) * dk;
       }
       f._steered = false;
-      // 鱼也不能游进石头：沿石面滑开（n2：正对石心才掉头并锁 0.5s；斜擦只滑不反号 → 不再被 fleeing 方向每几帧拉回石面反复硬顶）
-      if (f.state === 'swim') {
-        for (let si = 0; si < solids.length; si++) {
-          const so = solids[si];
-          if (f.y > so.top - 0.1) continue;
-          const dx = f.x - so.x, dz = f.z - so.z, rr = so.r + f.len * (f.scale || 1) * 0.3;
-          if (Math.abs(dx) > rr || Math.abs(dz) > rr) continue;
-          const d2 = dx * dx + dz * dz;
-          if (d2 < rr * rr) {
-            const d = Math.sqrt(d2) || 0.001;
-            f.x = so.x + dx / d * rr;
-            f.laneZ = f.z = so.z + dz / d * rr;
-            if (Math.abs(dz) < rr * 0.4 && Math.abs(dx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s；斜擦交给滑面
-              faceDir(f, dx >= 0 ? 1 : -1, dx, 0.15);
-              f._dirCd = Math.max(f._dirCd || 0, 0.5);
-            }
-          }
-        }
-      }
     }
     // 鱼与鱼之间不要叠在一起/穿模：互相推开（并稍微错开高度与水深）
     _sepList.length = 0;
@@ -2483,6 +2559,7 @@ window.DSF = window.DSF || {};
       shieldRing.material.opacity = 0.42 + 0.28 * Math.sin(T * 6);
     }
     fishSys.update(T, dt);
+    resolveNpcSolids();
     // 被吞的鱼贴到嘴边并收缩：不再从玩家身体里穿过去
     for (let ci = 0; ci < fishSys.list.length; ci++) {
       const cf = fishSys.list[ci];

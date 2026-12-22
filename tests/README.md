@@ -8,12 +8,12 @@
 ```bash
 # 仓库根目录（fish/t2）
 python3 tests/run_tests.py --fast                # 冒烟：静态全量 + f1 桌面 + j1 桌面 + s2 8 种（约 75~110s）
-python3 tests/run_tests.py --all                 # 全量 65 条（约 11~14 分钟，headless Chrome + ANGLE Metal）
+python3 tests/run_tests.py --all                 # 全量 66 条（约 13~16 分钟，headless Chrome + ANGLE Metal）
 python3 tests/run_tests.py --category static     # 只跑某类别（可逗号分隔：static,ui,ai）
 python3 tests/run_tests.py --only AI-006,UI-003  # 只跑指定用例 ID
 python3 tests/run_tests.py --fast --no-shots     # f1 不落盘截图（其它工具仍写 artifacts）
 python3 tests/run_tests.py --all --base-url http://127.0.0.1:8955   # 复用已启动的静态服务
-python3 tests/run_tests.py --list                # 列出 65 条用例（id/类别/模式/fast/known-fail）
+python3 tests/run_tests.py --list                # 列出 66 条用例（id/类别/模式/fast/known-fail）
 ```
 
 - 默认自动起一个 `127.0.0.1` 随机端口的临时静态服务（`ThreadingHTTPServer`，托管仓库根目录），跑完关闭；给 `--base-url` 则不再起服务。
@@ -26,8 +26,8 @@ python3 tests/run_tests.py --list                # 列出 65 条用例（id/类�
 
 ### 耗时与已知注意
 
-- `--fast` 约 75~110s：静态 4s + f1 桌面 44~48s + j1 桌面 20~26s + s2 8 种 9~13s。
-- `--all` 约 11~14 分钟，主要慢项：n1 桌面 81s / n1 手机 44s、f1 3 页 95s、r1_env 74s、r2 62s、v9 54s、r1_fish_m 30s、probes（mobile_core 25s + desktop_core 25s + hud_matrix 17s + shaft_black 9s）、j1 46s、s2 全量 33s、w4_shaft 22s。
+- `--fast` 约 3.5~4.5 分钟：静态 4s + f1 桌面 44~48s + j1 桌面 20~26s + s2 8 种 9~13s + **WORLD-008 rock_collision 探针 ~122s**（活石碰撞回归，见下）。
+- `--all` 约 11~14 分钟，主要慢项：n1 桌面 81s / n1 手机 44s、f1 3 页 95s、r1_env 74s、r2 62s、v9 54s、r1_fish_m 30s、probes（mobile_core 25s + desktop_core 25s + hud_matrix 17s + shaft_black 9s + rock_collision 122s）、j1 46s、s2 全量 33s、w4_shaft 22s。
 - 全部浏览器断言依赖 GPU（headless Chrome + `--use-angle=metal --ignore-gpu-blocklist --enable-gpu-rasterization`）；无 GPU/软件渲染时帧率、截图差分、`measureFps` 会失真，`PERF-001`/视觉指标可能 FAIL。
 - headless 帧率只有 10~20fps，游戏内 `dt=min(0.05, rawDt)` → **游戏内时间约为墙钟 0.5~0.8×**；带「游戏内秒数」的断言已按此留余量（如 n1 3s 采样、predator 20s 轮询）。
 - **已知抖动（自动重试，会在证据里标 `[retry#1]` / `[flaky retry]`）**：
@@ -36,6 +36,7 @@ python3 tests/run_tests.py --list                # 列出 65 条用例（id/类�
   - `COMBAT-004`（j1 手机 still）：390×844 上 angler 的下颌差分只剩几个像素（实测 0~214px，桌面全尺寸 26985px）→ 手机端允许 **1 种**弱项（headPx<60 或 0）其余 5 种必须头端 ≥60px 差分；`rearPx` 容差 = 3%·headPx + 4px（手机小丑鱼偶发 8~16px 漏边）。**v10 加固**：`REAL_JS` 采样期同时停掉道具/随机事件（开局 5s 后护盾走到静止玩家 → `E.bite` 被护盾挡掉，predMax 0.84→0.18~0.29 的间歇假失败）；`jawProbe` 画布读回按「全分辨率 >thr 像素数 >300」校验，最多重试 4 次；
   - `ASSET-008`（r1 手机 fish_m 实拍）：WebGL 画布 `drawImage` 读回偶发拿到同一帧（34 种里 4~6 种 silhouette=0）→ `s2_check.H.sil` 每帧多渲染一次 + 轮廓为 0 时整段重试（v10：2→5 次）；并隐藏 env.js 前景海带带（z≈6~10）—— r1 侧视机位 z≈8~9 会落进海带丛把整条鱼遮成 0（baseline 亦偶发）；`H.jawProbe` 同样双渲染 + 重试；
   - `WORLD-007`（探针同点 6 小丑鱼）：v10 起 `main.js` 鱼-鱼分离对 d≈0 的同点对按 (i,j) 取确定性方向推开（原来被 `d>0.001` 跳过 → 有时 3s 后 ratio 0.06~0.11）；`ASSET-001` 的 `s2_check.finProbe` 先在差分帧里隐藏环境（新增前景环带后侧视机位可能被珊瑚/海草挡住尾鳍）；
+  - `WORLD-008`（探针活石碰撞不穿模）：r3 活石碰撞修复（多层视觉轮廓圆柱 + 鱼体包围球 0.46L / H/2 + 空间哈希 + 迭代推出 + NPC 后置解算）；断言穿透<=0.01m、最小间隙>=-0.01、俯冲落顶/掠食者/glb 礁石/手机 2 块，纯确定性无重试（~122s）；
   - `COMBAT-005`（探针吃鱼镜头）：采样前清掉玩家 9m 内野生鱼（原来偶尔顺手吞了一条路过的 → eaten+2），断言 1≤eaten≤2；
   - 其它浏览器组首次失败不自动重跑（j1/s2/r1env/w4/v9/r2/r1_fish_m），若遇 Chrome 启动偶发失败直接重跑该用例。
 - `--no-shots` 只影响 `f1_regression.py`（其余工具没有该开关，截图仍写入 `tests/artifacts/`）。
@@ -72,7 +73,7 @@ python3 tests/run_tests.py --list                # 列出 65 条用例（id/类�
 | `r2cap` | `tools/r2_capture.py --tag t2 --fps-rounds 2` | 实例数/贴地/水母材质与外观 |
 | `r1fishm` | `tools/r1_fish_m.py` | problems=[], 34/34, lapRatioMedian>=0.85 |
 | `glbpage` | `tests/probes.py::glb_ingame` | legacy 页面（等 KINDS 13 种 `__glbState=ok/fail` 后再量；长度容差 4.5%） |
-| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black`） | `select.section`：hud / camera / floor / eat / codex / perf / separation / predator / hud_views / shaft_black；同探针的用例共享一次浏览器会话 |
+| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision`） | `select.section`：hud / camera / floor / eat / codex / perf / separation / predator / hud_views / shaft_black / rock_collision；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含） |
 
 新增探针：在 `tests/probes.py` 写 `async def xxx(base_index, root_url)` 返回 dict，注册进 `PROBES`，再在 `run_tests.py::_probe_eval` 加一个 `section` 分支。
 
@@ -93,11 +94,11 @@ python3 tests/run_tests.py --list                # 列出 65 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           65 条用例定义
+  suite.json           66 条用例定义（--fast 27 条）
   run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame）
-  report.md / report.json   --all 全量报告（入库，65 条：PASS 65 / FAIL 0 / KNOWN_FAIL 0）
-  report_all.*              同 report.*（--all 实跑存档）
-  report_fast.*             本次 --fast 实跑存档（26 条：PASS 26 / FAIL 0 / KNOWN_FAIL 0）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision）
+  report.md / report.json   最近一次运行报告（入库，当前为 --fast 27 条：PASS 27 / FAIL 0 / KNOWN_FAIL 0；--all 66 条全量待重跑，旧全量归档见 report_all.* 65 条）
+  report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
+  report_fast.*             本次 --fast 实跑存档（27 条：PASS 27 / FAIL 0 / KNOWN_FAIL 0）
   artifacts/                运行产物（gitignore）
 ```

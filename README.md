@@ -628,3 +628,19 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 帧率（`tools/m3_fps.py`，1280×800 ?q=high，3×2s 中位，headless）：旧 11.7 → 新 **13.3** fps（无下降）。
 - 手机（390×844 ?q=medium&lite=1，fish_m 512 贴图）：零报错；shark 头部近景 uJaw 差分 1268 px（headPx=1268 / rearPx=0）；口腔框内亮白像素占比：侧视 0.84%（闭口 0.28%）、45° 3.81%（闭口 0.35%）；青光牙釉质口径（L≥190/sat≤75）2.86% / 8.64%。
 - 工具：`tools/m3_check.py`（A 口部 + B 鳍/波/弯身/dt，PNG 实拍 + PIL 统计）、`tools/m3_fps.py`；实拍 `shots2/m3_shark_mouth_{closed,open}[_45][_mobile].png`、`m3_<种>_mouth_{closed,open}.png`、`m3_fish_t0/t1.png`；报告 `shots2/m3_report.md`。
+
+## 活石碰撞修复：玩家/NPC 不再穿进 r3 高模活石（分支 fish/c1）
+- **问题（用户反馈「还是会穿模，进到石头里了」）**：r3 把旧低模大石换成高模活石 InstancedMesh 后碰撞没跟上。复现（真实 `index.html?q=high`，17 块活石跨核心礁/花园/沉船/开阔/岩廊/掩体，stage0 四方向 + stage14 两方向，鱼体按半径 `len×0.46`、半高 `parts.H×scale/2` 的包围球量）：
+  - stage0（1.6m 沙丁鱼）可达的 52 次撞击中 40 次穿透 >0.05m，最大 **1.54m**（open reef_rock_a）；stage14（9.08m 翻车鲀，半高 4.65m）34/34 次穿透，最大 **8.80m**（鱼体圆几乎顶到石轴；旧碰撞圆柱自身也被进入 8.54m）。
+  - 另有 14 块 glb 珊瑚礁石（rock_a/rock_b，核心礁+花园）在 `zones.solids` 有记录，但 `main.js` 的 solids 快照里没有 → **完全无碰撞**，可直接穿过。
+- **根因**：① 活石碰撞 r = 0.80×bbox 半宽、top = 顶−0.08，比视觉轮廓小 20%+；② 玩家碰撞半径 `min(1.05, len×0.17)`（大鱼封顶 1.05m）远小于视觉鱼体半长 `0.46×len`（9m 鱼=4.18m），垂直跳过用 `len×0.10` 而非真实半高 `parts.H×scale/2`；③ NPC 用 0.3×体长、只看中心 y，且在 `fishSys.update` 之前解算（当帧游动位移又把鱼推进石头）；④ glb rock_a/b 的 solid 在 `__buildZones` 返回后才 push 进 `zones.solids`，main 的 solids 收不到。
+- **修法**：
+  - `zones.js`：`addRockInstances`（及 `addGlbInstances` 的 rock_a/rock_b）按网格顶点逐高度带（16 细带）算视觉轮廓最大水平半径 → **2~4 层圆柱**（aspect≥1.35→4 层、≥0.6→3 层、扁石 2 层；每层 r=该带半径×1.02 含 ±2 细带余量，层 y 范围覆盖视觉底~顶并含倾斜）；写回原 solid 条目（`layers:[{x,z,y0,y1,r}]`，`r/top/y0` 兼容旧字段；数量不变，桌面 `E.solids` 111 条、其中 94 条带层）。glb rock_a/rock_b 改为规划期同步占位 + 到货原地更新（main 才收得到）。
+  - `main.js`：玩家/NPC/掠食者共用 `pushOutSolid / resolveEntitySolids`：鱼体包围球（半径 `len×0.46`、半高 `parts.H×scale/2`）；逐层按 y 重叠检测、水平推出并去掉撞向石面的速度分量（贴面滑行）；**最多 3 轮迭代**（≥2，A 石推 B 石不互穿）；身体下缘 ≥ 层顶才可越过，从上方俯冲（vy<0）落顶夹到 `top+halfH`、水平/上浮按侧面推出；**24m 空间哈希**只查附近 3×3 格（最大石半径 5.04m + 最大鱼体半径 4.18m < 24m，按 solids.length 自动重建）。NPC 解算移到 `fishSys.update` 之后（`resolveNpcSolids()` 同步 root.position；扣 z 摆动项回写 laneZ，半径 +0.06 余量），消除帧内瞬态穿透；保留正面撞石掉头锁 0.5s / 斜擦滑开。
+- **验证**（`tests/probes.py::rock_collision` + 用例 **WORLD-008**，真实 index.html）：
+  - 桌面 `?q=high`：stage0 8 块（核心礁/沉船/开阔，4 种，3 方向 24 次）最大穿透 **0.00m**、最小间隙 0.77m（≈rb 0.74）；stage14 12 块（核心/花园/沉船/开阔/岩廊，6 种，2 方向 24 次）最大穿透 **0.00m**、最小间隙 4.22m（≈rb 4.18）。
+  - 俯冲落顶（岩廊 reef_rock_g 高柱，stage14）：maxPen 0，身体下缘全程不低于石顶（停在 `top+halfH`）；从侧面撞石最小间隙 = rb、最小穿透 0。
+  - 掠食者追猎（stage0 狮子鱼 1.35×，玩家躲石后）：状态 ALERT→HUNT→SEARCH/ESCAPE（贴石掉头），穿透 **0.00m**，最近 9.47→8.04m；glb 珊瑚礁石 14/14 有分层碰撞；手机 390×844 两块活石（stage0 2 向 + stage14 1 向）最大穿透 0.00m、8/8 glb 礁石；零报错。
+  - 帧率（同机交替 A/B、各 3 轮 × 2.5s，headless）：旧 9.6/11.8/10.7 中位 10.7 → 新 8.6/11.6/9.9 中位 9.9（**−7.5%**，≤10%；碰撞每帧新增约 100 次圆检测，GPU 主导，绝对值噪声大）。
+  - 回归：`python3 tests/run_tests.py --fast` **27/27 PASS**（原 26 + WORLD-008，0 FAIL / 0 KNOWN_FAIL）；`node --check` main/zones 与 min 均通过，`min/main.js`、`min/zones.js` 已按 terser -c -m 重压（STATIC-008 一致）。
+- **文件**：`zones.js`、`main.js`、`min/zones.js`、`min/main.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`README.md`、`tests/report*.{md,json}`。

@@ -1226,6 +1226,98 @@ def _probe_eval(case, res):
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 1500)
+    if sec == "rock_collision":
+        d = res.get("desktop") or {}
+        m = res.get("mobile") or {}
+        init = res.get("init") or {}
+        fails = []
+        evs = []
+        if res.get("boot") is not True:
+            fails.append("desktop boot timeout")
+        if res.get("m_boot") is not True:
+            fails.append("mobile boot timeout")
+        if not init.get("rocks") or init.get("withLayers") != init.get("rocks"):
+            fails.append(f"活石分层碰撞 {init.get('withLayers')}/{init.get('rocks')}")
+        for key, need_rocks, need_runs, need_kinds in (("s0", 8, 24, 4), ("s14", 12, 24, 6)):
+            st = (d.get("stageRuns") or {}).get(key) or {}
+            runs = st.get("runs") or []
+            if not runs:
+                fails.append(f"{key} 无结果")
+                continue
+            nr = len(set(r.get("i") for r in runs))
+            nk = len(set(r.get("kind") for r in runs))
+            mp = max(r.get("maxPen", 99) for r in runs)
+            mg = min(r.get("minGap", -99) for r in runs)
+            if nr < need_rocks:
+                fails.append(f"{key} 活石 {nr} < {need_rocks}")
+            if len(runs) < need_runs:
+                fails.append(f"{key} 次数 {len(runs)} < {need_runs}")
+            if nk < need_kinds:
+                fails.append(f"{key} kinds {nk} < {need_kinds}")
+            if mp > 0.01:
+                fails.append(f"{key} 最大穿透 {mp}m > 0.01")
+            if mg < -0.01:
+                fails.append(f"{key} 最小间隙 {mg}m < 0")
+            evs.append(f"{key} stage{st.get('stage')} len={st.get('len')}m rb={st.get('rb')} hh={st.get('hh')}：{nr} 块/{nk} 种/{len(runs)} 次，最大穿透={mp}m，最小间隙={mg}m")
+        dive = d.get("dive") or {}
+        if not dive:
+            fails.append("dive 无结果")
+        else:
+            if dive.get("maxPen", 99) > 0.01:
+                fails.append(f"俯冲落顶穿透 {dive.get('maxPen')}")
+            if dive.get("minAbove", -99) < -0.02:
+                fails.append(f"俯冲后低于石顶 {dive.get('minAbove')}")
+            evs.append(f"俯冲落顶 maxPen={dive.get('maxPen')} minAbove={dive.get('minAbove')}")
+        pred = d.get("pred") or {}
+        if not pred:
+            fails.append("pred 无结果")
+        else:
+            stt = pred.get("states") or []
+            if pred.get("maxPen", 9) > 0.05:
+                fails.append(f"掠食者穿石 maxPen={pred.get('maxPen')}")
+            if pred.get("moved", 0) < 0.5:
+                fails.append(f"掠食者未移动 moved={pred.get('moved')}")
+            if not (pred.get("minD", 99) < pred.get("startD", 0)):
+                fails.append(f"掠食者未靠近玩家 minD={pred.get('minD')} startD={pred.get('startD')}")
+            if not any(x in ("ALERT", "HUNT", "ATTACK", "SEARCH") for x in stt):
+                fails.append(f"掠食者未进入追猎状态 states={stt}")
+            evs.append(f"掠食者 {pred.get('kind')} fl={pred.get('fl')} 穿透={pred.get('maxPen')}m 状态={stt} 位移={pred.get('moved')}m 最近={pred.get('minD')}m/{pred.get('startD')}m")
+        glb = d.get("glbRocks") or {}
+        if not glb.get("n") or glb.get("withLayers") != glb.get("n"):
+            fails.append(f"glb 礁石碰撞 {glb.get('withLayers')}/{glb.get('n')}")
+        else:
+            evs.append(f"glb 礁石 {glb.get('withLayers')}/{glb.get('n')} 有分层碰撞")
+        # mobile 390x844
+        ms0 = (m.get("stageRuns") or {}).get("s0") or {}
+        ms14 = (m.get("stageRuns") or {}).get("s14") or {}
+        mruns = (ms0.get("runs") or []) + (ms14.get("runs") or [])
+        if len(set(r.get("i") for r in (ms0.get("runs") or []))) < 2 or len(set(r.get("i") for r in (ms14.get("runs") or []))) < 2:
+            fails.append("手机活石 < 2 块")
+        if not mruns:
+            fails.append("手机无结果")
+        else:
+            mmp = max(r.get("maxPen", 99) for r in mruns)
+            mmg = min(r.get("minGap", -99) for r in mruns)
+            if mmp > 0.01:
+                fails.append(f"手机最大穿透 {mmp}m")
+            if mmg < -0.01:
+                fails.append(f"手机最小间隙 {mmg}m")
+            mglb = m.get("glbRocks") or {}
+            if not mglb.get("n") or mglb.get("withLayers") != mglb.get("n"):
+                fails.append(f"手机 glb 礁石碰撞 {mglb.get('withLayers')}/{mglb.get('n')}")
+            evs.append(f"手机 390×844：{len(mruns)} 次/2 块，最大穿透={mmp}m，最小间隙={mmg}m，glb 礁石 {mglb.get('withLayers')}/{mglb.get('n')}")
+        fps = d.get("fps")
+        if fps is not None and fps < 8:
+            fails.append(f"fps={fps} < 8")
+        if fps is not None:
+            evs.append(f"fps={fps}")
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1600)
     return False, f"未知 probe section: {sec}"
 
 

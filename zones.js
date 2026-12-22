@@ -353,8 +353,9 @@
     // → 全部由 Blender 高模活石 glb（a..g 7 种）顶替：
     //   核心礁 20 槽位 + 8 掩体柱（g，按 cover r/top 定尺，柱高对齐原塔顶）/ 珊瑚花园 18 / 沉船 8 / 开阔水域散布 10 / 深海岩廊 10 / 海藻森林 6
     //   桌面 80 个；手机（env_m）37 个（10+8 / 8 / 4 / 4 / 2 / 1）。
-    // 贴地：y = seabedY − box.min.y·sc·sy − 0.06·sc；碰撞：核心槽位/掩体柱原地复用 env.solids 条目（改 r/top，数量不变），
-    //       其余新活石各自追加 1 个碰撞圆柱（r = 0.80×包围盒半宽，top = 实测顶 − 0.08）；被隐藏旧石的 zones.solids 同步移除（无隐形碰撞）。
+    // 贴地：y = seabedY − box.min.y·sc·sy − 0.06·sc；碰撞：核心槽位/掩体柱原地复用 env.solids 条目、其余新活石规划期占位 1 条
+    //       （数量不变），glb 到货后按网格顶点视觉轮廓生成 2~4 层圆柱（每层 r = 该高度带最大水平半径×1.02，y 覆盖视觉底~顶）；
+    //       被隐藏旧石的 zones.solids 同步移除（无隐形碰撞）。glb 珊瑚礁石 rock_a/rock_b 同样规划期占位、到货原地更新（main 才收得到）。
     // rng：全部在既有 glbPlan 之后取数 → 旧程序化布局/珊瑚 glb 布局逐位不变。
     const glbRockPlan = [], hiddenProcRocks = [];
     const ROCK_RATIO = { reef_rock_a: 0.60, reef_rock_b: 0.86, reef_rock_c: 0.62, reef_rock_d: 1.02, reef_rock_e: 0.50, reef_rock_f: 0.60, reef_rock_g: 1.55 };
@@ -541,7 +542,15 @@
       for (let i = 0; i < glbRockPlan.length; i++) {
         const p = glbRockPlan[i];
         if (p.envSolid >= 0 || p.grp === 'cover') continue;
-        const so = { x: p.x, z: p.z, r: +(0.42 * p.sc).toFixed(2), top: +(sb(p.x, p.z) + ROCK_RATIO[p.kind] * p.sc * (p.sy || 1) * 0.95).toFixed(2), placeholder: true };
+        const so = { x: p.x, z: p.z, r: +(0.42 * p.sc).toFixed(2), top: +(sb(p.x, p.z) + ROCK_RATIO[p.kind] * p.sc * (p.sy || 1) * 0.95).toFixed(2), y0: +(sb(p.x, p.z) - 2).toFixed(2), placeholder: true };
+        solids.push(so); p.solidRef = so;
+      }
+      // glb 珊瑚礁石（rock_a/rock_b）也同步占位：main.js 在 __buildZones 返回时按引用拷走 zones.solids，
+      // 异步 addGlbInstances 再 push 的新条目 main 看不到（r3 后这 14 块可见石头无碰撞）→ 改为规划期占位、到货原地更新
+      for (let i = 0; i < glbPlan.length; i++) {
+        const p = glbPlan[i];
+        if (!p.isRock) continue;
+        const so = { x: p.x, z: p.z, r: +(0.5 * p.sc * 0.95).toFixed(2), top: +(p.y + 0.9 * p.sc).toFixed(2), y0: +(p.y - 1).toFixed(2), placeholder: true };
         solids.push(so); p.solidRef = so;
       }
       ENVGLB.rockPlan = glbRockPlan.length; ENVGLB.rockPlanItems = glbRockPlan;
@@ -677,12 +686,54 @@
         }
       });
     }
+    // 活石视觉轮廓剖面（r3 碰撞修复）：按网格顶点逐高度带量包围盒中心的水平半径 → 2~4 段圆柱（每段 r = 该高度带视觉半径，含 ±1 细带余量）。
+    // 高柱（g/d，aspect≥1.35）4 层，中等 3 层，扁平（e/a 等）2 层；层 y 范围 = 视觉模型底~顶（不缩水）。
+    const ROCK_PROFILE_NB = 16;
+    function rockProfile(flat) {
+      const n = flat.length / 3 | 0;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let i = 0; i < n; i++) {
+        const x = flat[i * 3], y = flat[i * 3 + 1], z = flat[i * 3 + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, span = Math.max(1e-4, y1 - y0), NB = ROCK_PROFILE_NB;
+      const band = new Float32Array(NB);
+      for (let i = 0; i < n; i++) {
+        let b = Math.floor((flat[i * 3 + 1] - y0) / span * NB); if (b < 0) b = 0; else if (b >= NB) b = NB - 1;
+        const r = Math.hypot(flat[i * 3] - cx, flat[i * 3 + 2] - cz);
+        if (r > band[b]) band[b] = r;
+      }
+      for (let b = 0; b < NB; b++) if (!band[b]) band[b] = Math.max(b ? band[b - 1] : 0, b + 1 < NB ? band[b + 1] : 0);
+      const asp = span / Math.max(1e-4, Math.max(x1 - x0, z1 - z0));
+      const L = asp >= 1.35 ? 4 : asp >= 0.6 ? 3 : 2;
+      const layers = [];
+      for (let l = 0; l < L; l++) {
+        const b0 = Math.floor(l * NB / L), b1 = Math.ceil((l + 1) * NB / L);   // 上下各多带 1 条细带：覆盖跨带三角面
+        let r = 0;
+        for (let b = Math.max(0, b0 - 2); b < Math.min(NB, b1 + 2); b++) if (band[b] > r) r = band[b];
+        layers.push({ y0: y0 + span * l / L, y1: y0 + span * (l + 1) / L, r: r });
+      }
+      return { cx: cx, cz: cz, y0: y0, y1: y1, layers: layers, maxR: Math.max.apply(null, layers.map(q => q.r)) };
+    }
+    function flatFromSrc(src) {
+      src.updateMatrixWorld(true);
+      const flat = [], v = new THREE.Vector3();
+      src.traverse(o => {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+        const pa = o.geometry.attributes.position;
+        for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); flat.push(v.x, v.y, v.z); }
+      });
+      return new Float32Array(flat);
+    }
     function addGlbInstances(kind, gltf) {
       const src = gltf.scene || (gltf.scenes && gltf.scenes[0]);
       if (!src) throw new Error(kind + '.glb: no scene');
       src.updateMatrixWorld(true);
       tuneGlbMaterials(src);
       const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3());
+      // glb 珊瑚礁石（rock_a/rock_b）：同样量视觉轮廓剖面（多层圆柱碰撞），不再只 push 到 zones.solids 而 main 收不到
+      let rprof = null;
+      if (kind === 'rock_a' || kind === 'rock_b') { try { rprof = rockProfile(flatFromSrc(src)); } catch (e) { rprof = null; } }
       const items = glbPlan.filter(p => p.kind === kind);
       for (let i = 0; i < items.length; i++) {
         const p = items[i];
@@ -699,8 +750,26 @@
         wrap.add(inst);
         glbZoneGroups[p.zone].add(wrap);
         glbShadowRoots.push(wrap);
-        if (p.isRock) {                        // 与 addRock 一致：大石加碰撞（按 glb 实际包围盒，略收 0.82 留缝）
-          solids.push({ x: p.x, z: p.z, r: Math.max(size.x, size.z) * 0.5 * p.sc * 0.82, top: wrap.position.y + size.y * p.sc * 0.92 });
+        if (p.isRock) {                        // glb 珊瑚礁石碰撞：规划期已占位（p.solidRef），这里按视觉轮廓多层圆柱原地更新
+          let layers = null, rr = 0, ttop = -1e9, bbot = 1e9;
+          if (rprof && rprof.layers && rprof.layers.length) {
+            layers = [];
+            for (let li = 0; li < rprof.layers.length; li++) {
+              const pl = rprof.layers[li];
+              layers.push({ x: p.x, z: p.z, y0: +(wrap.position.y + pl.y0 * p.sc).toFixed(2), y1: +(wrap.position.y + pl.y1 * p.sc).toFixed(2), r: +(pl.r * p.sc * 1.02).toFixed(2) });
+            }
+            for (let li = 0; li < layers.length; li++) {
+              if (layers[li].r > rr) rr = layers[li].r;
+              if (layers[li].y1 > ttop) ttop = layers[li].y1;
+              if (li === 0 || layers[li].y0 < bbot) bbot = layers[li].y0;
+            }
+          } else {
+            rr = Math.max(size.x, size.z) * 0.5 * p.sc * 0.98;
+            ttop = wrap.position.y + size.y * p.sc;
+            bbot = wrap.position.y + box.min.y * p.sc;
+          }
+          if (p.solidRef) { const so = p.solidRef; so.x = p.x; so.z = p.z; so.r = +rr.toFixed(2); so.top = +ttop.toFixed(2); so.y0 = +bbot.toFixed(2); so.layers = layers; so.placeholder = false; }
+          else solids.push({ x: p.x, z: p.z, r: +rr.toFixed(2), top: +ttop.toFixed(2), y0: +bbot.toFixed(2), layers: layers });
         }
         ENVGLB.instances++;
       }
@@ -719,6 +788,13 @@
       geo.applyMatrix4(mesh0.matrixWorld);       // 烘进 glTF 轴向转换（Z-up→Y-up）：单位空间里 y=高、底面 y≈0、xz 居中
       geo.computeBoundingBox();
       const gmin = geo.boundingBox.min, gmax = geo.boundingBox.max;
+      // 视觉轮廓剖面（单位空间）：每层圆柱半径取该高度带顶点最大水平半径 → 碰撞不缩水（旧 0.80×bbox 半宽会让人/鱼进石头）
+      let prof = null;
+      try {
+        const pa = geo.attributes.position, flat = new Float32Array(pa.count * 3);
+        for (let i = 0; i < pa.count; i++) { flat[i * 3] = pa.getX(i); flat[i * 3 + 1] = pa.getY(i); flat[i * 3 + 2] = pa.getZ(i); }
+        prof = rockProfile(flat);
+      } catch (e) { prof = null; }
       const corners = [];
       for (let k = 0; k < 8; k++) corners.push(new THREE.Vector3(k & 1 ? gmax.x : gmin.x, k & 2 ? gmax.y : gmin.y, k & 4 ? gmax.z : gmin.z));
       const mat = mesh0.material;
@@ -747,13 +823,35 @@
           }
           p.gap = +(y0 - p.y).toFixed(3); p.top = +y1.toFixed(2); p.h = +(y1 - y0).toFixed(2);
           p.wd = +(x1 - x0).toFixed(2); p.dd = +(z1 - z0).toFixed(2);
-          p.r = +(Math.max(p.wd, p.dd) * 0.5 * 0.80).toFixed(2);       // 碰撞圆柱：包围盒半宽 ×0.80（不规则石形留缝）
-          const top = +(y1 - 0.08).toFixed(2);
+          // 多层碰撞圆柱（沿高度 2~4 层，r = 该高度视觉半径×1.02；层 y 范围覆盖视觉底~顶）
+          let layers = null, maxR = 0, botY = y0, topY = y1;
+          if (prof && prof.layers && prof.layers.length) {
+            layers = [];
+            for (let li = 0; li < prof.layers.length; li++) {
+              const pl = prof.layers[li];
+              V.set(prof.cx, (pl.y0 + pl.y1) * 0.5, prof.cz).applyMatrix4(M);
+              const lx = V.x, lz = V.z;
+              V.set(prof.cx, pl.y0, prof.cz).applyMatrix4(M); const ya = V.y;
+              V.set(prof.cx, pl.y1, prof.cz).applyMatrix4(M); const yb = V.y;
+              const lr = +(pl.r * p.sc * 1.02).toFixed(2);
+              layers.push({ x: +lx.toFixed(2), z: +lz.toFixed(2), y0: +Math.min(ya, yb).toFixed(2), y1: +Math.max(ya, yb).toFixed(2), r: lr });
+              if (lr > maxR) maxR = lr;
+              if (li === 0 || Math.min(ya, yb) < botY) botY = Math.min(ya, yb);
+              if (Math.max(ya, yb) > topY) topY = Math.max(ya, yb);
+            }
+            layers[0].y0 = +Math.min(layers[0].y0, y0).toFixed(2);                // 含倾斜：最外层 y 范围对齐实测包围盒底/顶
+            layers[layers.length - 1].y1 = +Math.max(layers[layers.length - 1].y1, y1).toFixed(2);
+            botY = layers[0].y0; topY = layers[layers.length - 1].y1;
+          }
+          p.layers = layers;
+          p.r = +(maxR || Math.max(p.wd, p.dd) * 0.5 * 0.95).toFixed(2);
+          const top = +topY.toFixed(2), bot = +botY.toFixed(2);
+          const setSolid = (so) => { so.x = p.x; so.z = p.z; so.r = p.r; so.top = top; so.y0 = bot; so.layers = layers; so.placeholder = false; };
           if (p.envSolid >= 0 && env && env.solids && env.solids[p.envSolid]) {
             const es = env.solids[p.envSolid];     // 核心槽位 / 掩体柱：原地更新（数量不变，位置=活石位置）
-            es.r = p.r; es.top = top; es.live = kind; es.placeholder = false;
+            setSolid(es); es.live = kind;
           } else if (p.solidRef) {
-            p.solidRef.r = p.r; p.solidRef.top = top; p.solidRef.placeholder = false;   // 规划期占位的碰撞圆柱 → 实测值
+            setSolid(p.solidRef);                  // 规划期占位的碰撞圆柱 → 实测多层值
           }
           flora.rock.push({ x: p.x, z: p.z, r: p.r });                  // 隐蔽地形判定：活石周边算礁石
           ENVGLB.instances++;
