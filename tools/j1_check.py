@@ -88,9 +88,9 @@ HARNESS = r"""
       f.jaw.value = 1; H.render(); H.render(); b = H.grab();
       let dd0 = 0; const d0 = a.data, e0 = b.data;
       for (let k = 0; k < d0.length; k += 4) {
-        if (Math.abs(d0[k] - e0[k]) + Math.abs(d0[k + 1] - e0[k + 1]) + Math.abs(d0[k + 2] - e0[k + 2]) > thr) { dd0++; if (dd0 > 2) break; }
+        if (Math.abs(d0[k] - e0[k]) + Math.abs(d0[k + 1] - e0[k + 1]) + Math.abs(d0[k + 2] - e0[k + 2]) > thr) { dd0++; if (dd0 > 301) break; }
       }
-      if (dd0 > 0) break;
+      if (dd0 > 300) break;
     }
     f.jaw.value = 0; H.render();
     const W = a.width, Hh = a.height, d = a.data, e = b.data, V = new THREE.Vector3();
@@ -126,6 +126,10 @@ REAL_JS = r"""
   // 清场（保留玩家鱼）：避免随机游来的可吃鱼干扰「普通游动」采样
   for (const f of FS.list.slice()) if (f !== P.f) FS.remove(f);
   E.game.spawnT = 1e9; E.game.predT = 1e9;   // 采样「普通游动」基线期间暂停刷鱼（手机上刷鱼点离玩家很近，会直接触发张嘴待咬）
+  // v10：同时停掉道具/随机事件 —— REAL_JS 全程 8s+，开局 5s 后随机刷的护盾走到静止玩家身上会让第 4 步 E.bite 被护盾挡掉
+  //      （predMax 0.84→0.18~0.29、playerMax 0.2→0.01 的间歇性假失败）
+  E.game.pickupT = 1e9; E.game.eventT = 1e9;
+  for (const p of E.pickups.splice(0)) { E.scene.remove(p.sp); E.scene.remove(p.ring); }
   await sleep(1400);                         // 等开局几秒内由开场小鱼触发的咀嚼尾巴完全衰减回呼吸
 
   out.playerKind = P.f ? P.f.kind : null; out.playerGlb = !!(P.f && P.f.glb); out.playerJaw = !!(P.f && P.f.jaw); out.playerLen = +P.len.toFixed(2);
