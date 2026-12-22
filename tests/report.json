@@ -1,18 +1,18 @@
 {
  "meta": {
-  "when": "2026-12-22 13:42:58",
-  "duration_s": 200.0,
+  "when": "2026-12-22 14:00:17",
+  "duration_s": 225.2,
   "commit": "ae35fba",
-  "branch": "fish/hot1",
+  "branch": "fish/c2",
   "args": [
    "--fast"
   ],
   "selection": "--fast",
-  "base": "http://127.0.0.1:63093/index.html",
+  "base": "http://127.0.0.1:53366/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261222-133938"
+  "artifacts": "tests/artifacts/run-20261222-135632"
  },
  "summary": {
   "total": 27,
@@ -85,7 +85,7 @@
     "total": 1
    }
   },
-  "duration_s": 200.0
+  "duration_s": 225.2
  },
  "cases": [
   {
@@ -165,7 +165,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 1.07,
+   "duration_s": 0.98,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -179,7 +179,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.36,
+   "duration_s": 0.35,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -193,7 +193,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 1.16,
+   "duration_s": 1.13,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -305,12 +305,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1_regression.py 桌面 1280×800 ?q=high 的 A_boot 全部子项 PASS",
-   "evidence": "7/7 子项; ✔ 启动等待 3.45s; ✔ __glbReady=34 failed=0 base=assets/fish/ lite=False; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 'reef_rock_b': 'ok', 'reef_rock_c': 'ok', 'reef_rock_d': 'ok', 'reef_rock_e': 'ok', 'reef_rock_f': 'ok', 'reef_rock_g': 'ok'}; ✔ zones=5; ✔ audit ok=20/20 presetOk=20/20 mismatches=[] uiNextHidden=True uiNoCodex=True noUnlockSpoiler=True; ✔ 不剧透: nextNameLeak=False routeLeak=[] dom={'btnCodex': False, 'codex': False, 'chain': False, 'startChain': False}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "7/7 子项; ✔ 启动等待 3.4s; ✔ __glbReady=34 failed=0 base=assets/fish/ lite=False; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 'reef_rock_b': 'ok', 'reef_rock_c': 'ok', 'reef_rock_d': 'ok', 'reef_rock_e': 'ok', 'reef_rock_f': 'ok', 'reef_rock_g': 'ok'}; ✔ zones=5; ✔ audit ok=20/20 presetOk=20/20 mismatches=[] uiNextHidden=True uiNoCodex=True noUnlockSpoiler=True; ✔ 不剧透: nextNameLeak=False routeLeak=[] dom={'btnCodex': False, 'codex': False, 'chain': False, 'startChain': False}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "BOOT-002",
@@ -319,7 +319,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -333,7 +333,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -347,7 +347,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -361,12 +361,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 D_eat_bite_jaw 桌面全 PASS",
-   "evidence": "7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.001 → max 0.823 → min 0.001（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.042 → max 0.827; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.048 → max 0.82 → min 0.041（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.034 → max 0.84; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "WORLD-001",
@@ -375,12 +375,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 E_stealth 桌面全 PASS",
-   "evidence": "13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1; ✔ 开阔 detectR low/mid/high=6/7.2/7.2 m; ✔ 海藻 detectR=3/4/5 m; ✔ 珊瑚 detectR=3.86/5.14/6.43 m; ✔ 体力 drain: {'dStamina': 9.17, 'dT': 0.917, 'rate': 10, 'stillOn': True}; ✔ HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m; ✔ 被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}; ✔ 啃咬自动解除: {'on2': True, 'on': False}; ✔ 关闭恢复 detectK=1: {'on': False, 'detectK': 1}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1; ✔ 开阔 detectR low/mid/high=6/7.2/7.2 m; ✔ 海藻 detectR=3/4/5 m; ✔ 珊瑚 detectR=3.86/5.14/6.43 m; ✔ 体力 drain: {'dStamina': 8.83, 'dT': 0.883, 'rate': 10, 'stillOn': True}; ✔ HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m; ✔ 被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}; ✔ 啃咬自动解除: {'on2': True, 'on': False}; ✔ 关闭恢复 detectK=1: {'on': False, 'detectK': 1}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "WORLD-002",
@@ -389,12 +389,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 F_zone_unlock 桌面全 PASS",
-   "evidence": "8/8 子项; ✔ stage1 放入海藻森林 → dist=51.5 r=50 inside=False; ✔ 提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林; ✔ unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None; ✔ 向圆心游 1.4s 仍被挡: pushDist=53.73 pushInside=False pushAlive=True pushLockShow=True; ✔ stage10 深海岩廊: stage=10 dist=3.1 r=60 inside=True; ✔ cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊; ✔ 5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "8/8 子项; ✔ stage1 放入海藻森林 → dist=51.5 r=50 inside=False; ✔ 提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林; ✔ unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None; ✔ 向圆心游 1.4s 仍被挡: pushDist=53.49 pushInside=False pushAlive=True pushLockShow=True; ✔ stage10 深海岩廊: stage=10 dist=3.1 r=60 inside=True; ✔ cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊; ✔ 5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "AI-001",
@@ -403,12 +403,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 G_npc_eco 桌面全 PASS",
-   "evidence": "5/5 子项; ✔ npcEat=10 (游戏内 10.02s / 墙钟 17.7s) kinds={'eel>sardine': 1, 'tuna>butterfly': 1, 'tuna>grouper': 1, 'parrot>tuna': 1, 'tuna>wrasse': 1, 'parrot>squid': 1, 'eel>squid': 1, 'tuna>squid': 1, 'parrot>grouper': 1, 'snapper>lionfish': 1}; ✔ badTargets=0 npcHunts=22 npcFlee=20; ✔ 玩家未被误吞: alive=True state=player stage=0 fishN=10; ✔ npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "5/5 子项; ✔ npcEat=12 (游戏内 10s / 墙钟 19.2s) kinds={'tang>yellowtail': 1, 'squid>sunfish': 1, 'tang>wrasse': 1, 'tuna>grouper': 1, 'squid>yellowtail': 1, 'squid>eel': 1, 'tang>shrimp': 1, 'squid>clown': 1, 'squid>lionfish': 1, 'tuna>octopus': 1, 'octopus>sunfish': 1, 'squid>barracuda': 1}; ✔ badTargets=0 npcHunts=34 npcFlee=24; ✔ 玩家未被误吞: alive=True state=player stage=0 fishN=12; ✔ npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "UI-001",
@@ -417,7 +417,7 @@
    "severity": "medium",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 44.03,
+   "duration_s": 45.41,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -431,12 +431,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 19.93,
+   "duration_s": 19.79,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "j1_check 桌面：每种鱼 headPx>=100 且 rearPx=0；near/eat/bite/npcEat uJaw 达标；零报错",
-   "evidence": "stills 6 种仅头端差分; near.max=0.911; eat=0.919→0.409; afterEat=0.027; bite.predMax=0.817; npcEat.max=0.817; indep=True; checks 6/6"
+   "evidence": "stills 6 种仅头端差分; near.max=0.911; eat=0.919→0.437; afterEat=0.105; bite.predMax=0.823; npcEat.max=0.836; indep=True; checks 6/6"
   },
   {
    "id": "ASSET-001",
@@ -445,7 +445,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 9.66,
+   "duration_s": 8.92,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -454,17 +454,17 @@
   },
   {
    "id": "WORLD-008",
-   "title": "探针活石碰撞不穿模（r3）：stage0 8 块×3 向 + stage14 12 块×2 向 玩家/NPC/掠食者/手机",
+   "title": "探针岩石碰撞不穿模（r3+v5.10）：穷举可见石头覆盖 + stage0/14 撞石 + dash 防隧穿 + 手机",
    "category": "world",
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 123.35,
+   "duration_s": 147.69,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；零报错",
-   "evidence": "s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0.77m；s14 stage14 len=9.08m rb=4.18 hh=4.65：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.22m；俯冲落顶 maxPen=0 minAbove=0；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.24m 最近=8.04m/9.47m；glb 礁石 14/14 有分层碰撞；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.83m，glb 礁石 8/8；fps=11.1"
+   "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；手机同验；零报错",
+   "evidence": "穷举审计 95 块（活石 80/glb 礁石 14/flora 中石 1）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0.77m；s14 stage14 len=9.08m rb=4.18 hh=4.65：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.22m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；dash ×6（s0/s14 水平+斜俯冲）maxPen=0 子步=17；push0 live=0 coral=0 flora=0；俯冲落顶 maxPen=0 minAbove=0；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.32m 最近=8.04m/9.47m；glb 礁石 14/14 有分层碰撞；手机审计 46 块（活石 37/礁石 8/flora 1）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.83m，glb 礁石 8/8；fps=15.5"
   }
  ],
  "suite_total": 66

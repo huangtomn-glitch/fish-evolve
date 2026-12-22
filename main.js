@@ -513,14 +513,41 @@ window.DSF = window.DSF || {};
     return h * 0.5 * sc;
   }
   // 迭代推出：最多 3 轮（≥2，防止被 A 石推出又贴进 B 石 / 多层圆柱间互推）；无命中提前结束
-  function resolveEntitySolids(o, bodyR, halfH) {
-    let any = false;
-    for (let pass = 0; pass < 3; pass++) {
-      let moved = false;
-      const near = collectNearSolids(o.x, o.z, bodyR);
-      for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH)) moved = true;
-      if (!moved) break;
-      any = true;
+  // v5.10 子步防隧穿：冲刺（2.15× 速度）在低帧率 dt=0.05 下单帧位移可达 ~1.0m，一步从石缘跨过薄层/细顶会被推到另一侧。
+  //   本帧位移 > 0.6m（且 ≤ 8m，超过视为传送/瞬移不重放）时按 ≤0.6m 拆 2~4 步，从上一位置逐段前进并每段推出。
+  //   prev 由调用方给（玩家=积分前位置；NPC=fishSys.update 前快照）→ 测试/重置里的瞬移不会被当成高速运动。
+  const SOLID_SUBSTEP = 0.6, SOLID_SUBMAX = 4, SOLID_REPLAY_MAX = 8;
+  function resolveEntitySolids(o, bodyR, halfH, px, py, pz) {
+    let any = false, steps = 1;
+    const tx = o.x, ty = o.y, tz = o.z;
+    if (px !== undefined) {
+      const mx = tx - px, my = ty - py, mz = tz - pz;
+      const dist = Math.sqrt(mx * mx + my * my + mz * mz);
+      if (dist > SOLID_SUBSTEP && dist <= SOLID_REPLAY_MAX) steps = Math.min(SOLID_SUBMAX, Math.ceil(dist / SOLID_SUBSTEP));
+    }
+    if (steps > 1) {
+      const ss = window.__solSub || (window.__solSub = { n: 0, maxSteps: 1 });   // 调试：子步触发计数（探针验证 dash 真的走了子步）
+      ss.n++; if (steps > ss.maxSteps) ss.maxSteps = steps;
+      const dx = (tx - px) / steps, dy = (ty - py) / steps, dz = (tz - pz) / steps;
+      o.x = px; o.y = py; o.z = pz;
+      for (let st = 1; st <= steps; st++) {
+        o.x += dx; o.y += dy; o.z += dz;              // 从上一子步解算后的位置继续前进（被推出后不会重置回石内）
+        for (let pass = 0; pass < 3; pass++) {
+          let moved = false;
+          const near = collectNearSolids(o.x, o.z, bodyR);
+          for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH)) moved = true;
+          if (!moved) break;
+          any = true;
+        }
+      }
+    } else {
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        const near = collectNearSolids(o.x, o.z, bodyR);
+        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH)) moved = true;
+        if (!moved) break;
+        any = true;
+      }
     }
     return any;
   }
@@ -1062,6 +1089,7 @@ window.DSF = window.DSF || {};
   // ---------- 玩家移动 ----------
   function updatePlayer(dt) {
     const st = STAGES[player.stage];
+    const pvx0 = player.x, pvy0 = player.y, pvz0 = player.z;   // 本帧积分前位置 → 礁石碰撞子步重放起点（防冲刺隧穿）
     updateTarget();
     let ax = 0, ay = 0, az = 0, pd = 99;
     const ky = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
@@ -1151,7 +1179,7 @@ window.DSF = window.DSF || {};
     // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
     {
       const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
-      resolveEntitySolids(player, pr, playerHalfH());
+      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0);
     }
     // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1412,7 +1440,7 @@ window.DSF = window.DSF || {};
       const fl = f.len * (f.scale || 1), nbodyR = fl * 0.46 + 0.06, nhalfH = solidBodyHalfH(f);
       const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
       f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
-      if (resolveEntitySolids(f, nbodyR, nhalfH)) {
+      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0)) {
         f.laneZ = f.z - zWob;
         if (f._hitTop) f.laneY = f.y;                                 // 从上方落到石顶：锁在顶面以上
         if (!f._hitTop && Math.abs(f._hitNz) < 0.4 && Math.abs(f._hitNx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s
@@ -2432,6 +2460,7 @@ window.DSF = window.DSF || {};
       shieldRing.rotation.set(Math.PI / 2 * 0.6, T * 1.2, T * 1.8);
       shieldRing.material.opacity = 0.42 + 0.28 * Math.sin(T * 6);
     }
+    for (let i = 0; i < fishSys.list.length; i++) { const sf = fishSys.list[i]; sf._px0 = sf.x; sf._py0 = sf.y; sf._pz0 = sf.z; }   // NPC 子步重放起点
     fishSys.update(T, dt);
     resolveNpcSolids();
     // 被吞的鱼贴到嘴边并收缩：不再从玩家身体里穿过去
