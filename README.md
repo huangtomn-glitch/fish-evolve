@@ -1013,3 +1013,31 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - fps（同机 headless 交替 `E.measureFps(2500)`×2）：基线 9.9~13.5 fps，c4 10.3~14.3 fps——无下降。
 - 截图（`shots2/` gitignore）：`c4_floor_desktop.png`、`c4_floor_mobile.png`（近景海底珊瑚/海草贴地）；数据：`c4_fuzz_report.md`。
 - 文件：`zones.js`、`main.js`、`min/{zones,main}.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/report*.{md,json}`、`tools/c4_fuzz.py`、`tools/c4_fuzz_js.js`、`tools/c4_shots.py`、`README.md`。
+
+## v6.5 / c5：全高保守圆柱 + 相机防穿石 + 逐块全量碰撞测试（分支 fish/c5）
+
+> 背景：手机实拍（huangtomn-glitch.github.io）黄尾笛鲷在开阔海域右侧一大块深色岩石遮半屏、鱼看不清。根因两条：① 鱼体碰撞按高度分层、每层半径按该带视觉半径收缩，鱼在腰部/顶部层半径小处可钻进石体轮廓；② 相机只有 10 点粗略采样（`so.r+0.9`、`top+0.6`、最小 2.2m），没有端点内推/沙面抬升，且相机位置本身可落在石体网格内（旧多层半径在腰部也偏小）。只改碰撞/相机与测试，不改玩法数值/UI；`min/*.js` 重压。
+
+### 1) 鱼体：每块石/硬珊瑚一条全高保守圆柱（几何上不可穿）
+- `zones.js` 新增 `conservativeCylinder()`：用该块**世界顶点**（含倾斜/非均匀缩放；glb 走实例矩阵/`wrap.matrixWorld`，flora 走实例矩阵）求同一 xz 心（硬质珊瑚 = 世界轮廓包围盒中心；礁石类 = 局部包围盒中心变换后的视觉剖面中心）的最大水平半径 **×1.03**，y 从底到顶全高（底向下/顶向上取整；活石另与 bbox 角点顶/底取更外者，俯冲落顶不低于石顶），替换旧 2~4 层收缩圆柱。全高单层 `layers=[...]` 同时让空间哈希/`pushOutSolid`/`tipPen`/`clampBiteLunge` 全部按保守体工作；`s.r/top/y0` 同步，另存 `s.ox/oz`（原摆放点，供逐块测试匹配）与 `s.visG/visM/visMat|s.vis`（相机可疑区真实网格 raycast）。
+- 保留并加强既有防穿机制：鼻/尾端点球（±0.5L、0.04L、俯仰 tilt 实际高度、渲染摆头 0.07）、冲刺子步重放（`SOLID_SUBSTEP=0.6`）、顶部可越过、`escapeSolids` 缝隙兜底。c5 把常规推出轮数 10→14、`escapeSolids` 8→14 轮/阈值 0.004/改善 0.002，并在小步（0.18/0.34m）无更优落点时补试 0.6/1.0/1.6m 外侧落点 + 兜底后再常规推出 8 轮——解决「两个保守圆柱重叠成楔形口袋时交替投影残留 2~8cm」的问题（逐块实测 maxBody/maxTip 从 0.021m 降到 0）。
+- 为保持既有布局/rng/避让判定完全不变：`addRock` 的占位碰撞半径不改，程序化大石等全部布置完成后统一重建保守体；小石/glb 岩石/硬质珊瑚/活石按各自实例实际矩阵重算。块数保持桌面 279 / 手机 145（视觉 262/128 + 沉船柱 17），审计 vBad=0。
+
+### 2) 相机防穿石（`main.js`）
+- 主循环用**解析线段-圆柱求交**替换 10 点采样：从注视点→相机方向 `u`，对所有 `solids` 求最早进入交点 t，相机距离 = min(期望距离, t−**0.4m**)，下限 **1.5m**；可疑近失（线段 2D 最近距 < r+2.2 且高度接近）再对真实网格 raycast 复核（`s.vis` glb wrap / `s.visG+visM` InstancedMesh 单实例）。
+- 相机最终位置：落在任一圆柱 **r+0.5m** 内（3D）→ 水平径向推出；低于 `seabedY+0.3m` → 抬升（迭代 3 轮）；最后重新 `lookAt`。
+- 平滑：障碍出现**快进**（立即等于当前允许距离，绝不越过交点），障碍消失**慢出**（`dt×2` 拉远）；玩家瞬移 >15m 重置状态（测试/重生不拖尾）。
+- 实测：每区 5 块大石、玩家背靠大石、相机真实 rAF 转 360°（桌面/手机各 25 点 × 600 帧）：最大入柱 **0m**、中心射线遮挡 **0 点/m**、最小离沙 1.69/1.96m；实拍 `shots2/c5_cam_back_desktop.png` / `c5_cam_back_mobile.png` 无黑石遮屏、鱼在屏（fishNdc onScreen，中心区近黑<18 占比 0.000）。
+
+### 3) 逐块全量测试（用户点名「每个石头修改测试」）
+- 新增 `tools/c5_every_rock_js.js` + `tools/c5_every_rock.py`：枚举场景**每一块**（桌面 279 / 手机 145；给 id/zone/kind/class/pos/scale/保守半径），逐块做：
+  - 真实顶点审计：按该块真实世界顶点（含倾斜/非均匀缩放）核对保守圆柱包住全部顶点（vBad=0；半径余量 0.018~0.156m）；
+  - 扫掠：阶段 0/8/14/20/26（手机 0/14）× 8 水平方向（常速 + dash 2.15×/dt=0.05 必触发子步）+ 上方俯冲 + 下方上浮 + 原地旋转 360°（俯仰 0/0.55）——用与 `updatePlayer` 同一套 `resolveEntitySolids`（`window.__c5Sweep` 测试钩子：中心球 0.46L/半高 H/2/鼻尾 ±0.5L/摆头/子步/escape），每步独立测量目标保守圆柱穿透（<=0.01m）；起点沿方向退到对全部碰撞体净空（避免大鱼起点就被塞进重叠圆柱口袋），俯冲从该列最高石顶上方开始；
+  - 真实网格：每块最贴近石面的 3 个采样点（中心/鼻/尾）对真实渲染三角网格做 3 向射线 point-in-mesh（0 命中）；沉船柱不是石/硬珊瑚，按碰撞圆柱验收（结构网格含帆/索非闭合）。
+  - 输出 `shots2/c5_every_rock.md`（**每块一行，不抽样**）：桌面 279 行 / 手机 145 行，全部 PASS（**0 FAIL**）；**路径 27,900 / 5,800 条**，maxBody=0、maxTip=0，子步触发 39,155 / 5,749 次；真实网格 786 / 384 点测试、0 命中；相机见上（0 入柱 / 0 遮挡）。
+- 接入测试：`tests/probes.py` 新增 `c5_every_rock` 探针（4 个独立会话：桌/手各 sweep + camera），`tests/run_tests.py` 增加 `c5_every_rock` 判定，`tests/suite.json` 新增 **WORLD-010**（`fast:true`），断言块数 279/145、未匹配 0、单层保守 262/128、vBad=0、路径数 27900/5800 全 PASS、网格 0 命中、相机 25 点入柱<=0.02/遮挡=0/离沙>=0.3。`WORLD-008`/`WORLD-009` 保持 PASS（WORLD-008 探针 swim/turnTip 前清掉近处鱼，避免误食 chomp 拉伸导致鼻尾端点探针偶发假穿透）。
+
+### 4) 验收数据
+- `python3 tests/run_tests.py --fast --no-shots`：**30/30 PASS**（440.8s；零 console/page 报错；WORLD-008 217.1s + WORLD-010 105.5s，其余 29 项同基线）。
+- fps（同机 headless，`E.measureFps(2500)`×3）：基线 `[10.7, 9.8, 10.1]`，c5 `[10.2, 14.3, 16.0]`（中位无下降；≤10% 要求满足）。
+- 文件：`zones.js`、`main.js`、`min/{zones,main}.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/report*.{md,json}`、`tools/c5_every_rock.py`、`tools/c5_every_rock_js.js`、`tools/c5_shots.py`、`README.md`；数据（shots2 gitignore，本地落盘）：`shots2/c5_every_rock.md`（+`.json`）、`shots2/c5_cam_back_{desktop,mobile}.png`（+`c5_cam_back.json`）。

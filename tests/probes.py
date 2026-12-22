@@ -25,6 +25,10 @@ try:
     C4_TOOL_JS = open(os.path.join(ROOT, "tools", "c4_fuzz_js.js"), encoding="utf-8").read()
 except Exception:
     C4_TOOL_JS = None
+try:
+    C5_ROCK_JS = open(os.path.join(ROOT, "tools", "c5_every_rock_js.js"), encoding="utf-8").read()
+except Exception:
+    C5_ROCK_JS = None
 
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
@@ -491,6 +495,7 @@ ROCK_INIT_JS = r"""(async () => {
     const sx = rk.cx + Math.cos(ang) * startD, sz = rk.cz + Math.sin(ang) * startD;
     P.x = sx; P.z = sz; P.y = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.45, E.playerMinY(sx, sz) + 0.05);
     P.vx = P.vy = P.vz = 0;
+    for (const o of E.fishSys.list.slice()) if (o !== P.f && Math.hypot(o.x - P.x, o.z - P.z) < 35) E.fishSys.remove(o);   // c5：探针期间清掉近处鱼，避免误食触发 chomp 拉伸改变鼻/尾端点
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
     await sleep(100);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
@@ -852,6 +857,7 @@ ROCK_DESKTOP_JS = r"""(async () => {
     P.x = rk.cx + rk.maxR + b.rb + 0.03; P.z = rk.cz;
     P.y = Math.max(yy, E.playerMinY(P.x, P.z) + 0.05);
     P.vx = P.vy = P.vz = 0; P.yaw = Math.PI;
+    for (const o of E.fishSys.list.slice()) if (o !== P.f && Math.hypot(o.x - P.x, o.z - P.z) < 25) E.fishSys.remove(o);
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
     await sleep(140);
     const t0 = performance.now(); let maxTip = 0, maxPen = 0, n = 0;
@@ -1464,7 +1470,52 @@ async def c4_fuzz(base_index, root_url):
         await b2.close()
     return out
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz}
+# --------------------------------------------------------------------------- c5 every-rock exhaustive
+# 逐块全量（不抽样）：桌面 279 / 手机 145 块（视觉石头/硬珊瑚 262/128 + 沉船柱 17）：
+#   · 每块一条全高保守圆柱（r = 世界顶点最大水平半径×1.03，底~顶）；
+#   · 每块 × 阶段 0/8/14/20/26（手机 0/14）× 8 水平方向（常速+dash dt=0.05 子步）+ 俯冲 + 上浮 + 原地旋转×2；
+#     用与 updatePlayer 同一套 resolveEntitySolids 同步扫掠，独立测量中心球/鼻尾端点对该块圆柱穿透（<=0.01m）；
+#   · 每块最接近石面的 3 个采样点对真实渲染三角网格 point-in-mesh（0 命中）；视觉顶点审计包住全部顶点（vBad=0）；
+#   · 相机：每区 5 块大石背靠 + 360° 真实 rAF，相机不入任一圆柱、不低于沙面+0.3、屏幕中心射线不命中石内壁。
+
+
+async def _c5_session(base_index, w, h, q, tag, cfg):
+    if not C5_ROCK_JS:
+        return {"boot": False, "res": {"err": "c5_every_rock_js.js missing"}, "errors": ["missing c5 js"]}
+    b = Browser(w, h, tag)
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=" + q)
+        boot = await _wait_boot(b)
+        await asyncio.sleep(0.4)
+        await b.ev("window.__c5cfg = " + json.dumps(cfg))
+        r = await b.ev(C5_ROCK_JS)
+        if not isinstance(r, dict):
+            r = {"err": str(r)[:400]}
+        return {"boot": boot, "res": r, "errors": _errs(b)}
+    finally:
+        await b.close()
+
+
+async def c5_every_rock(base_index, root_url):
+    out = {"probe": "c5_every_rock", "errors": []}
+    cam_d = {"perZone": 5, "yawSteps": 16, "stages": [0, 8, 14, 20, 26]}
+    cam_m = {"perZone": 5, "yawSteps": 16, "stages": [0, 14]}
+    ds = await _c5_session(base_index, 1280, 800, "high", "c5-every-ds", {"sweep": True, "stages": [0, 8, 14, 20, 26], "tol": 0.01, "camera": None, "summary": True})
+    dc = await _c5_session(base_index, 1280, 800, "high", "c5-every-dc", {"sweep": False, "camera": cam_d, "summary": True})
+    ds["res"]["camera"] = (dc.get("res") or {}).get("camera")
+    ds["errors"] = (ds.get("errors") or []) + (dc.get("errors") or [])
+    out["desktop"] = ds
+    ms = await _c5_session(base_index, 390, 844, "medium", "c5-every-ms", {"sweep": True, "stages": [0, 14], "tol": 0.01, "camera": None, "summary": True})
+    mc = await _c5_session(base_index, 390, 844, "medium", "c5-every-mc", {"sweep": False, "camera": cam_m, "summary": True})
+    ms["res"]["camera"] = (mc.get("res") or {}).get("camera")
+    ms["errors"] = (ms.get("errors") or []) + (mc.get("errors") or [])
+    out["mobile"] = ms
+    out["errors"] = (ds.get("errors") or []) + (ms.get("errors") or [])
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock}
 
 
 async def _run(name, base_index, root_url):

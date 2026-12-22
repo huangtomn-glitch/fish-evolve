@@ -1527,6 +1527,51 @@ def _probe_eval(case, res):
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 1600)
+    if sec == "c5_every_rock":
+        fails = []
+        evs = []
+        # 桌面 279 块（视觉 262 + 沉船 17）/ 手机 145 块（视觉 128 + 沉船 17）；每块每阶段 20 条路径
+        for nm, x, want_blocks, want_visual, nstages in (("desktop", res.get("desktop") or {}, 279, 262, 5), ("mobile", res.get("mobile") or {}, 145, 128, 2)):
+            if x.get("boot") is not True:
+                fails.append(nm + " boot timeout")
+            rr = x.get("res") or {}
+            if rr.get("err"):
+                fails.append(f"{nm} probe err={str(rr.get('err'))[:140]}")
+                continue
+            en = rr.get("enum") or {}
+            if en.get("total") != want_blocks or en.get("visual") != want_visual or en.get("wreck") != 17 or en.get("unmatched") != 0:
+                fails.append(f"{nm} 块数 {en.get('total')}（视觉 {en.get('visual')} 沉船 {en.get('wreck')} 未匹配 {en.get('unmatched')}）!= {want_blocks}/{want_visual}/17/0")
+            if en.get("multiLayers", 9) != 0 or en.get("notConservative", 9) != 0:
+                fails.append(f"{nm} 保守体 multiLayers={en.get('multiLayers')} notConservative={en.get('notConservative')}")
+            if en.get("vBadTotal", 9) != 0:
+                fails.append(f"{nm} 视觉顶点审计 vBad={en.get('vBadTotal')}（保守圆柱未包住顶点）")
+            sw = rr.get("sweep") or {}
+            exp_paths = want_blocks * nstages * 20
+            if sw.get("fail", 9) != 0 or sw.get("pass") != want_blocks or sw.get("paths") != exp_paths:
+                fails.append(f"{nm} 扫掠 pass={sw.get('pass')}/{want_blocks} fail={sw.get('fail')} paths={sw.get('paths')} (期望 {exp_paths})")
+            mesh = rr.get("mesh") or {}
+            if mesh.get("hits", 9) != 0:
+                fails.append(f"{nm} 真实网格 point-in-mesh 命中 {mesh.get('hits')}: {str(mesh.get('list'))[:220]}")
+            if mesh.get("tested", 0) < want_visual * 3:
+                fails.append(f"{nm} 真实网格采样点不足 {mesh.get('tested')} < {want_visual * 3}")
+            ca = rr.get("camera") or {}
+            if ca.get("points", 0) < 25:
+                fails.append(f"{nm} 相机测试点 {ca.get('points')} < 25")
+            if ca.get("maxIn", 9) > 0.02:
+                fails.append(f"{nm} 相机入柱 maxIn={ca.get('maxIn')}m > 0.02")
+            if ca.get("maxOccl", 9) > 0.0:
+                fails.append(f"{nm} 相机中心射线被石遮挡 {ca.get('maxOccl')}m（{len(ca.get('occluded') or [])} 点）")
+            if ca.get("minSandGap", 9) < 0.29:
+                fails.append(f"{nm} 相机离沙面 {ca.get('minSandGap')}m < 0.3")
+            evs.append(f"{nm}: {en.get('total')} 块全量（视觉 {en.get('visual')}+沉船 {en.get('wreck')}；单层保守 {en.get('visual')}、vBad={en.get('vBadTotal')}）逐块 {sw.get('paths')} 路径 PASS {sw.get('pass')}/{want_blocks} maxBody={sw.get('maxBody')} maxTip={sw.get('maxTip')} 子步={sw.get('totalSub')}；真实网格 {mesh.get('tested')} 点/{mesh.get('hits')} 命中；相机 {ca.get('points')} 点/{ca.get('frames')} 帧入柱={ca.get('maxIn')}m 遮挡={ca.get('maxOccl')}m 离沙={ca.get('minSandGap')}m")
+        errs = res.get("errors") or []
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 2200)
     return False, f"未知 probe section: {sec}"
 
 

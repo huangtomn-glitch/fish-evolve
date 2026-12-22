@@ -226,6 +226,31 @@
       return item;
     }
     const procRocks = [];   // 程序化礁石实例记录（供高模 glb 活石「顶替 + 隐藏重叠旧石」用；idx 10 = 1 → 实例隐藏）
+    // c5：全高保守圆柱 —— 世界顶点对实例中心 (ox,oz) 的最大水平半径 ×margin，y 取世界顶点底~顶。
+    //   半径按全石最大水平轮廓（含倾斜/非均匀缩放）不再按高度带收窄 → 单层圆柱即包住整个视觉网格，
+    //   几何上任何点（鱼体/相机/端点）都不可能进入该块视觉包围圆柱。底部向下取整、顶部向上取整避免舍入露边。
+    function conservativeCylinder(worldFlat, ox, oz, margin, centerMode) {
+      const n = worldFlat.length / 3 | 0;
+      if (!n) return null;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let i = 0; i < n; i++) {
+        const vx = worldFlat[i * 3], vy = worldFlat[i * 3 + 1], vz = worldFlat[i * 3 + 2];
+        if (vx < x0) x0 = vx; if (vx > x1) x1 = vx;
+        if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
+        if (vz < z0) z0 = vz; if (vz > z1) z1 = vz;
+      }
+      // 同一 xz 心：硬质珊瑚用世界轮廓包围盒中心（与旧视觉剖面/探针同轴）；礁石用实例原点（局部剖面中心变换后）
+      const x = centerMode === 'bbox' ? +((x0 + x1) * 0.5).toFixed(2) : +ox.toFixed(2);
+      const z = centerMode === 'bbox' ? +((z0 + z1) * 0.5).toFixed(2) : +oz.toFixed(2);
+      let mr = 0;
+      for (let i = 0; i < n; i++) {
+        const d = Math.hypot(worldFlat[i * 3] - x, worldFlat[i * 3 + 2] - z); if (d > mr) mr = d;
+      }
+      const r = Math.ceil(mr * margin * 100) / 100;
+      const yy0 = Math.floor(y0 * 100) / 100, yy1 = Math.ceil(y1 * 100) / 100;
+      const layers = [{ x: x, z: z, y0: yy0, y1: yy1, r: r }];
+      return { x: x, z: z, r: r, y0: yy0, top: yy1, layers: layers };
+    }
     // v6.1：世界空间视觉轮廓 → 多层圆柱（顶点全部经实例矩阵后按世界高度分带；含倾斜/非均匀缩放 → 轮廓严格包含视觉）
     //   供 flora 硬质珊瑚实例与 glb 硬质珊瑚复用（与活石 rockProfile 同一套 16 带剖面；半径 ×margin）
     function worldProfileSolids(worldFlat, ox, oz, margin) {
@@ -272,7 +297,7 @@
       const item = push('rock' + v, F.geo.rock[v], F.mat.rock, x, y, z, sx, sc * sy, sz, rng() * 6.28, rr(-0.12, 0.12), rr(-0.12, 0.12), tint);
       procRocks.push({ zone: curZone, x: x, z: z, y: y, sc: sc, r: Math.max(sx, sz), item: item, hidden: false, v: v });
       flora.rock.push({ x: x, z: z, r: Math.max(sx, sz) });
-      if (sc >= 1.6 && !o.noSolid) { const so = { x: x, z: z, r: Math.max(sx, sz) * (sc < 2.4 ? 0.80 : 0.96), top: y + sc * sy * 0.98 }; solids.push(so); procRocks[procRocks.length - 1].solid = so; }   // 大石 0.96×实际水平缩放（贴面不穿）；小石 0.8× 留出石缝可过
+      if (sc >= 1.6 && !o.noSolid) { const so = { x: x, z: z, r: Math.max(sx, sz) * (sc < 2.4 ? 0.80 : 0.96), top: y + sc * sy * 0.98 }; solids.push(so); procRocks[procRocks.length - 1].solid = so; }   // 占位半径（保持既有布局判定）；最终碰撞在全部布置完成后统一重建为全高保守圆柱（c5）
       return y;
     }
     function addKelpCluster(cx, cz, n, hMin, hMax) {
@@ -703,21 +728,21 @@
       // v5.10：被保留可见的 <1.2 小石（r3 时只给 sc≥1.6 建过 solids → 中石无碰撞，玩家可钻进）按 flora 岩石几何顶点再补圆柱。
       // 阈值 0.5m（<0.5 视为卵石不挡鱼）；放在全部 glb 规划之后 → 既有活石/礁石布局与 rng 逐位不变。
       if (smallKeep.length) {
-        const rockGeoBB = F.geo.rock.map((g) => {
-          g.computeBoundingBox();
-          const pa = g.attributes.position; let mr = 0;
-          for (let i = 0; i < pa.count; i++) { const r2 = Math.hypot(pa.getX(i), pa.getZ(i)); if (r2 > mr) mr = r2; }
-          return { r: mr, yMax: g.boundingBox.max.y };
-        });
         for (let i = 0; i < smallKeep.length; i++) {
           const p = smallKeep[i];
-          const sx = Math.abs(p.item[3]), sy = Math.abs(p.item[4]), sz = Math.abs(p.item[5]);
-          if (Math.max(sx, sz) < 0.5) continue;
-          const gb = rockGeoBB[p.v] || { r: 1, yMax: 1 };
-          const hs = Math.max(sx, sz), tilt = 0.121;         // addRock 最大倾斜 ±0.12rad；水平/竖向各留 sin/cos 余量
-          const rad = (gb.r * hs + Math.abs(gb.yMax) * sy * Math.sin(tilt)) * 1.02;
-          const top = p.y + Math.abs(gb.yMax) * sy * Math.cos(tilt) + gb.r * hs * Math.sin(tilt);
-          solids.push({ x: p.x, z: p.z, r: +rad.toFixed(2), top: +top.toFixed(2), smallKeep: true });
+          const sx = Math.abs(p.item[3]), sz = Math.abs(p.item[5]);
+          if (Math.max(sx, sz) < 0.5) continue;                       // <0.5 视为卵石不挡鱼
+          // c5：与渲染实例同一矩阵的世界顶点 → 全高保守圆柱（含倾斜/非均匀缩放，×1.03）
+          let con = null;
+          try {
+            E.set(p.item[7], p.item[6], p.item[8], 'YXZ'); Q.setFromEuler(E);
+            M.compose(V.set(p.item[0], p.item[1], p.item[2]), Q, SC.set(p.item[3], p.item[4], p.item[5]));
+            const rg = F.geo.rock[p.v]; if (!rg.boundingBox) rg.computeBoundingBox();
+            const rbb = rg.boundingBox;
+            V.set((rbb.min.x + rbb.max.x) * 0.5, 0, (rbb.min.z + rbb.max.z) * 0.5).applyMatrix4(M);
+            con = conservativeCylinder(worldFlatOf(coralFlatOf(rg), M), V.x, V.z, 1.03);
+          } catch (e) { con = null; }
+          if (con) solids.push({ x: con.x, z: con.z, r: con.r, top: con.top, y0: con.y0, layers: con.layers, smallKeep: true, conservative: true, ox: +p.x.toFixed(2), oz: +p.z.toFixed(2), visG: F.geo.rock[p.v], visM: M.clone(), visMat: F.mat.rock });
         }
       }
       ENVGLB.rockPlan = glbRockPlan.length; ENVGLB.rockPlanItems = glbRockPlan;
@@ -832,10 +857,11 @@
         M.compose(V.set(it[0], it[1], it[2]), Q, SC.set(it[3], it[4], it[5]));
         mesh.setMatrixAt(i, M);
         col.setHex(it[9]); mesh.setColorAt(i, col);
-        // v6.1：flora 硬质珊瑚（branch/brain/table/tube，水平尺度 ≥0.6m）逐实例补多层圆柱（世界顶点分带 → 含倾斜/缩放严格覆盖视觉）
+        // v6.1：flora 硬质珊瑚（branch/brain/table/tube，水平尺度 ≥0.6m）逐实例补全高保守圆柱（世界顶点最大水平半径×1.03，含倾斜/缩放）
         if (cFlat && Math.max(Math.abs(it[3]), Math.abs(it[5])) >= 0.6) {
-          const ws = worldProfileSolids(worldFlatOf(cFlat, M), it[0], it[2], 1.02);
-          solids.push({ x: it[0], z: it[2], r: ws.r, top: ws.top, y0: ws.y0, layers: ws.layers, hardFlora: coralKind });
+          let con = null;
+          try { con = conservativeCylinder(worldFlatOf(cFlat, M), it[0], it[2], 1.03, 'bbox'); } catch (e) { con = null; }
+          if (con) solids.push({ x: con.x, z: con.z, r: con.r, top: con.top, y0: con.y0, layers: con.layers, hardFlora: coralKind, conservative: true, ox: +it[0].toFixed(2), oz: +it[2].toFixed(2), visG: b.geo, visM: M.clone(), visMat: b.mat });
         }
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -845,6 +871,23 @@
       mesh.userData.zone = parseInt(key.split('|')[0], 10);
       group.add(mesh);
       inst += b.items.length;
+    }
+    // c5：GLB 关闭/失败回退时仍保留的程序化大石 —— 在全部布置完成后统一重建为全高保守圆柱（不影响既有布局/rng/避让判定）
+    for (let i = 0; i < procRocks.length; i++) {
+      const p = procRocks[i]; if (p.hidden || !p.solid) continue;
+      try {
+        E.set(p.item[7], p.item[6], p.item[8], 'YXZ'); Q.setFromEuler(E);
+        M.compose(V.set(p.item[0], p.item[1], p.item[2]), Q, SC.set(p.item[3], p.item[4], p.item[5]));
+        const rg = F.geo.rock[p.v]; if (!rg.boundingBox) rg.computeBoundingBox();
+        const rbb = rg.boundingBox;
+        V.set((rbb.min.x + rbb.max.x) * 0.5, 0, (rbb.min.z + rbb.max.z) * 0.5).applyMatrix4(M);
+        const con = conservativeCylinder(worldFlatOf(coralFlatOf(rg), M), V.x, V.z, 1.03);
+        if (con) {
+          const so = p.solid; so.x = con.x; so.z = con.z; so.r = con.r; so.top = con.top; so.y0 = con.y0; so.layers = con.layers; so.conservative = true;
+          so.ox = +p.x.toFixed(2); so.oz = +p.z.toFixed(2);
+          so.visG = F.geo.rock[p.v]; so.visM = M.clone(); so.visMat = F.mat.rock;
+        }
+      } catch (e) { /* keep old placeholder */ }
     }
     scene.add(group);
     if (env) { env.zones = zones; }
@@ -938,56 +981,36 @@
         wrap.add(inst);
         glbZoneGroups[p.zone].add(wrap);
         glbShadowRoots.push(wrap);
-        if (p.isRock) {                        // glb 珊瑚礁石碰撞：规划期已占位（p.solidRef），这里按视觉轮廓多层圆柱原地更新
-          let layers = null, rr = 0, ttop = -1e9, bbot = 1e9;
-          if (rprof && rprof.layers && rprof.layers.length) {
-            wrap.updateMatrixWorld(true);
-            const wm = wrap.matrixWorld;
-            // v5.10：层中心/半径按 wrap 的世界矩阵（rotY + 倾斜）换算，层 y 范围对齐含倾斜的世界包围盒 —— 旧实现忽略倾斜，
-            // 手机 env_m rock_a 底部边缘顶点露出层底 7cm（探针实测）；层中心偏移到轮廓中心后各层圆心与视觉严格同轴
-            let wy0 = 1e9, wy1 = -1e9;
-            for (let k = 0; k < 8; k++) {
-              V.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).applyMatrix4(wm);
-              if (V.y < wy0) wy0 = V.y; if (V.y > wy1) wy1 = V.y;
-            }
-            V.set(rprof.cx, 0, rprof.cz).applyMatrix4(wm);
-            const pcx = V.x, pcz = V.z;
-            layers = [];
-            for (let li = 0; li < rprof.layers.length; li++) {
-              const pl = rprof.layers[li];
-              V.set(rprof.cx, pl.y0, rprof.cz).applyMatrix4(wm); const ya = V.y;
-              V.set(rprof.cx, pl.y1, rprof.cz).applyMatrix4(wm); const yb = V.y;
-              layers.push({ x: +pcx.toFixed(2), z: +pcz.toFixed(2), y0: +Math.min(ya, yb).toFixed(2), y1: +Math.max(ya, yb).toFixed(2), r: +(pl.r * p.sc * 1.02).toFixed(2) });
-            }
-            layers[0].y0 = +Math.min(layers[0].y0, wy0).toFixed(2);
-            layers[layers.length - 1].y1 = +Math.max(layers[layers.length - 1].y1, wy1).toFixed(2);
-            for (let li = 0; li < layers.length; li++) {
-              const reach = layers[li].r + Math.hypot(layers[li].x - p.x, layers[li].z - p.z);   // 含层心偏移的等效半径：空间哈希不漏查
-              if (reach > rr) rr = reach;
-              if (layers[li].y1 > ttop) ttop = layers[li].y1;
-              if (li === 0 || layers[li].y0 < bbot) bbot = layers[li].y0;
-            }
-          } else {
-            rr = Math.max(size.x, size.z) * 0.5 * p.sc * 0.98;
-            ttop = wrap.position.y + size.y * p.sc;
-            bbot = wrap.position.y + box.min.y * p.sc;
-          }
-          if (p.solidRef) { const so = p.solidRef; so.x = p.x; so.z = p.z; so.r = +rr.toFixed(2); so.top = +ttop.toFixed(2); so.y0 = +bbot.toFixed(2); so.layers = layers; so.placeholder = false; }
-          else solids.push({ x: p.x, z: p.z, r: +rr.toFixed(2), top: +ttop.toFixed(2), y0: +bbot.toFixed(2), layers: layers });
-        } else if (hardCoral) {                // v6.1：glb 硬质珊瑚（规划期已占位 p.solidRef）按世界顶点轮廓多层圆柱原地更新
-          let layers = null, rr = 0, ttop = -1e9, bbot = 1e9;
+        if (p.isRock) {                        // glb 珊瑚礁石碰撞：规划期已占位（p.solidRef），这里按世界顶点全高保守圆柱原地更新
           wrap.updateMatrixWorld(true);
-          let ws = null;
-          if (rprof && rprof.layers && rprof.layers.length) { try { ws = worldProfileSolids(flatFromSrc(wrap), p.x, p.z, 1.02); } catch (e) { ws = null; } }
-          if (ws && ws.layers && ws.layers.length) {
-            layers = ws.layers; rr = ws.r; ttop = ws.top; bbot = ws.y0;
-          } else {
-            rr = Math.max(size.x, size.z) * 0.5 * p.sc * 0.98;
-            ttop = wrap.position.y + box.max.y * p.sc;
-            bbot = wrap.position.y + box.min.y * p.sc;
+          let con = null;
+          try {
+            // 局部包围盒中心经 wrap 矩阵 → 视觉剖面中心（与旧视觉剖面/探针 c0 同轴）
+            V.set((box.min.x + box.max.x) * 0.5, 0, (box.min.z + box.max.z) * 0.5).applyMatrix4(wrap.matrixWorld);
+            const rcx = V.x, rcz = V.z;
+            con = conservativeCylinder(flatFromSrc(wrap), rcx, rcz, 1.03, 'origin');
+          } catch (e) { con = null; }
+          if (!con) {
+            const rr = Math.ceil(Math.max(size.x, size.z) * 0.5 * p.sc * 1.03 * 100) / 100;
+            const tt0 = Math.floor((wrap.position.y + box.min.y * p.sc) * 100) / 100;
+            const tt1 = Math.ceil((wrap.position.y + box.max.y * p.sc) * 100) / 100;
+            con = { x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: rr, y0: tt0, top: tt1, layers: [{ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y0: tt0, y1: tt1, r: rr }] };
           }
-          if (p.solidRef) { const so = p.solidRef; so.x = p.x; so.z = p.z; so.r = +rr.toFixed(2); so.top = +ttop.toFixed(2); so.y0 = +bbot.toFixed(2); so.layers = layers; so.placeholder = false; }
-          else solids.push({ x: p.x, z: p.z, r: +rr.toFixed(2), top: +ttop.toFixed(2), y0: +bbot.toFixed(2), layers: layers, hardCoral: kind });
+          const applyCon = (so) => { so.x = con.x; so.z = con.z; so.r = con.r; so.top = con.top; so.y0 = con.y0; so.layers = con.layers; so.placeholder = false; so.conservative = true; so.vis = wrap; so.ox = +p.x.toFixed(2); so.oz = +p.z.toFixed(2); };
+          if (p.solidRef) applyCon(p.solidRef);
+          else solids.push({ x: con.x, z: con.z, r: con.r, top: con.top, y0: con.y0, layers: con.layers, conservative: true, vis: wrap, ox: +p.x.toFixed(2), oz: +p.z.toFixed(2) });
+        } else if (hardCoral) {                // v6.1：glb 硬质珊瑚（规划期已占位 p.solidRef）按世界顶点全高保守圆柱原地更新（×1.03）
+          wrap.updateMatrixWorld(true);
+          let con = null;
+          try { con = conservativeCylinder(flatFromSrc(wrap), p.x, p.z, 1.03, 'bbox'); } catch (e) { con = null; }
+          if (!con) {
+            const rr = Math.ceil(Math.max(size.x, size.z) * 0.5 * p.sc * 1.03 * 100) / 100;
+            const tt0 = Math.floor((wrap.position.y + box.min.y * p.sc) * 100) / 100;
+            const tt1 = Math.ceil((wrap.position.y + box.max.y * p.sc) * 100) / 100;
+            con = { x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: rr, y0: tt0, top: tt1, layers: [{ x: +p.x.toFixed(2), z: +p.z.toFixed(2), y0: tt0, y1: tt1, r: rr }] };
+          }
+          if (p.solidRef) { const so = p.solidRef; so.x = con.x; so.z = con.z; so.r = con.r; so.top = con.top; so.y0 = con.y0; so.layers = con.layers; so.placeholder = false; so.conservative = true; so.vis = wrap; so.ox = +p.x.toFixed(2); so.oz = +p.z.toFixed(2); }
+          else solids.push({ x: con.x, z: con.z, r: con.r, top: con.top, y0: con.y0, layers: con.layers, hardCoral: kind, conservative: true, vis: wrap, ox: +p.x.toFixed(2), oz: +p.z.toFixed(2) });
         }
         ENVGLB.instances++;
       }
@@ -1043,30 +1066,33 @@
           }
           p.gap = +(y0 - p.y).toFixed(3); p.top = +y1.toFixed(2); p.h = +(y1 - y0).toFixed(2);
           p.wd = +(x1 - x0).toFixed(2); p.dd = +(z1 - z0).toFixed(2);
-          // 多层碰撞圆柱（沿高度 2~4 层，r = 该高度视觉半径×1.02；层 y 范围覆盖视觉底~顶）
-          let layers = null, maxR = 0, botY = y0, topY = y1;
-          if (prof && prof.layers && prof.layers.length) {
-            layers = [];
-            for (let li = 0; li < prof.layers.length; li++) {
-              const pl = prof.layers[li];
-              V.set(prof.cx, (pl.y0 + pl.y1) * 0.5, prof.cz).applyMatrix4(M);
-              const lx = V.x, lz = V.z;
-              V.set(prof.cx, pl.y0, prof.cz).applyMatrix4(M); const ya = V.y;
-              V.set(prof.cx, pl.y1, prof.cz).applyMatrix4(M); const yb = V.y;
-              const lr = +(pl.r * p.sc * 1.02).toFixed(2);
-              layers.push({ x: +lx.toFixed(2), z: +lz.toFixed(2), y0: +Math.min(ya, yb).toFixed(2), y1: +Math.max(ya, yb).toFixed(2), r: lr });
-              if (lr > maxR) maxR = lr;
-              if (li === 0 || Math.min(ya, yb) < botY) botY = Math.min(ya, yb);
-              if (Math.max(ya, yb) > topY) topY = Math.max(ya, yb);
-            }
-            layers[0].y0 = +Math.min(layers[0].y0, y0).toFixed(2);                // 含倾斜：最外层 y 范围对齐实测包围盒底/顶
-            layers[layers.length - 1].y1 = +Math.max(layers[layers.length - 1].y1, y1).toFixed(2);
-            botY = layers[0].y0; topY = layers[layers.length - 1].y1;
+          // c5：全高保守圆柱（世界顶点最大水平半径×1.03，底~顶全覆盖；不再按高度分带收缩半径）
+          const con0 = (() => {
+            try {
+              V.set((gmin.x + gmax.x) * 0.5, 0, (gmin.z + gmax.z) * 0.5).applyMatrix4(M);
+              const rcx = V.x, rcz = V.z;
+              return conservativeCylinder(worldFlatOf(coralFlatOf(geo), M), rcx, rcz, 1.03);
+            } catch (e) { return null; }
+          })();
+          // 顶/底含 bbox 角点（倾斜时略高于顶点极值）：与旧分层/探针 rk.y1（世界 bbox 顶）同口径，俯冲落顶不低于石顶
+          const con = con0;
+          if (con) {
+            const yy0b = Math.floor(y0 * 100) / 100, yy1b = Math.ceil(y1 * 100) / 100;
+            if (yy0b < con.y0) { con.y0 = yy0b; con.layers[0].y0 = yy0b; }
+            if (yy1b > con.top) { con.top = yy1b; con.layers[0].y1 = yy1b; }
           }
+          let layers = con ? con.layers : null, maxR = con ? con.r : 0, botY = con ? con.y0 : y0, topY = con ? con.top : y1;
           p.layers = layers;
           p.r = +(maxR || Math.max(p.wd, p.dd) * 0.5 * 0.95).toFixed(2);
-          const top = +topY.toFixed(2), bot = +botY.toFixed(2);
-          const setSolid = (so) => { so.x = p.x; so.z = p.z; so.r = p.r; so.top = top; so.y0 = bot; so.layers = layers; so.placeholder = false; };
+          if (con) { p.top = con.top; }
+          const top = con ? con.top : +topY.toFixed(2), bot = con ? con.y0 : +botY.toFixed(2);
+          const sx0 = con ? con.x : +p.x.toFixed(2), sz0 = con ? con.z : +p.z.toFixed(2);
+          const rr0 = con ? con.r : p.r;
+          const setSolid = (so) => {
+            so.x = sx0; so.z = sz0; so.r = rr0; so.top = top; so.y0 = bot; so.layers = layers; so.placeholder = false; so.conservative = !!con;
+            so.ox = +p.x.toFixed(2); so.oz = +p.z.toFixed(2);
+            so.visG = geo; so.visM = M.clone(); so.visMat = mat;
+          };
           if (p.envSolid >= 0 && env && env.solids && env.solids[p.envSolid]) {
             const es = env.solids[p.envSolid];     // 核心槽位 / 掩体柱：原地更新（数量不变，位置=活石位置）
             setSolid(es); es.live = kind;
