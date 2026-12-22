@@ -51,6 +51,12 @@
     box-shadow: 0 10px 24px rgba(0, 10, 20, 0.46), 0 0 0 4px rgba(126, 232, 250, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.24); }
   .glass-btn:active { transform: scale(0.92); filter: brightness(1.18); }
   .glass-btn.off { opacity: 0.55; }
+  /* iOS/iPadOS Safari：WebGL canvas 上方大面积 backdrop-filter 会整屏黑/残留模糊（真机反馈"进入游戏啥都没有，看不见"）。
+     JS 在 iOS 给 <html> 加 .no-bf → 关闭全部毛玻璃模糊，改用更实的同色系渐变（保留描边/高光/阴影，观感仍是深色玻璃卡）。 */
+  html.no-bf .glass { background: linear-gradient(158deg, rgba(40, 88, 118, 0.64) 0%, rgba(8, 32, 52, 0.76) 44%, rgba(2, 14, 28, 0.88) 100%); }
+  html.no-bf .glass, html.no-bf .glass-btn, html.no-bf #lock-info, html.no-bf #hint,
+  html.no-bf #hidden-tag, html.no-bf #zone-lock, html.no-bf #toast, html.no-bf .overlay, html.no-bf .panel {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
   /* ---------- HUD ---------- */
   #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
@@ -221,10 +227,12 @@
 
   /* ---------- 遮罩面板（结算） ---------- */
   .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 18px;
-    background: radial-gradient(80% 75% at 50% 45%, rgba(2, 22, 40, 0.42) 0%, rgba(1, 10, 20, 0.86) 100%); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+    background: radial-gradient(80% 75% at 50% 45%, rgba(2, 22, 40, 0.50) 0%, rgba(1, 10, 20, 0.90) 100%); }
+    /* 注意：全屏 .overlay/.panel/#start 不再用 backdrop-filter —— iOS/iPadOS Safari 在 WebGL canvas 上方合成大面积 backdrop-filter 层，
+       进入游戏后（#start 隐藏、HUD 毛玻璃层出现）会出现整屏黑 / 残留模糊，真机反馈"进入游戏啥都没有，看不见"。需要毛玻璃的 HUD 小面板在
+       iOS 上由 html.no-bf 统一关闭（见 .glass-btn 下方的覆盖规则），开始页用上面四层半透明渐变压暗保证标题可读。 */
   .panel { position: relative; width: min(560px, 94vw); max-height: 94vh; overflow: auto; text-align: center; padding: 30px 26px 28px; border-radius: 26px;
-    background: linear-gradient(180deg, rgba(24, 60, 88, 0.80), rgba(4, 20, 34, 0.92)); border: 1px solid rgba(170, 230, 255, 0.22);
-    -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+    background: linear-gradient(180deg, rgba(24, 60, 88, 0.88), rgba(4, 20, 34, 0.96)); border: 1px solid rgba(170, 230, 255, 0.22);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 60px rgba(30, 120, 170, 0.12); }
   .panel::before { content: ""; position: absolute; left: 28px; right: 28px; top: -1px; height: 1px; background: var(--glass-sheen); opacity: 0.8; pointer-events: none; }
   .kicker { font-size: 12px; letter-spacing: 5px; color: var(--cyan); opacity: 0.85; }
@@ -248,11 +256,12 @@
   /* ---------- 开始页：游戏封面（实时海底背景 + 大气标题 + 主 CTA） ---------- */
   #start.overlay { z-index: 40; overflow: hidden; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
     background:
-      radial-gradient(46% 24% at 50% 66%, rgba(1, 10, 18, 0.34) 0%, rgba(1, 10, 18, 0) 100%),
-      radial-gradient(62% 48% at 50% 46%, rgba(1, 12, 22, 0.56) 0%, rgba(1, 12, 22, 0.22) 56%, rgba(1, 12, 22, 0) 100%),
-      radial-gradient(130% 90% at 50% 112%, rgba(1, 9, 16, 0.50) 0%, rgba(2, 14, 26, 0.13) 48%, rgba(2, 14, 26, 0) 72%),
-      linear-gradient(180deg, rgba(2, 14, 26, 0.15) 0%, rgba(2, 12, 22, 0.02) 30%, rgba(1, 10, 18, 0.08) 62%, rgba(1, 8, 15, 0.42) 100%);
-    -webkit-backdrop-filter: blur(4.5px) saturate(1.32) brightness(1.08); backdrop-filter: blur(4.5px) saturate(1.32) brightness(1.08); }
+      radial-gradient(46% 24% at 50% 66%, rgba(1, 10, 18, 0.38) 0%, rgba(1, 10, 18, 0) 100%),
+      radial-gradient(66% 52% at 50% 46%, rgba(1, 12, 22, 0.64) 0%, rgba(1, 12, 22, 0.30) 58%, rgba(1, 12, 22, 0) 100%),
+      radial-gradient(130% 90% at 50% 112%, rgba(1, 9, 16, 0.54) 0%, rgba(2, 14, 26, 0.15) 48%, rgba(2, 14, 26, 0) 72%),
+      linear-gradient(180deg, rgba(2, 14, 26, 0.22) 0%, rgba(2, 12, 22, 0.04) 30%, rgba(1, 10, 18, 0.10) 62%, rgba(1, 8, 15, 0.46) 100%); }
+  /* v5.9.1：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
+     现在直接透出实时 3D 海底（更清晰），靠上面四层渐变压暗 + 标题重投影保证可读；隐藏时 .hidden(display:none) + main.js 再写 inline display:none。 */
   #start::before { content: ""; position: absolute; inset: -14% -18%; z-index: 0; pointer-events: none; filter: blur(5px);
     background:
       linear-gradient(101deg, transparent 3%, rgba(214, 242, 255, 0.065) 6.5%, transparent 11%),
@@ -472,7 +481,7 @@
 
 <div id="hud" class="hidden">
   <div id="hud-tl" class="glass">
-    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v5.9</span></div>
+    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v5.9.1</span></div>
     <div id="zone-cur">🌊 当前海域：<b>核心珊瑚礁</b></div>
     <div class="hpbar"><div id="hpfill"></div><span id="hptext">100</span></div>
     <div class="strow"><span class="st-lab">体力</span><div class="stbar"><div id="stfill"></div></div><span id="sttext">100</span></div>
@@ -517,7 +526,7 @@
       <p class="cover-tips"><span><b>WASD</b> / 拖动画面 游动</span><i>·</i><span>点鱼 锁定追踪</span><i>·</i><span>点空白 冲刺</span><i>·</i><span><b>H</b> 隐蔽</span></p>
     </div>
   </div>
-  <div class="cover-ver">v5.9 · DEEP SEA</div>
+  <div class="cover-ver">v5.9.1 · DEEP SEA</div>
 </div>
 
 <div id="over" class="overlay hidden">

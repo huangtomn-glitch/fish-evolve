@@ -54,6 +54,10 @@ window.DSF = window.DSF || {};
   // ---------- 渲染 ----------
   const canvas = $('scene');
   const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth / Math.max(1, window.innerHeight) < 0.8;
+  // iOS / iPadOS（含 iPad 的桌面 UA：MacIntel + 多点触控）：Safari 在 WebGL canvas 上方合成大面积 backdrop-filter 会整屏黑/残留模糊（进游戏看不见画面）
+  // → 给 <html> 加 .no-bf，index.html 里的 html.no-bf 规则关闭全部 backdrop-filter（渐变+高光保留毛玻璃观感）
+  const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (IS_IOS) document.documentElement.classList.add('no-bf');
   // 画质三档：?q=low|medium|high（默认 auto：桌面 high / 手机 medium）；__evo.setQuality('low'|'medium'|'high')
   const Q_PARAM = (location.search.match(/[?&]q=(low|medium|high)(?:&|$)/i) || [])[1];
   const QUALITY = { tier: '', source: '' };
@@ -773,6 +777,21 @@ window.DSF = window.DSF || {};
     cam.baseDist = cam.baseDist || 19.5;
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // v5.9.1：WebGL context 丢失兜底（iOS Safari 切后台/内存回收时常见 → canvas 变空白）。three 自己会 preventDefault 并在 restored 时重建；
+  // 这里再加一层保险：2.5s 内没恢复且已在游戏中 → 自动刷新一次（30s 内只自动刷一次，避免循环）。
+  let glLostT = 0;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (!game.started) return;
+    clearTimeout(glLostT);
+    glLostT = setTimeout(() => {
+      try {
+        const last = +(sessionStorage.getItem('fe_glReload') || 0);
+        if (Date.now() - last > 30000) { sessionStorage.setItem('fe_glReload', String(Date.now())); location.reload(); }
+      } catch (err) { /* ignore */ }
+    }, 2500);
+  }, false);
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(glLostT); if (game.started) toast('画面已恢复'); }, false);
   canvas.addEventListener('pointerdown', (e) => {
     if (e.target !== canvas) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2068,7 +2087,11 @@ window.DSF = window.DSF || {};
     game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 5.0; game.shake = 0;
     game.safeT = 5.0;                                          // 开局安全期 5s：期间掠食者不主动猎杀（刷鱼照常），第一条掠食者在安全期结束时刷出
     game.punch = 0; game.evoZoomT = 0; game.evoZoomBase = null; cam.evoK = 1; game.eventT = rand(11, 15); game.pickupT = 5;
-    $('start').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
+    // v5.9.1：开始页彻底退出渲染与命中（.hidden=display:none!important + inline display:none + aria-hidden），
+    // 且 #start 已无 backdrop-filter —— 避免 iOS Safari 遗留合成层把进入游戏后的画面盖黑/糊住
+    const stEl = $('start');
+    if (stEl) { stEl.classList.add('hidden'); stEl.style.display = 'none'; stEl.setAttribute('aria-hidden', 'true'); }
+    $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
     $('evolve').classList.add('hidden');
     $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs());
     audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
