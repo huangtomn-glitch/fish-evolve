@@ -1674,10 +1674,16 @@ window.DSF = window.DSF || {};
         if (Math.abs(dx) > need || Math.abs(dz) > need) continue;
         const dy = b.laneY - a.laneY;
         const d = Math.hypot(dx, dy, dz);
-        if (d < need && d > 0.001) {
+        if (d < need) {
           // n2 软分离：指数趋近（3.2/s，dt 无关）+ 双向各半，重叠量连续变化 → 不再每帧硬顶出速度阶跃/来回反推
+          // v10：完全同点（d≈0，例如同帧刷出多条同点鱼）原来被 d>0.001 跳过 → 永远叠在一起；改按 (i,j) 取确定性方向推开
+          let ux, uy, uz;
+          if (d > 0.001) { ux = dx / d; uy = dy / d; uz = dz / d; }
+          else {
+            const ang = i * 2.3999632 + j * 1.6180339, c = Math.cos(ang), sn = Math.sin(ang);
+            ux = c * 0.55; uy = 0.35 * sn; uz = sn; const n = Math.hypot(ux, uy, uz) || 1; ux /= n; uy /= n; uz /= n;
+          }
           const push = (need - d) * (1 - Math.exp(-3.2 * dt));
-          const ux = dx / d, uy = dy / d, uz = dz / d;
           a.laneY -= uy * push * 0.7; b.laneY += uy * push * 0.7;
           a.laneZ -= uz * push; b.laneZ += uz * push;
           a.x -= ux * push * 0.5; b.x += ux * push * 0.5;

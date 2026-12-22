@@ -80,13 +80,16 @@ HARNESS = r"""
   H.jawProbe = function (thr) {
     thr = thr === undefined ? 24 : thr;
     const f = H.target; if (!f || !f.jaw) return { err: 'no jaw' };
-    // 画布读回偶发拿到同一帧（diff=0，手机页 6 种里偶发 1 种 angler）→ 每帧多渲染一次 + diff=0 时重试一次
+    // 画布读回偶发拿到同一帧（diff=0，手机页 6 种里偶发 1~2 种）→ 每帧多渲染一次 + 全分辨率校验 diff（>thr 的像素数），
+    // 为 0 就整个重来，最多 4 次（v10：原「每 97 像素抽样 >0」的判据会被 1~2px 抗锯齿差异骗过，导致 diffPx=0 仍不复重试）
     let a, b;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       f.jaw.value = 0; H.render(); H.render(); a = H.grab();
       f.jaw.value = 1; H.render(); H.render(); b = H.grab();
       let dd0 = 0; const d0 = a.data, e0 = b.data;
-      for (let k = 0; k < d0.length; k += 4 * 97) dd0 += Math.abs(d0[k] - e0[k]) + Math.abs(d0[k + 1] - e0[k + 1]) + Math.abs(d0[k + 2] - e0[k + 2]);
+      for (let k = 0; k < d0.length; k += 4) {
+        if (Math.abs(d0[k] - e0[k]) + Math.abs(d0[k + 1] - e0[k + 1]) + Math.abs(d0[k + 2] - e0[k + 2]) > thr) { dd0++; if (dd0 > 2) break; }
+      }
       if (dd0 > 0) break;
     }
     f.jaw.value = 0; H.render();

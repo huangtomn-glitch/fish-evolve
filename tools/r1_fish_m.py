@@ -29,6 +29,11 @@ PROBE = r"""
   const d = (f.len * 0.5 / 0.80) / halfW;
   C.position.set(f.x, 2 + 0.03 * d, d); C.lookAt(f.x, 2, 0); C.updateMatrixWorld(true);
   const P = E.player; if (P && P.f && P.f.root) P.f.root.visible = false;
+  // v10：env.js 的前景海带带（MeshBasicMaterial + aK/aPhase 顶点摆动，横在 z≈6~10）会挡在 r1 侧视机位（z≈8~9）前面
+  //   → 部分体长（clown 8.55 / wrasse …）整条鱼被海带叶遮成 0 像素（baseline 也偶发 clown+wrasse 0）。测量时隐藏它。
+  for (const o of E.scene.children) {
+    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.geometry && o.geometry.attributes && o.geometry.attributes.aK) o.visible = false;
+  }
   const mk = H.sil(26);
   // 轮廓内像素统计
   const im = H._img, m = H._mask, W = im.width, Hh = im.height, dd = im.data;
