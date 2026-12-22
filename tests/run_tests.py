@@ -1253,6 +1253,15 @@ def _probe_eval(case, res):
             fails.append("mobile boot timeout")
         if not init.get("rocks") or init.get("withLayers") != init.get("rocks"):
             fails.append(f"活石分层碰撞 {init.get('withLayers')}/{init.get('rocks')}")
+        # v5.10 穷举审计：所有可见岩石（活石 80 + glb 礁石 14 + flora 中石≥0.5）逐顶点核对碰撞覆盖，无碰撞/覆盖不足须为 0
+        aud = init.get("audit") or {}
+        aby = aud.get("by") or {}
+        if aud.get("bad", 99) != 0 or aud.get("noSolid", 99) != 0:
+            fails.append(f"穷举审计 无碰撞/覆盖不足石头 {aud.get('bad')} 块 noSolid={aud.get('noSolid')} {str(aud.get('list'))[:220]}")
+        if aby.get("live", 0) < 80 or aby.get("coral", 0) < 14 or aby.get("flora", 0) < 1 or aud.get("total", 0) < 95:
+            fails.append(f"穷举审计 覆盖实例不足 total={aud.get('total')} by={aby}")
+        else:
+            evs.append(f"穷举审计 {aud.get('total')} 块（活石 {aby.get('live')}/glb 礁石 {aby.get('coral')}/flora 中石 {aby.get('flora')}）：无碰撞石头=0")
         for key, need_rocks, need_runs, need_kinds in (("s0", 8, 24, 4), ("s14", 12, 24, 6)):
             st = (d.get("stageRuns") or {}).get(key) or {}
             runs = st.get("runs") or []
@@ -1274,6 +1283,35 @@ def _probe_eval(case, res):
             if mg < -0.01:
                 fails.append(f"{key} 最小间隙 {mg}m < 0")
             evs.append(f"{key} stage{st.get('stage')} len={st.get('len')}m rb={st.get('rb')} hh={st.get('hh')}：{nr} 块/{nk} 种/{len(runs)} 次，最大穿透={mp}m，最小间隙={mg}m")
+        # v5.10：flora 中石 / glb 珊瑚礁石 每类抽 1 块实测不可穿 + 传送到石心须被推出 + dash 防隧穿（子步）
+        cls = d.get("classRuns") or []
+        for nm in ("flora", "coral"):
+            rs = [r for r in cls if r.get("cls") == nm]
+            mp = max([r.get("maxPen", 9) for r in rs] or [9])
+            if len(rs) < 2 or mp > 0.01:
+                fails.append(f"分类实测 {nm} runs={len(rs)} maxPen={mp}")
+            else:
+                evs.append(f"{nm} 2 向 maxPen={mp}m")
+        push0 = d.get("push0") or []
+        labels = set(p.get("label") for p in push0)
+        for lb in ("live", "coral", "flora"):
+            if lb not in labels:
+                fails.append(f"传送入石推出缺少 {lb}")
+        for p in push0:
+            if p.get("pen", 9) > 0.02:
+                fails.append(f"传送到石心未推出 {p}")
+        dash = d.get("dash") or []
+        dps = [x.get("maxPen", 9) for x in dash]
+        maxd = max(dps or [9])
+        if len(dash) < 5 or maxd > 0.01:
+            fails.append(f"dash 防隧穿 dash={len(dash)} maxPen={maxd}")
+        elif not any((x.get("subSteps") or 0) > 0 for x in dash if (x.get("stage") or 0) >= 14):
+            fails.append("dash 子步未触发（stage14 subSteps=0）")
+        elif not any(x.get("on") == "live-dive" for x in dash):
+            fails.append("缺少斜向俯冲 dash")
+        else:
+            evs.append(f"dash ×{len(dash)}（s0/s14 水平+斜俯冲）maxPen={maxd} 子步={sum((x.get('subSteps') or 0) for x in dash)}")
+        evs.append("push0 " + " ".join(f"{p.get('label')}={p.get('pen')}" for p in push0))
         dive = d.get("dive") or {}
         if not dive:
             fails.append("dive 无结果")
@@ -1317,6 +1355,28 @@ def _probe_eval(case, res):
                 fails.append(f"手机最大穿透 {mmp}m")
             if mmg < -0.01:
                 fails.append(f"手机最小间隙 {mmg}m")
+            maud = (res.get("m_init") or {}).get("audit") or {}
+            maby = maud.get("by") or {}
+            if maud.get("bad", 99) != 0 or maud.get("noSolid", 99) != 0 or maby.get("live", 0) < 37 or maby.get("coral", 0) < 8 or maby.get("flora", 0) < 1:
+                fails.append(f"手机穷举审计 bad={maud.get('bad')} noSolid={maud.get('noSolid')} by={maby} {str(maud.get('list'))[:160]}")
+            else:
+                evs.append(f"手机审计 {maud.get('total')} 块（活石 {maby.get('live')}/礁石 {maby.get('coral')}/flora {maby.get('flora')}）无碰撞=0")
+            mcls = m.get("classRuns") or []
+            for nm in ("flora", "coral"):
+                rs = [r for r in mcls if r.get("cls") == nm]
+                mp2 = max([r.get("maxPen", 9) for r in rs] or [9])
+                if len(rs) < 2 or mp2 > 0.01:
+                    fails.append(f"手机 {nm} runs={len(rs)} maxPen={mp2}")
+            mpush = m.get("push0") or []
+            if not {"live", "coral", "flora"} <= set(p.get("label") for p in mpush):
+                fails.append("手机推出缺类 " + str([p.get("label") for p in mpush]))
+            for p in mpush:
+                if p.get("pen", 9) > 0.02:
+                    fails.append(f"手机传送到石心未推出 {p}")
+            mdash = m.get("dash") or []
+            mdmp = max([x.get("maxPen", 9) for x in mdash] or [9])
+            if len(mdash) < 3 or mdmp > 0.01:
+                fails.append(f"手机 dash dash={len(mdash)} maxPen={mdmp}")
             mglb = m.get("glbRocks") or {}
             if not mglb.get("n") or mglb.get("withLayers") != mglb.get("n"):
                 fails.append(f"手机 glb 礁石碰撞 {mglb.get('withLayers')}/{mglb.get('n')}")

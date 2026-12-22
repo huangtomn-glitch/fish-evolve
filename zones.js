@@ -124,7 +124,7 @@
       const tint = [0xffffff, 0xe6e2d2, 0xd2dcd8, 0xcfd6c2, 0xe2d2c2][Math.floor(rng() * 5)];
       const sx = sc * rr(0.85, 1.15), sz = sc * rr(0.85, 1.15);
       const item = push('rock' + v, F.geo.rock[v], F.mat.rock, x, y, z, sx, sc * sy, sz, rng() * 6.28, rr(-0.12, 0.12), rr(-0.12, 0.12), tint);
-      procRocks.push({ zone: curZone, x: x, z: z, y: y, sc: sc, r: Math.max(sx, sz), item: item, hidden: false });
+      procRocks.push({ zone: curZone, x: x, z: z, y: y, sc: sc, r: Math.max(sx, sz), item: item, hidden: false, v: v });
       flora.rock.push({ x: x, z: z, r: Math.max(sx, sz) });
       if (sc >= 1.6 && !o.noSolid) { const so = { x: x, z: z, r: Math.max(sx, sz) * (sc < 2.4 ? 0.80 : 0.96), top: y + sc * sy * 0.98 }; solids.push(so); procRocks[procRocks.length - 1].solid = so; }   // 大石 0.96×实际水平缩放（贴面不穿）；小石 0.8× 留出石缝可过
       return y;
@@ -370,10 +370,11 @@
       // ---- 1) 先隐藏全部旧低模岩石实例（尺度 ≥1.2；<1.2 的小石保留）并移除其 zones.solids（无隐形碰撞）
       let procTotal = 0, procHidden = 0, procSmall = 0;
       const hidByZone = {};
+      const smallKeep = [];   // 保留可见的 <1.2 小石（v5.10：≥0.5 的补实体圆柱，杜绝「能钻进中石」）
       for (let i = 0; i < procRocks.length; i++) {
         const p = procRocks[i];
         procTotal++;
-        if (p.sc < 1.2 && Math.max(p.item[3], p.item[5]) < 1.2) { procSmall++; continue; }   // 仅留 <1.2 的小石（尺寸按实际矩阵缩放判定）
+        if (p.sc < 1.2 && Math.max(p.item[3], p.item[5]) < 1.2) { procSmall++; smallKeep.push(p); continue; }   // 仅留 <1.2 的小石（尺寸按实际矩阵缩放判定）
         if (!p.hidden) { p.hidden = true; p.item[10] = 1; }
         if (p.solid) p.solid.__rm = true;
         procHidden++;
@@ -552,6 +553,26 @@
         if (!p.isRock) continue;
         const so = { x: p.x, z: p.z, r: +(0.5 * p.sc * 0.95).toFixed(2), top: +(p.y + 0.9 * p.sc).toFixed(2), y0: +(p.y - 1).toFixed(2), placeholder: true };
         solids.push(so); p.solidRef = so;
+      }
+      // v5.10：被保留可见的 <1.2 小石（r3 时只给 sc≥1.6 建过 solids → 中石无碰撞，玩家可钻进）按 flora 岩石几何顶点再补圆柱。
+      // 阈值 0.5m（<0.5 视为卵石不挡鱼）；放在全部 glb 规划之后 → 既有活石/礁石布局与 rng 逐位不变。
+      if (smallKeep.length) {
+        const rockGeoBB = F.geo.rock.map((g) => {
+          g.computeBoundingBox();
+          const pa = g.attributes.position; let mr = 0;
+          for (let i = 0; i < pa.count; i++) { const r2 = Math.hypot(pa.getX(i), pa.getZ(i)); if (r2 > mr) mr = r2; }
+          return { r: mr, yMax: g.boundingBox.max.y };
+        });
+        for (let i = 0; i < smallKeep.length; i++) {
+          const p = smallKeep[i];
+          const sx = Math.abs(p.item[3]), sy = Math.abs(p.item[4]), sz = Math.abs(p.item[5]);
+          if (Math.max(sx, sz) < 0.5) continue;
+          const gb = rockGeoBB[p.v] || { r: 1, yMax: 1 };
+          const hs = Math.max(sx, sz), tilt = 0.121;         // addRock 最大倾斜 ±0.12rad；水平/竖向各留 sin/cos 余量
+          const rad = (gb.r * hs + Math.abs(gb.yMax) * sy * Math.sin(tilt)) * 1.02;
+          const top = p.y + Math.abs(gb.yMax) * sy * Math.cos(tilt) + gb.r * hs * Math.sin(tilt);
+          solids.push({ x: p.x, z: p.z, r: +rad.toFixed(2), top: +top.toFixed(2), smallKeep: true });
+        }
       }
       ENVGLB.rockPlan = glbRockPlan.length; ENVGLB.rockPlanItems = glbRockPlan;
       ENVGLB.hiddenProc = procHidden;
@@ -753,13 +774,29 @@
         if (p.isRock) {                        // glb 珊瑚礁石碰撞：规划期已占位（p.solidRef），这里按视觉轮廓多层圆柱原地更新
           let layers = null, rr = 0, ttop = -1e9, bbot = 1e9;
           if (rprof && rprof.layers && rprof.layers.length) {
+            wrap.updateMatrixWorld(true);
+            const wm = wrap.matrixWorld;
+            // v5.10：层中心/半径按 wrap 的世界矩阵（rotY + 倾斜）换算，层 y 范围对齐含倾斜的世界包围盒 —— 旧实现忽略倾斜，
+            // 手机 env_m rock_a 底部边缘顶点露出层底 7cm（探针实测）；层中心偏移到轮廓中心后各层圆心与视觉严格同轴
+            let wy0 = 1e9, wy1 = -1e9;
+            for (let k = 0; k < 8; k++) {
+              V.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).applyMatrix4(wm);
+              if (V.y < wy0) wy0 = V.y; if (V.y > wy1) wy1 = V.y;
+            }
+            V.set(rprof.cx, 0, rprof.cz).applyMatrix4(wm);
+            const pcx = V.x, pcz = V.z;
             layers = [];
             for (let li = 0; li < rprof.layers.length; li++) {
               const pl = rprof.layers[li];
-              layers.push({ x: p.x, z: p.z, y0: +(wrap.position.y + pl.y0 * p.sc).toFixed(2), y1: +(wrap.position.y + pl.y1 * p.sc).toFixed(2), r: +(pl.r * p.sc * 1.02).toFixed(2) });
+              V.set(rprof.cx, pl.y0, rprof.cz).applyMatrix4(wm); const ya = V.y;
+              V.set(rprof.cx, pl.y1, rprof.cz).applyMatrix4(wm); const yb = V.y;
+              layers.push({ x: +pcx.toFixed(2), z: +pcz.toFixed(2), y0: +Math.min(ya, yb).toFixed(2), y1: +Math.max(ya, yb).toFixed(2), r: +(pl.r * p.sc * 1.02).toFixed(2) });
             }
+            layers[0].y0 = +Math.min(layers[0].y0, wy0).toFixed(2);
+            layers[layers.length - 1].y1 = +Math.max(layers[layers.length - 1].y1, wy1).toFixed(2);
             for (let li = 0; li < layers.length; li++) {
-              if (layers[li].r > rr) rr = layers[li].r;
+              const reach = layers[li].r + Math.hypot(layers[li].x - p.x, layers[li].z - p.z);   // 含层心偏移的等效半径：空间哈希不漏查
+              if (reach > rr) rr = reach;
               if (layers[li].y1 > ttop) ttop = layers[li].y1;
               if (li === 0 || layers[li].y0 < bbot) bbot = layers[li].y0;
             }

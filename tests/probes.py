@@ -486,10 +486,137 @@ ROCK_INIT_JS = r"""(async () => {
     for (const o of rows) { if (out.length >= n) break; if (out.indexOf(o.i) < 0) out.push(o.i); }
     return out;
   }
-  window.__rcp = { rocks, body, measure, swim, pick, E, P };
+  // ---------- 1b) v5.10 穷举审计：所有可见岩石（活石 80/37 + glb 礁石 rock_a/b 14/8 + flora 中石≥0.5）逐顶点核对碰撞覆盖 ----------
+  // 逐顶点求「到覆盖该高度的碰撞层圆柱表面的最近距离」；> 0.05m 即无碰撞/覆盖不足（可钻进）。
+  const AUD_NB = 16, audItems = [], _av = new T.Vector3(), _am = new T.Matrix4(), _aq = new T.Quaternion(), _as = new T.Vector3();
+  function audFlatInst(o, mtx) {
+    const pa = o.geometry.attributes.position, n = pa.count, flat = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { _av.fromBufferAttribute(pa, i).applyMatrix4(mtx); flat[i*3] = _av.x; flat[i*3+1] = _av.y; flat[i*3+2] = _av.z; }
+    return flat;
+  }
+  function audFlatGroup(o) {
+    const out = []; o.updateMatrixWorld(true);
+    o.traverse(m => {
+      if (!m.isMesh || !m.geometry || !m.geometry.attributes || !m.geometry.attributes.position) return;
+      const pa = m.geometry.attributes.position;
+      for (let i = 0; i < pa.count; i++) { _av.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); out.push(_av.x, _av.y, _av.z); }
+    });
+    return new Float32Array(out);
+  }
+  E.scene.traverse(o => {
+    const eg = o.userData && o.userData.envGlb;
+    if (typeof eg === 'string' && eg.indexOf('reef_rock_') === 0 && o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, _am); _am.decompose(_av, _aq, _as);
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.y), Math.abs(_as.z)) < 0.05) continue;
+        audItems.push({ cls: 'live', kind: eg, zone: o.userData.zone, flat: audFlatInst(o, _am) });
+      }
+    } else if (o.isInstancedMesh && o.material && o.material.name === 'flora_rock') {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, _am); _am.decompose(_av, _aq, _as);
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.y), Math.abs(_as.z)) < 0.05) continue;
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.z)) < 0.5) continue;                 // <0.5m 卵石不计
+        audItems.push({ cls: 'flora', kind: 'flora_rock', zone: o.userData.zone, sc: +Math.max(_as.x, _as.z).toFixed(2), flat: audFlatInst(o, _am) });
+      }
+    } else if (eg === 'rock_a' || eg === 'rock_b') {
+      audItems.push({ cls: 'coral', kind: eg, zone: o.userData.zone, sc: +(o.scale ? o.scale.x : 0).toFixed(2), flat: audFlatGroup(o) });
+    }
+  });
+  function audLayers(s) { return (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }]; }
+  const audBad = [];
+  for (const it of audItems) {
+    const flat = it.flat, n = flat.length / 3;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, mr = 0;
+    for (let i = 0; i < n; i++) { const x = flat[i*3], y = flat[i*3+1], z = flat[i*3+2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    for (let i = 0; i < n; i++) { const r = Math.hypot(flat[i*3] - cx, flat[i*3+2] - cz); if (r > mr) mr = r; }
+    let best = null;
+    for (let si = 0; si < E.solids.length; si++) {
+      const s = E.solids[si], Ls = audLayers(s);
+      if (Math.hypot(s.x - cx, s.z - cz) > mr + (s.r || 0) + 2.5) continue;
+      let deficit = -1e9;
+      for (let i = 0; i < n; i++) {
+        const vx = flat[i*3], vy = flat[i*3+1], vz = flat[i*3+2];
+        let dmin = 1e9;
+        for (let k = 0; k < Ls.length; k++) {
+          const L = Ls[k];
+          if (vy < L.y0 - 0.06 || vy > L.y1 + 0.06) continue;
+          const d = Math.hypot(vx - L.x, vz - L.z) - L.r;
+          if (d < dmin) dmin = d;
+        }
+        if (dmin > deficit) deficit = dmin;
+      }
+      let lo = 1e9, hi = -1e9; for (const L of Ls) { if (L.y0 < lo) lo = L.y0; if (L.y1 > hi) hi = L.y1; }
+      const rec = { si, deficit, topGap: hi - y1, botGap: y0 - lo };
+      rec.score = Math.max(deficit, -rec.topGap, -rec.botGap);
+      if (!best || rec.score < best.score) best = rec;
+    }
+    it.deficit = best ? +best.deficit.toFixed(2) : 99;
+    it.noSolid = !best;
+    it.bad = it.noSolid || best.deficit > 0.05 || best.topGap < -0.05 || best.botGap < -0.05;
+    if (it.bad) audBad.push({ cls: it.cls, kind: it.kind, zone: it.zone, x: +cx.toFixed(1), y: +y0.toFixed(1), z: +cz.toFixed(1), sc: it.sc || 0, deficit: it.deficit, noSolid: it.noSolid });
+  }
+  const audBy = { live: 0, coral: 0, flora: 0 }; for (const it of audItems) audBy[it.cls] = (audBy[it.cls] || 0) + 1;
+  const audit = { total: audItems.length, by: audBy, bad: audBad.length, noSolid: audBad.filter(b => b.noSolid).length, list: audBad.slice(0, 8) };
+
+  // ---------- 1c) 每类代表（flora 中石 / 解锁区 glb coral rock）：本地轮廓剖面 → 世界 slices，供 swim 实测（与生成算法同口径） ----------
+  function audProfLocal(flat) {
+    const n = flat.length / 3;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < n; i++) { const x = flat[i*3], y = flat[i*3+1], z = flat[i*3+2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, span = Math.max(1e-4, y1 - y0), bands = new Array(AUD_NB).fill(0);
+    for (let i = 0; i < n; i++) { let bi = Math.floor((flat[i*3+1] - y0) / span * AUD_NB); bi = bi < 0 ? 0 : bi >= AUD_NB ? AUD_NB - 1 : bi;
+      const r = Math.hypot(flat[i*3] - cx, flat[i*3+2] - cz); if (r > bands[bi]) bands[bi] = r; }
+    for (let b = 0; b < AUD_NB; b++) if (!bands[b]) bands[b] = Math.max(b ? bands[b-1] : 0, b + 1 < AUD_NB ? bands[b+1] : 0);
+    return { cx, cz, y0, y1, span, bands };
+  }
+  function audRk(flatLocal, mtx, rScale, kind, sc) {
+    const pr = audProfLocal(flatLocal), slices = [];
+    for (let bi = 0; bi < AUD_NB; bi++) {
+      if (pr.bands[bi] <= 0) continue;
+      const la = pr.y0 + pr.span * bi / AUD_NB, lb = pr.y0 + pr.span * (bi + 1) / AUD_NB;
+      const a = new T.Vector3(pr.cx, la, pr.cz).applyMatrix4(mtx), b = new T.Vector3(pr.cx, lb, pr.cz).applyMatrix4(mtx);
+      slices.push({ y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), r: pr.bands[bi] * rScale });
+    }
+    const c = new T.Vector3(pr.cx, 0, pr.cz).applyMatrix4(mtx);
+    let maxR = 0, y0 = 1e9, y1 = -1e9; for (const s of slices) { if (s.r > maxR) maxR = s.r; if (s.y0 < y0) y0 = s.y0; if (s.y1 > y1) y1 = s.y1; }
+    return { kind, sc, cx: c.x, cz: c.z, y0, y1, maxR, slices };
+  }
+  const extra = { floraRk: null, coralRk: null, floraSolid: null, coralSolid: null };
+  const _coralCands = [];
+  E.scene.traverse(o => {
+    if (!extra.floraRk && o.isInstancedMesh && o.material && o.material.name === 'flora_rock') {
+      for (let i = 0; i < o.count && !extra.floraRk; i++) {
+        o.getMatrixAt(i, _am); _am.decompose(_av, _aq, _as);
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.y), Math.abs(_as.z)) < 0.05) continue;
+        if (Math.max(Math.abs(_as.x), Math.abs(_as.z)) < 0.5) continue;
+        const pa = o.geometry.attributes.position, lf = new Float32Array(pa.count * 3);
+        for (let k = 0; k < pa.count; k++) { lf[k*3] = pa.getX(k); lf[k*3+1] = pa.getY(k); lf[k*3+2] = pa.getZ(k); }
+        extra.floraRk = audRk(lf, _am, Math.max(Math.abs(_as.x), Math.abs(_as.z)), 'flora_rock', +Math.max(Math.abs(_as.x), Math.abs(_as.z)).toFixed(2));
+      }
+    } else if (o.userData && (o.userData.envGlb === 'rock_a' || o.userData.envGlb === 'rock_b') && (o.userData.zone === 4 || o.userData.zone === 0)) {
+      o.updateMatrixWorld(true);
+      const inv = o.matrixWorld.clone().invert(), lm = new T.Matrix4(), arr = [];
+      o.traverse(m => { if (!m.isMesh || !m.geometry.attributes.position) return; lm.multiplyMatrices(inv, m.matrixWorld);
+        const pa = m.geometry.attributes.position;
+        for (let k = 0; k < pa.count; k++) { _av.fromBufferAttribute(pa, k).applyMatrix4(lm); arr.push(_av.x, _av.y, _av.z); } });
+      const rk = audRk(new Float32Array(arr), o.matrixWorld, o.scale.x, o.userData.envGlb, +o.scale.x.toFixed(2));
+      _coralCands.push(rk);
+    }
+  });
+  _coralCands.sort((a, b) => b.maxR - a.maxR);
+  if (_coralCands.length) extra.coralRk = _coralCands[0];
+  if (extra.coralRk) {
+    for (const s of E.solids) if (s.layers && s.layers.length && Math.abs(s.x - extra.coralRk.cx) < 0.8 && Math.abs(s.z - extra.coralRk.cz) < 0.8) { extra.coralSolid = s; break; }
+  }
+  for (const s of E.solids) if (s.smallKeep) { extra.floraSolid = s; break; }
+  window.__rcp = { rocks, body, measure, swim, pick, E, P, extra, audit };
   return JSON.stringify({ rocks: rocks.length, kinds: Array.from(new Set(rocks.map(r => r.kind))).length,
     withLayers: rocks.filter(r => r.solid && r.solid.layers && r.solid.layers.length).length,
-    groups: rocks.reduce((m, r) => { m[r.grp] = (m[r.grp] || 0) + 1; return m; }, {}) });
+    groups: rocks.reduce((m, r) => { m[r.grp] = (m[r.grp] || 0) + 1; return m; }, {}),
+    audit, extra: { flora: !!extra.floraRk, coral: !!extra.coralRk, coralKind: extra.coralRk ? extra.coralRk.kind : '', coralSolid: !!extra.coralSolid, floraSolid: !!extra.floraSolid } });
 })()"""
 
 ROCK_DESKTOP_JS = r"""(async () => {
@@ -508,8 +635,69 @@ ROCK_DESKTOP_JS = r"""(async () => {
     }
     out.stageRuns[key] = { stage: P.stage, len: +P.len.toFixed(2), rb: +b.rb.toFixed(2), hh: +b.hh.toFixed(2), rocks: idx, runs };
   };
+  // ---------- v5.10：每类实测（传送入石心须被推出）与 dash 撞石防隧穿（子步） ----------
+  const pushOutTest = async (label, s) => {
+    if (!s) return { label, err: 'no solid' };
+    const b = body();
+    const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e8), y1: s.top, r: s.r }];
+    let L = Ls[0]; for (const q of Ls) if (q.r > L.r) L = q;
+    const x = L.x + 0.01, z = L.z + 0.01;
+    const y = Math.min(Math.max((Math.max(L.y0, -1e8) + L.y1) / 2, E.playerMinY(x, z) + b.hh + 0.02), L.y1 + b.hh - 0.05);
+    P.x = x; P.z = z; P.y = y; P.vx = P.vy = P.vz = 0;
+    await sleep(260);
+    let pen = 0;
+    for (const q of Ls) {
+      if (P.y - b.hh >= q.y1 + 0.01 || P.y + b.hh <= q.y0) continue;
+      pen = Math.max(pen, q.r + b.rb - Math.hypot(P.x - q.x, P.z - q.z));
+    }
+    if (P.y - b.hh >= Ls[Ls.length - 1].y1 - 0.01) pen = 0;      // 停在顶面
+    return { label, pen: +Math.max(0, pen).toFixed(2), moved: +Math.hypot(P.x - x, P.z - z).toFixed(2), Lr: +L.r.toFixed(2) };
+  };
+  const dashRun = async (rk, ang, dive, holdMs) => {
+    const b = body(); P.invuln = 1e9; P.xp = 0;
+    const startD = rk.maxR + b.rb + 2.4;
+    const sx = rk.cx + Math.cos(ang) * startD, sz = rk.cz + Math.sin(ang) * startD;
+    let sy = rk.y0 + (rk.y1 - rk.y0) * 0.5;
+    if (dive) sy = rk.y1 + b.hh + 1.8;
+    P.x = sx; P.z = sz; P.y = Math.max(sy, E.playerMinY(sx, sz) + 0.05);
+    P.vx = P.vy = P.vz = 0; P.yaw = Math.atan2(-(rk.cz - P.z), rk.cx - P.x);
+    P.stamina = P.maxStamina; P.dashCd = 0; P.dashT = 0;
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE' }));
+    await sleep(90);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
+    if (dive) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE' }));
+    const t0 = performance.now(), ux = Math.cos(ang), uz = Math.sin(ang);
+    const sub0 = (window.__solSub ? window.__solSub.n : 0);
+    let maxPen = 0, maxAabb = 0, minGap = 1e9, minProj = 1e9, dashed = 0, maxSp = 0, n = 0;
+    while (performance.now() - t0 < holdMs) {
+      if (P.dashCd <= 0 && dashed < 2) { P.stamina = P.maxStamina; E.dash(); dashed++; }
+      await sleep(40);
+      const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh);
+      if (m.pen > maxPen) maxPen = m.pen; if (m.aabbPen > maxAabb) maxAabb = m.aabbPen; if (m.dmin < minGap) minGap = m.dmin;
+      const proj = (P.x - rk.cx) * ux + (P.z - rk.cz) * uz; if (proj < minProj) minProj = proj;
+      maxSp = Math.max(maxSp, Math.hypot(P.vx, P.vy, P.vz)); n++;
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE' }));
+    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), minGap: +minGap.toFixed(2), minProj: +minProj.toFixed(2), dashed, maxSp: +maxSp.toFixed(1), n,
+      subSteps: (window.__solSub ? window.__solSub.n : 0) - sub0 };
+  };
   E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
   await runStage(plan0, [0, 2.0944, 4.1888], 1500, 's0');
+  // ---------- 2a) v5.10 每类抽 1 块（flora 中石 / 解锁区 glb rock_a|b）：游向实测视觉穿透 + 传送到石心须被推出 + stage0 dash ----------
+  {
+    const ex = R.extra || {}, clsRuns = [];
+    if (ex.floraRk) for (const a of [0, 3.1416]) { P.invuln = 1e9; P.xp = 0; clsRuns.push({ cls: 'flora', kind: ex.floraRk.kind, sc: ex.floraRk.sc, dir: a, ...(await swim(ex.floraRk, a, 900)) }); }
+    if (ex.coralRk) for (const a of [0, 2.0944]) { P.invuln = 1e9; P.xp = 0; clsRuns.push({ cls: 'coral', kind: ex.coralRk.kind, sc: ex.coralRk.sc, dir: a, ...(await swim(ex.coralRk, a, 1000)) }); }
+    out.classRuns = clsRuns;
+    out.push0 = [await pushOutTest('live', rocks[plan0[0]].solid), await pushOutTest('coral', ex.coralSolid), await pushOutTest('flora', ex.floraSolid)];
+    const i0 = pick('core', 1)[0], dash = [];
+    dash.push({ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 0, ...(await dashRun(rocks[i0], 0, false, 1500)) });
+    dash.push({ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 2.0944, ...(await dashRun(rocks[i0], 2.0944, false, 1500)) });
+    if (ex.coralRk) dash.push({ stage: P.stage, on: 'coral', kind: ex.coralRk.kind, ang: 0.7, ...(await dashRun(ex.coralRk, 0.7, false, 1500)) });
+    out.dash = dash;
+  }
   // ---------- 2b) 掠食者追猎穿石（stage0 小个体，玩家在石后 +x，掠食者在 -x） ----------
   {
     E.startGame(); await sleep(350); P.invuln = 1e9; P.xp = 0;
@@ -565,6 +753,15 @@ ROCK_DESKTOP_JS = r"""(async () => {
       out.dive = { rock: cand[0].i, maxPen: +maxPen.toFixed(2), minAbove: +minAbove.toFixed(2), y: +P.y.toFixed(2), top: +rk.y1.toFixed(2), hh: +b.hh.toFixed(2) };
     }
   }
+  // ---------- 3b) v5.10 stage14 dash 防隧穿：水平 2 向 + 斜向俯冲（大个体 18.5m/s，单帧位移 ~0.9m） ----------
+  {
+    const dash = out.dash || (out.dash = []);
+    const iC = plan14[plan14.length - 1], iK = plan14[0];
+    const iDive = (out.dive && out.dive.rock !== undefined) ? out.dive.rock : iC;
+    dash.push({ stage: P.stage, on: 'live', kind: rocks[iK].kind, ang: 0, ...(await dashRun(rocks[iK], 0, false, 1600)) });
+    dash.push({ stage: P.stage, on: 'live', kind: rocks[iC].kind, ang: 2.0944, ...(await dashRun(rocks[iC], 2.0944, false, 1600)) });
+    dash.push({ stage: P.stage, on: 'live-dive', kind: rocks[iDive].kind, ang: 0.5, ...(await dashRun(rocks[iDive], 0.5, true, 1500)) });
+  }
   // ---------- 4) glb 珊瑚礁石（rock_a/rock_b）碰撞存在性 ----------
   {
     let n = 0, ok = 0;
@@ -596,10 +793,64 @@ ROCK_MOBILE_JS = r"""(async () => {
     }
     out.stageRuns[key] = { stage: P.stage, len: +P.len.toFixed(2), rb: +b.rb.toFixed(2), hh: +b.hh.toFixed(2), rocks: idx, runs };
   };
+  const pushOutTest = async (label, s) => {
+    if (!s) return { label, err: 'no solid' };
+    const b = body();
+    const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e8), y1: s.top, r: s.r }];
+    let L = Ls[0]; for (const q of Ls) if (q.r > L.r) L = q;
+    const x = L.x + 0.01, z = L.z + 0.01;
+    const y = Math.min(Math.max((Math.max(L.y0, -1e8) + L.y1) / 2, E.playerMinY(x, z) + b.hh + 0.02), L.y1 + b.hh - 0.05);
+    P.x = x; P.z = z; P.y = y; P.vx = P.vy = P.vz = 0;
+    await sleep(260);
+    let pen = 0;
+    for (const q of Ls) {
+      if (P.y - b.hh >= q.y1 + 0.01 || P.y + b.hh <= q.y0) continue;
+      pen = Math.max(pen, q.r + b.rb - Math.hypot(P.x - q.x, P.z - q.z));
+    }
+    if (P.y - b.hh >= Ls[Ls.length - 1].y1 - 0.01) pen = 0;
+    return { label, pen: +Math.max(0, pen).toFixed(2), moved: +Math.hypot(P.x - x, P.z - z).toFixed(2) };
+  };
+  const dashRun = async (rk, ang, holdMs) => {
+    const b = body(); P.invuln = 1e9; P.xp = 0;
+    const startD = rk.maxR + b.rb + 2.4;
+    const sx = rk.cx + Math.cos(ang) * startD, sz = rk.cz + Math.sin(ang) * startD;
+    P.x = sx; P.z = sz; P.y = Math.max(rk.y0 + (rk.y1 - rk.y0) * 0.5, E.playerMinY(sx, sz) + 0.05);
+    P.vx = P.vy = P.vz = 0; P.yaw = Math.atan2(-(rk.cz - P.z), rk.cx - P.x);
+    P.stamina = P.maxStamina; P.dashCd = 0; P.dashT = 0;
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    await sleep(90);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
+    const t0 = performance.now(), sub0 = (window.__solSub ? window.__solSub.n : 0);
+    let maxPen = 0, maxAabb = 0, dashed = 0, maxSp = 0, n = 0;
+    while (performance.now() - t0 < holdMs) {
+      if (P.dashCd <= 0 && dashed < 2) { P.stamina = P.maxStamina; E.dash(); dashed++; }
+      await sleep(40);
+      const m = measure(rk, P.x, P.y, P.z, b.rb, b.hh);
+      if (m.pen > maxPen) maxPen = m.pen; if (m.aabbPen > maxAabb) maxAabb = m.aabbPen;
+      maxSp = Math.max(maxSp, Math.hypot(P.vx, P.vy, P.vz)); n++;
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW' }));
+    return { maxPen: +maxPen.toFixed(2), aabb: +maxAabb.toFixed(2), dashed, maxSp: +maxSp.toFixed(1), n, subSteps: (window.__solSub ? window.__solSub.n : 0) - sub0 };
+  };
   await runStage([...pick('core', 1), ...pick('wreck', 1)], [0, 2.0944], 1400, 's0');
+  // ---------- v5.10 手机：每类抽 1 块实测（flora / glb rock_a|b）+ 传送推出 + stage0 dash ----------
+  {
+    const ex = R.extra || {}, clsRuns = [];
+    if (ex.floraRk) for (const a of [0, 3.1416]) { P.invuln = 1e9; P.xp = 0; clsRuns.push({ cls: 'flora', kind: ex.floraRk.kind, sc: ex.floraRk.sc, dir: a, ...(await swim(ex.floraRk, a, 800)) }); }
+    if (ex.coralRk) for (const a of [0, 2.0944]) { P.invuln = 1e9; P.xp = 0; clsRuns.push({ cls: 'coral', kind: ex.coralRk.kind, sc: ex.coralRk.sc, dir: a, ...(await swim(ex.coralRk, a, 900)) }); }
+    out.classRuns = clsRuns;
+    out.push0 = [await pushOutTest('live', (rocks[pick('core', 1)[0]] || {}).solid), await pushOutTest('coral', ex.coralSolid), await pushOutTest('flora', ex.floraSolid)];
+    const i0 = pick('core', 1)[0];
+    out.dash = [{ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 0, ...(await dashRun(rocks[i0], 0, 1300)) }];
+    if (ex.coralRk) out.dash.push({ stage: P.stage, on: 'coral', kind: ex.coralRk.kind, ang: 0.7, ...(await dashRun(ex.coralRk, 0.7, 1300)) });
+  }
   P.xp = 0;
   while (P.stage < 14) { E.evolve(); await sleep(60); }
   await runStage([...pick('core', 1), ...pick('garden', 1)], [0], 1600, 's14');
+  {
+    const i0 = pick('core', 1)[0];
+    out.dash.push({ stage: P.stage, on: 'live', kind: rocks[i0].kind, ang: 2.0944, ...(await dashRun(rocks[i0], 2.0944, 1500)) });
+  }
   {
     let n = 0, ok = 0;
     E.scene.traverse(o => {
