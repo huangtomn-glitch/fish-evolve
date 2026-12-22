@@ -205,12 +205,12 @@
       "lo_build_uv_s": 0.0,
       "rig_s": 0.0
     },
-    "hi_tris": 11104,
-    "lo_tris": 1540,
-    "lo_verts": 780,
+    "hi_tris": 11744,
+    "lo_tris": 1572,
+    "lo_verts": 796,
     "bbox": {
       "min": [
-        -0.66,
+        -1.46,
         -0.5,
         -0.031
       ],
@@ -220,25 +220,25 @@
         0.06
       ],
       "size": [
-        1.02,
+        1.82,
         1.0,
         0.092
       ]
     },
     "uv_method": "smart_project",
     "slot_faces": {
-      "body": 701,
+      "body": 717,
       "fin": 0,
       "tail": 0,
       "eye": 100,
       "ring": 0
     },
     "bake_s": {
-      "basecolor": 0.8,
-      "roughness": 0.8,
-      "normal": 0.81
+      "basecolor": 0.65,
+      "roughness": 0.64,
+      "normal": 0.66
     },
-    "bake_total_s": 2.41,
+    "bake_total_s": 1.95,
     "normal_strength": 2.0,
     "alpha": {},
     "materials": [
@@ -253,8 +253,8 @@
         "wing_L2": 66,
         "wing_R1": 229,
         "wing_R2": 66,
-        "tail1": 100,
-        "tail2": 80
+        "tail1": 116,
+        "tail2": 96
       }
     },
     "bones": [
@@ -267,11 +267,11 @@
       "tail2"
     ],
     "glb": "stingray.glb",
-    "glb_bytes": 1262340,
+    "glb_bytes": 1139904,
     "textures": {
-      "basecolor": 476887,
-      "normal": 671184,
-      "roughness": 30211
+      "basecolor": 430091,
+      "normal": 591732,
+      "roughness": 31138
     },
     "texture_dims": {
       "basecolor": [
@@ -288,9 +288,9 @@
       ]
     },
     "preview": "stingray_preview.png",
-    "preview_bytes": 608414,
-    "preview_s": 3.03,
-    "total_s": 5.56
+    "preview_bytes": 591794,
+    "preview_s": 3.15,
+    "total_s": 5.4
   },
   "jelly": {
     "species": "jelly",

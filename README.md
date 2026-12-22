@@ -881,3 +881,61 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 幅度重映射让锤头鲨/梭鱼/鲸鲨等原 aK<0.6 的种类摆幅提升到 1.3–2.9×（鲨/金枪/海豚 2.4–2.9×）；河豚/翻车鱼/狮子鱼保持微动。这是满足「尾端 >0.10L」的必要改动，但视觉上鲨鱼/金枪鱼会比 m3「软」很多。
 - 静止时鳍的保底幅度 0.35×（0.019L）与 1.9 rad/s 是折中：只有胸/腹鳍慢扇，背/臀/尾随体波停住。
 - 文件：`fish.js`、`min/fish.js`、`tools/r5_body.py`（新）、`README.md`、`tests/report*.{md,json}`；实拍/数据（`shots2/` 已 gitignore）：`r5_body_t0/t1/t2.png`、`r5_smoke_desktop.png`、`r5_after_desktop.json`、`r5_n2_{before,after}3.json`。
+## r6：按真实物种重做 T1 审核「不符」鱼（P0 4 种 + P1 5 种；分支 fish/r6）
+
+> 只改 Blender 建模脚本与 `assets/fish{, _m, _xs}/*.glb`（三档贴图 + preview 本地重生，`assets/**/*.png` 按 .gitignore 不入库），**未改玩法/数值/UI/`fish.js`/`main.js`/`index.html`**。游戏按 glb `bbox.x` 归一到 `SPECIES.len`，所以下列模型比例变化不改玩法体长。
+
+### 1) 模型改动（`tools/blender/build_fish.py` / `build_fish_more.py` / `build_exotic.py`）
+
+| kind | 真实物种（中文） | 改前 → 改后（模型体深 2H） | 关键改动 |
+|---|---|---|---|
+| `grouper` | 龙胆石斑鱼 *Epinephelus lanceolatus* | 0.43 → **0.268**（H 0.215→0.134） | 全身压瘦（W 0.115→0.082）；头大嘴宽**吻端圆钝**（hprof 头端 0.34→0.42、wprof 0.36→0.44）；**暗灰褐/黑褐底 + 豹纹状大量灰白/浅黄斑点**（底色渐变压暗 + 5 块深云斑 + 两层错位点阵 `dots` 浅斑）；背鳍拆「硬棘部（`fin_rays=11` 棘条纹理、尖端后掠）+ 软条圆鳍」两部留缺刻，胸鳍/尾圆；口部/口腔/尖牙参数随 H 同比缩；6 骨蒙皮 |
+| `golden` | 金鳞鱼 *Holocentrus* sp.（重建） | 0.23 → **0.316**（旧模型是淡水亚洲龙鱼） | 侧扁卵圆高体（W 0.058→0.052、hprof 头深 0.36）+ **大眼**（r 0.022→0.0335）+ 大鳞；**背鳍硬棘部/软条部深缺刻**（两片鳍，缺口 0.04）；**深叉尾** shape [1,0.90,0.46,0.90,1]；**鲜红/橙红底 + 金色光泽**（`hperiod` 细金线 + 金横带 + 浅色/白腹渐变）+ 白梢红鳍；**删掉龙鱼长须**，改为鳃盖后下棘 `extras`（2 根短棘）；无长背/臀鳍 |
+| `angel` | 半环刺盖鱼 *Pomacanthus semicirculatus*（成鱼，重建） | 0.50 → **0.55**（H 0.25→0.275） | 侧扁高体圆盘；**蓝绿背/黄褐腹底 + 体侧 11 条弧形青蓝/黑纹带**（`vband` 青蓝↔黑相间 + `warp` 0.030 起弧）；背/臀鳍长延伸后掠（h 0.165/0.150→0.185/0.175），**圆尾黄尾**（`tail_stops` 黄）；**腹鳍 0.165→0.085 短鳍**（去掉淡水神仙鱼长腹鳍）、去银底四条黑带 |
+| `mahi` | 鲯鳅 *Coryphaena hippurus* | 0.336 → **0.242**（H 0.168→0.121） | 压体深瘦身（W 0.088→0.060）；**前高后细**（hprof 头端 0.34→0.48、尾端 0.16→0.10、峰值仍在中前部）；**长背鳍 0.20…-0.30 → 0.30…-0.325（自头顶到尾）**、长臀鳍 0.00…-0.315；深叉尾/长镰腹鳍保留；蓝背绿侧金腹 + 蓝绿小点（`dots` 改细密） |
+| `butterfly` | 鞍斑蝴蝶鱼 *Chaetodon ephippium* | 0.40 → **0.55**（H 0.200→0.275） | 体盘加高成近圆盘（hprof 更饱圆，背/臀鳍 h 0.080/0.068→0.100/0.086），黄底/眼带/白带/黑鞍斑不动 |
+| `sunfish` | 翻车鲀 *Mola mola* | 0.58 → **0.78**（H 0.290→0.390） | 体盘加高（W 0.078→0.086；背/臀鳍 h 0.260/0.235→0.300/0.275）；**舵鳍 clavus**：旧圆尾 shape [1,0.98,0.92,0.98,1] → **波浪缘** [0.97,0.78,0.92,0.78,0.97]（span 62→78°、R 0.135→0.150） |
+| `tuna` | 蓝鳍金枪鱼 *Thunnus thynnus* | 0.27 → 0.27（不变） | **加离鳍 finlets**：第二背鳍后 5 枚 + 第二臀鳍后 5 枚（背腹成列排到尾柄，第二背/臀略缩：-0.235→-0.195 / -0.245→-0.200） |
+| `shark` | 大白鲨 *Carcharodon carcharias* | 0.31（不变） | **鳃裂 3 → 5**（`gills` 5 个 x 站位 + `gill_span` 0.44） |
+| `whaleshark` | 鲸鲨 *Rhincodon typus* | 0.31（不变） | **鳃裂 3 → 5**（`gills` 5 个 + `gill_span` 0.44） |
+| `hammerhead` | 无沟双髻鲨 *Sphyrna mokarran* | 0.25（不变） | **鳃裂 3 → 5**（`gills` 5 个 + `gill_span` 0.42） |
+| `stingray` | 蓝斑条尾魟 *Taeniura lymma* | 尾长 0.49× → **1.60× 体盘长**（未改 `SPECIES.len`） | 鞭尾自 -0.66 延到 **-1.46**（体盘 x∈[-0.34,0.36] 长 0.70 → 尾伸出 1.12）；尾骨骼 tail1/tail2 同步；模型 bbox.x 1.02→**1.82**（接入按 bbox.x 归一 `st.len`：体盘变小、尾更长） |
+
+共用：`build_fish.apply_feats` 补上 `build_fish_more` 已有的 `dots`（错位圆点阵）/`xperiod`/`hperiod`（周期细线）三种特征（同一实现），龙胆石斑鱼与金鳞鱼才能只靠配置画斑点/金线。preview 相机随体型改：angel cam (1.80,-1.46,0.54)、sunfish cam (2.95,-2.45,0.40)、stingray cam (2.45,-2.72,1.62)/target (-0.52,0,0.02)（原机位加高/加长后会出框）。
+
+### 2) 改前/改后 bbox（`assets/fish/<kind>.glb` POSITION 聚合；高/长 = y/x）与面数
+
+| kind | 改前 bbox (x,y,z) | 改前 高/长 | 改后 bbox (x,y,z) | 改后 高/长 | 低模三角（前→后） | 骨骼 |
+|---|---:|---:|---:|---:|---:|---:|
+| grouper | 0.904, 0.547, 0.362 | 0.605 | 0.904, 0.400, 0.282 | **0.442** | 4612 → 4836 | 6 |
+| golden | 1.092, 0.340, 0.155 | 0.311 | 0.920, 0.514, 0.210 | **0.559** | 4280 → 4376 | 6 |
+| angel | 0.790, 0.748, 0.203 | 0.946 | 0.806, 0.769, 0.214 | 0.954 | 4056 → 4056 | 6 |
+| mahi | 0.936, 0.592, 0.308 | 0.632 | 0.936, 0.479, 0.245 | **0.512** | 4056 → 4056 | 6 |
+| butterfly | 0.855, 0.494, 0.196 | 0.578 | 0.855, 0.660, 0.200 | **0.773**（2H 0.55） | 4056 → 4056 | 6 |
+| sunfish | 0.937, 0.960, 0.225 | 1.025 | 0.950, 1.237, 0.240 | **1.303**（2H 0.78） | 3608 → 3608 | 6 |
+| tuna | 0.877, 0.492, 0.400 | 0.561 | 0.877, 0.492, 0.400 | 0.561 | 4504 → 5880 | 6 |
+| shark | 0.948, 0.520, 0.532 | 0.549 | 0.948, 0.520, 0.532 | 0.549 | 5956 → 5880 | 6 |
+| whaleshark | 0.987, 0.488, 0.506 | 0.494 | 0.987, 0.488, 0.506 | 0.494 | 5876 → 5880 | 6 |
+| hammerhead | 0.980, 0.451, 0.399 | 0.460 | 0.981, 0.451, 0.399 | 0.459 | 5976 → 5880 | 6 |
+| stingray | 1.020, 0.092, 1.000 | 0.090 | **1.820**, 0.092, 1.000 | 0.050 | 1572 → 1572 | 7 |
+
+游戏内 45° 实拍世界包围盒（`tools/r6_species_shots.py` 打印的 `size`，按 `sp.len` 归一后）：grouper 3.638×2.178→3.628×1.591（高/长 0.60→0.44）、golden 4.42×1.37→4.43×2.46（0.31→0.56）、mahi 4.03×2.53→4.03×2.05（0.63→0.51）、butterfly 1.92×1.10→1.92×1.47（0.57→0.77）、sunfish 2.82×2.87→2.82×3.65（1.02→1.30）、stingray 4.23×0.377×4.15→4.22×0.211×2.34。
+
+### 3) 重生与验证
+
+- 重生：`build_fish.py -- grouper angel butterfly tuna shark`、`build_fish_more.py -- golden mahi sunfish whaleshark hammerhead`、`build_exotic.py -- stingray`（全量 1024 贴图/8 采样/32 采样 preview，各 ~4s）；`make_lite_glb.py --kind <11 种>` 生 `assets/fish_m`（512 PNG）、`--size 256 --encode jpeg --out assets/fish_xs` 生 `assets/fish_xs`（256 JPEG）。
+- 静态校验：`check_glb.py assets/fish/*.glb` **34/34 OK**；`make_lite_glb.py --check --all` **34/34**（fish_m 33.9MB）；`--check --all --size 256 --encode jpeg --out assets/fish_xs` **34/34**（fish_xs 11.55MB）。
+- 游戏内实拍：新增 `tools/r6_species_shots.py`（真实 index.html?lite=0 1280×800，ANGLE Metal，前 45° 侧视 az=0.72、按包围盒高/长取景，H.sil 帧差轮廓 + 6×4 色格），11 种 `before/after` 共 22 张 `shots2/r6_<kind>_{before,after}.png`，**零 console/page 报错**（探针原始输出 `shots2/r6_{before,after}_probe.txt`）。轮廓高/长（45° 实拍）b→a：grouper 0.82→0.60、golden 0.44→0.79、mahi 0.85→0.66、butterfly 0.81→1.15、sunfish 1.28→1.66、stingray 0.18→0.14；轮廓内均色 b→a：grouper [90,96,57]→[56,82,72]（黄褐→暗灰褐）、golden [179,155,39]→[195,119,48]（金黄→橙红）、angel [114,150,142]→[28,101,100]（灰白蓝→蓝绿）；tuna/shark/whaleshark/hammerhead 均色高/长不变（只改鳃裂/离鳍）。
+- `tests/run_tests.py --fast`：**28/28 PASS**（含 STATIC-002 fish/fish_m/fish_xs 34/34、STATIC-004 check_glb 34/34、STATIC-006 fish_m、STATIC-016 fish_xs、s2 快速 8 种、j1、rock_collision）。
+
+### 4) 诚实评价与限制
+
+- 龙胆石斑鱼「背鳍硬棘 11 根」用 **硬棘部/软条部两片鳍 + `fin_rays=11` 鳍条纹理**近似，没有做 11 根独立棘条的真实几何（低模预算 6000 面 + 现有鳍是薄片参数化）；豹纹斑点是两层随机 `dots` 点阵（灰白 + 浅黄，非逐斑手工摆放）。
+- 金鳞鱼按 *Holocentrus* 属（大眼、红金、背鳍深缺刻、叉尾）重建，未区分到具体种；鳃盖棘是 2 根短锥管。
+- 半环刺盖鱼按**成鱼**配色（蓝绿底 + 青蓝/黑弧形横带 + 黄尾）重做；幼鱼的白/黄竖带未做；鳃盖后下强棘未单独建模。
+- 鲯鳅只压体深并加长背/臀鳍，未做雄鱼高额隆的性别二态（hprof 头端只抬到 0.48）；背鳍/臀鳍仍是整片薄片，未做鳍条锯齿。
+- 鲨鱼三种加鳃裂后低模触发 `build_object` 的 `Decimate(≤5880)` 保险（shark 5956→5880、whaleshark 5876→5880、hammerhead 5976→5880，均为 5880 面）；鳃裂 5 条是参数化管状，未做鳃裂内壁。
+- 刺鳐按真实（尾长 1.6× 体盘）加尾后 `bbox.x` 1.02→1.82，游戏按 `bbox.x` 归一到 `st.len` → 体盘在屏幕上的比例变小到原来的 56%，这是「只改模型比例、不改玩法 len」的直接结果（`fish.js` 未动）；未加尾刺。
+- 翻车鲀舵鳍波浪缘是 `shape` 5 点三瓣近似（非真实舵鳍的细碎波缘）；金枪鱼尾柄侧突（caudal keel）未做。
+- 未做：红笛鲷/青点鹦嘴鱼/新月锦鱼/青蟹/对虾等 T1 表里的其余「中等不符」项（本轮只按要求做到 P0 + 上列 P1）；`tools/species_audit.py` 的审核表（t1）未重跑（其 2H 取 builder 的 `H`，若要出 r6 复核表可另跑 `python3 tools/species_audit.py --out shots2/r6_species_audit.md`）。
+- 文件：`tools/blender/build_fish.py`、`tools/blender/build_fish_more.py`、`tools/blender/build_exotic.py`、`tools/r6_species_shots.py`（新）、`assets/fish/*.glb`（11）、`assets/fish_m/*.glb`（11）、`assets/fish_xs/*.glb`（11）、`assets/fish/build_report.json`、`assets/fish/build_report_exotic.json`、`tests/report*.{md,json}`、`README.md`；preview/烘焙贴图 33 张（11×3+preview）本地生成（gitignore）；实拍 `shots2/r6_*_{before,after}.png`（gitignore）。
