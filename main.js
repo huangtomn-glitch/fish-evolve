@@ -1008,10 +1008,10 @@ window.DSF = window.DSF || {};
     return true;
   }
 
-  // ---------- 海域分级解锁：区域表 / 当前区域 / 解锁判定 / 软边界 ----------
+  // ---------- 海域分区：rls1 起取消分级解锁，全部区域初始开放（保留分区数据 / 当前海域名 / 小地图着色与名称） ----------
   function zoneList() { return (zones && zones.zones) || (env && env.zones) || null; }
   function zoneNeed(zn) { return ZONE_STAGE[zn.kind] || 0; }
-  function zoneUnlocked(zn) { return player.stage >= zoneNeed(zn); }
+  function zoneUnlocked(zn) { return true; }   // rls1：不再按形态/阶段限制进入任何海域
   function zoneAt(x, z) {        // 包含该点的最小圆（核心珊瑚礁 r30 优先于岩廊 r60 的边缘重叠）
     const zs = zoneList(); if (!zs) return null;
     let best = null;
@@ -1021,14 +1021,8 @@ window.DSF = window.DSF || {};
     }
     return best;
   }
-  function takeNewZoneUnlocks() {   // 进化跨越阈值时调用：返回本次新解锁的海域名并标记已提示
-    const zs = zoneList(); if (!zs) return [];
-    const out = [];
-    for (let i = 0; i < zs.length; i++) {
-      const zn = zs[i], need = zoneNeed(zn);
-      if (need > 0 && player.stage >= need && !zoneSeen[zn.kind]) { zoneSeen[zn.kind] = true; out.push(zn.name); }
-    }
-    return out;
+  function takeNewZoneUnlocks() {   // rls1：全部区域初始开放 → 不再有"新解锁"提示
+    return [];
   }
   function zoneState() {
     const zs = zoneList() || [];
@@ -1053,10 +1047,9 @@ window.DSF = window.DSF || {};
   const STEALTH_BASE_SENSE = 7.2;                           // 掠食者原本的发现距离（未隐蔽）
   const STEALTH_TERRAIN_K = { kelp: 1.8, coral: 1.4, open: 0.9 };   // 隐蔽系数：海藻 ×1.8 / 珊瑚礁石 ×1.4 / 开阔 ×0.9
   const STEALTH_SPEED_LOW = 0.75, STEALTH_SPEED_HIGH = 1.25;  // 被探测距离倍率：静止/低速 ×0.75、中速 ×1.0、高速 ×1.25
-  // ---------- 海域分级解锁（按玩家形态 stage，0 基）：沉船沙地初始、海藻森林 stage≥3、珊瑚花园 stage≥6、深海岩廊 stage≥9 ----------
-  const ZONE_STAGE = { wreck: 0, kelp: 3, coral: 6, canyon: 9, core: 0 };
+  // ---------- 海域分区（rls1：取消分级解锁，全部区域初始开放；保留 ZONE_STAGE 数据且阈值全 0 以便旧探针读取） ----------
+  const ZONE_STAGE = { wreck: 0, kelp: 0, coral: 0, canyon: 0, core: 0 };
   const ZONE_COLOR = { wreck: [222, 170, 102], kelp: [79, 208, 122], coral: [255, 127, 159], canyon: [127, 140, 255], core: [95, 224, 224] };
-  const zoneSeen = {};   // 已提示解锁的海域（每局重置）
   const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, safeT: 0, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Number.isFinite(s.best)) game.best = s.best; } catch (e) { /* ignore */ }
 
@@ -1079,7 +1072,6 @@ window.DSF = window.DSF || {};
     player.biteKick = 0;
     player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
     player._nearLocked = null; player._lockToastT = -99;
-    for (const k in zoneSeen) delete zoneSeen[k];
     if (window.__eco) { window.__eco.npcEat = 0; window.__eco.npcHunts = 0; window.__eco.npcFlee = 0; window.__eco.badTargets = 0; window.__eco.npcEatKinds = {}; }
     if ($('btn-stealth')) $('btn-stealth').classList.remove('on');
     player.stamina = player.maxStamina = 100; player.trailT = 0;
@@ -1549,33 +1541,8 @@ window.DSF = window.DSF || {};
     player.y = clamp(player.y + player.vy * dt, floor, WORLD.yMax - 0.8);
     if (player.y <= floor + 0.01 && player.vy < 0) player.vy = 0;
     if (player.y >= WORLD.yMax - 0.81 && player.vy > 0) player.vy = 0;
-    // 海域分级解锁：未解锁海域用软边界把玩家沿半径推出（不硬墙卡死：切掉朝区域内的速度分量，可沿边滑行）
-    {
-      const zs = zoneList();
-      player._nearLocked = null;
-      if (zs) {
-        let near = null, nd = 1e9;
-        for (let i = 0; i < zs.length; i++) {
-          const zn = zs[i], need = zoneNeed(zn);
-          if (player.stage >= need) continue;
-          const dx = player.x - zn.x, dz = player.z - zn.z, b = zn.r + 1.5, d2 = dx * dx + dz * dz;
-          if (d2 < b * b) {
-            const d = Math.sqrt(d2) || 0.001, ux = dx / d, uz = dz / d;
-            player.x = zn.x + ux * b; player.z = zn.z + uz * b;
-            const vn = player.vx * ux + player.vz * uz;
-            if (vn < 0) { player.vx -= vn * ux; player.vz -= vn * uz; }
-          }
-          const edge = Math.sqrt(d2) - zn.r;   // 到该海域圆边的距离（负 = 在边界缓冲带内）
-          if (edge < 10 && edge < nd) { nd = edge; near = zn; }
-        }
-        player._nearLocked = near;
-        if (near && game.time - (player._lockToastT || -99) > 4) {
-          player._lockToastT = game.time;
-          toast('🔒 ' + near.name + ' · 此海域需进化到第 ' + (zoneNeed(near) + 1) + ' 形态解锁');
-          audio.warn();
-        }
-      }
-    }
+    // rls1：取消海域解锁限制——不再有软边界推出/锁定 toast；保留 _nearLocked 字段（恒 null）供旧探针与内部数据读取
+    player._nearLocked = null;
     // 礁石柱：不能穿过柱芯；躲进石柱后面 → 隐蔽（大鱼看不见你）
     for (const c of covers) {
       if (player.y < c.top - 0.2) {
@@ -1596,7 +1563,7 @@ window.DSF = window.DSF || {};
       const pyaw = player.yaw || 0, phx = Math.cos(pyaw), phz = -Math.sin(pyaw);
       resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);   // v7.0 鼻/尾端点同样不入石
     }
-    // 海域软边界/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
+    // 石体碰撞/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
       const floor2 = playerMinY(player.x, player.z);
       if (player.y < floor2) { player.y = floor2; if (player.vy < 0) player.vy = 0; }
@@ -2190,9 +2157,7 @@ window.DSF = window.DSF || {};
     if (game.evoZoomBase == null) game.evoZoomBase = cam.userDist;
     game.evoZoomT = 1.0;
     ringAt(player.x, player.y, player.z, (player.stage + 1) % STAGE_SEQ.length === 0 ? 0xffd166 : 0x7ff0ff, 7);
-    const newZones = takeNewZoneUnlocks();
-    toast('进化！你现在是 ' + st.name + (newZones.length ? ' · 🌊 解锁海域：' + newZones.join('、') : ''));
-    if (newZones.length) audio.jackpot();
+    toast('进化！你现在是 ' + st.name);
     if (player.stage === STAGE_SEQ.length - 1) {         // 走完 20 形态食物链（虎鲸）：清场庆祝；之后是「远古·XX」继续变大的无尽阶段
       for (const f of fishSys.list.slice()) {
         if (f.state === 'swim' && f.len * f.scale >= player.len * 1.0) { env.bubbleBurst(f.x, f.y, f.z, 10); fishSys.remove(f); }
@@ -2661,11 +2626,8 @@ window.DSF = window.DSF || {};
       const curZ = zoneAt(player.x, player.z);
       zc.innerHTML = '🌊 当前海域：<b>' + (curZ ? curZ.name : '开阔海域') + '</b>';
     }
-    const zl = $('zone-lock'), nearL = player._nearLocked;
-    if (zl) {
-      if (nearL && game.started && player.alive) { zl.textContent = '🔒 ' + nearL.name + ' · 此海域需进化到第 ' + (zoneNeed(nearL) + 1) + ' 形态解锁'; zl.classList.add('show'); }
-      else zl.classList.remove('show');
-    }
+    const zl = $('zone-lock');   // rls1：取消海域解锁 → 锁定提示永不显示
+    if (zl) zl.classList.remove('show');
     const sbtn = $('btn-stealth');
     if (sbtn) { sbtn.classList.toggle('on', !!player.stealth); sbtn.classList.toggle('low', player.stamina < STEALTH_DRAIN); }
     $('eaten').textContent = String(player.eaten);
@@ -2798,35 +2760,22 @@ window.DSF = window.DSF || {};
     // 海域边界（俯视：横向 x，纵向 z）
     mctx.strokeStyle = 'rgba(150,215,235,0.4)'; mctx.lineWidth = 1.5;
     mctx.strokeRect(MX(-wx), MY(-wz), wx * 2 * s, wz * 2 * s);
-    // 海域分区：已解锁 = 各自颜色 + 名称（当前所在区加亮描边）；未解锁 = 灰色虚线 + 🔒 第 N 形态解锁
+    // 海域分区（rls1：全部区域初始开放）—— 各自颜色 + 名称（当前所在区加亮描边），不再有灰色虚线/🔒 标记
     {
       const zs = zoneList();
       const curZ = player.alive ? zoneAt(player.x, player.z) : null;
       if (zs) for (let zi = 0; zi < zs.length; zi++) {
         const zn = zs[zi], cx = MX(zn.x), cy = MY(zn.z), rr = zn.r * s;
         if (cx + rr < 0 || cx - rr > W || cy + rr < 0 || cy - rr > H) continue;
-        const col = ZONE_COLOR[zn.kind] || [160, 200, 220], unlocked = zoneUnlocked(zn), isCur = zn === curZ;
+        const col = ZONE_COLOR[zn.kind] || [160, 200, 220], isCur = zn === curZ;
         mctx.beginPath(); mctx.arc(cx, cy, rr, 0, TAU);
-        if (unlocked) {
-          mctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 0.28 : 0.15) + ')'; mctx.fill();
-          mctx.strokeStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 0.98 : 0.62) + ')'; mctx.lineWidth = isCur ? 2.6 : 1.4; mctx.stroke();
-        } else {
-          mctx.fillStyle = 'rgba(8,14,22,0.5)'; mctx.fill();
-          mctx.setLineDash([5, 4]); mctx.strokeStyle = 'rgba(175,195,210,0.6)'; mctx.lineWidth = 1.4; mctx.stroke(); mctx.setLineDash([]);
-        }
+        mctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 0.28 : 0.15) + ')'; mctx.fill();
+        mctx.strokeStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 0.98 : 0.62) + ')'; mctx.lineWidth = isCur ? 2.6 : 1.4; mctx.stroke();
         mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
-        if (unlocked) {
-          mctx.font = 'bold 15px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-          mctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 1 : 0.85) + ')';
-          mctx.fillText(zn.name, cx, cy - (isCur ? 6 : 0));
-          if (isCur) { mctx.font = 'bold 11px -apple-system, "PingFang SC", sans-serif'; mctx.fillStyle = 'rgba(255,238,180,0.95)'; mctx.fillText('● 当前', cx, cy + 10); }
-        } else {
-          mctx.font = 'bold 13px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-          mctx.fillStyle = 'rgba(205,216,226,0.82)';
-          mctx.fillText('🔒' + zn.name, cx, cy - 6);
-          mctx.font = '11px -apple-system, "PingFang SC", sans-serif';
-          mctx.fillText('第' + (zoneNeed(zn) + 1) + '形态解锁', cx, cy + 10);
-        }
+        mctx.font = 'bold 15px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+        mctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + (isCur ? 1 : 0.85) + ')';
+        mctx.fillText(zn.name, cx, cy - (isCur ? 6 : 0));
+        if (isCur) { mctx.font = 'bold 11px -apple-system, "PingFang SC", sans-serif'; mctx.fillStyle = 'rgba(255,238,180,0.95)'; mctx.fillText('● 当前', cx, cy + 10); }
       }
     }
     // 礁石柱
@@ -3426,7 +3375,6 @@ window.DSF = window.DSF || {};
     LB.bound = true;
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(e); }; };
     on('hud-me', () => lbNameOpen('rename'));
-    on('btn-lb', () => lbOpen());
     on('btn-lb-start', () => lbOpen());
     on('btn-lb-over', () => lbOpen());
     on('lb-close', () => lbClose());
@@ -3610,7 +3558,7 @@ window.DSF = window.DSF || {};
     },
     stealthTerrainAt: (x, z) => stealthTerrainAt(x === undefined ? player.x : x, z === undefined ? player.z : z),
     refreshStealthInfo: (force) => refreshStealthInfo(force),
-    // 海域分级解锁
+    // 海域分区（rls1：全部区域初始开放）
     zoneList: () => zoneList(), zoneAt: (x, z) => zoneAt(x, z), zoneUnlocked: (zn) => zoneUnlocked(zn), zoneNeed: (zn) => zoneNeed(zn),
     zoneState: () => zoneState(), takeNewZoneUnlocks: () => takeNewZoneUnlocks(), ZONE_STAGE: ZONE_STAGE,
     // NPC 互食调试

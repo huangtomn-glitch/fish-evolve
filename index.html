@@ -472,17 +472,7 @@
   #hud-me.off #hud-rank { color: rgba(210, 235, 250, 0.62); text-shadow: none; }
   #hud-me.off #hud-av { filter: saturate(0.3) brightness(0.86); }
 
-  /* 游戏内「🏆 排行榜」：左下角方向键正上方（bottom 锚定 → 任何屏高都不会被状态卡下方的 toast/hint/隐蔽/锁区叠列压到） */
-  #btn-lb { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: 237px; display: inline-flex; align-items: center; gap: 5px;
-    height: 36px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid rgba(255, 218, 140, 0.34); cursor: pointer;
-    color: #ffe9b8; font-family: var(--font); font-size: 12px; font-weight: 700; letter-spacing: 1px;
-    background: linear-gradient(158deg, rgba(64, 98, 118, 0.58) 0%, rgba(10, 34, 52, 0.74) 100%);
-    -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
-    box-shadow: 0 8px 20px rgba(0, 8, 16, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-    transition: transform 0.15s var(--ease), border-color 0.2s ease, filter 0.2s ease; }
-  #btn-lb .ic { font-size: 14px; line-height: 1; }
-  #btn-lb:hover { border-color: rgba(255, 232, 170, 0.62); filter: brightness(1.08); }
-  #btn-lb:active { transform: scale(0.95); }
+  /* rls1：游戏内「🏆 排行榜」按钮（#btn-lb）已移除——排行榜只在开始页/结算面板打开 */
 
   /* 次级按钮（开始页/结算面板/昵称卡） */
   .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 22px; border-radius: 999px; cursor: pointer;
@@ -568,7 +558,6 @@
   @media (max-width: 560px) {
     #hud-me { max-width: calc(50vw - 32px); top: calc(max(12px, env(safe-area-inset-top)) + 48px); height: 26px; font-size: 10px; gap: 4px; padding: 2px 8px 2px 2px; }
     #hud-av { width: 20px; height: 20px; font-size: 10px; }
-    #btn-lb { height: 34px; padding: 0 12px 0 8px; font-size: 11px; }
     .lb-panel { padding: 14px 10px 8px; }
     .lb-title { letter-spacing: 1px; }
     .lb-table { font-size: 11.5px; }
@@ -581,10 +570,6 @@
     .btn-main.over-lb, .over-lb { padding: 10px 16px; }
   }
   @media (max-width: 380px) { #hud-me { max-width: calc(44vw - 20px); } }
-  /* 矮横屏（手机横屏 844×390 等）：状态卡右侧顶部是空区 → 排行榜按钮移到状态卡右边，不挤左列（左列只剩 31px 空隙） */
-  @media (orientation: landscape) and (max-height: 520px) {
-    #btn-lb { left: calc(min(252px, 42vw) + 24px); bottom: auto; top: max(12px, env(safe-area-inset-top)); }
-  }
 </style>
 </head>
 <body>
@@ -645,7 +630,7 @@
     <button id="btn-sound" class="glass-btn" title="声音">🔊</button>
   </div>
   <button id="hud-me" type="button" title="修改昵称（无需密码）"><span id="hud-av">鱼</span><span id="hud-nick">深海旅人</span><span id="hud-rank">未上榜</span></button>
-  <button id="btn-lb" type="button" title="排行榜（无需密码）"><span class="ic">🏆</span><span>排行榜</span></button>
+  <!-- rls1：游戏内不再有排行榜入口（#btn-lb 已移除）；排行榜只在开始页 #btn-lb-start 与结算面板 #btn-lb-over 打开 -->
   <div id="lock-info"></div>
   <div id="hint"><span class="h-wide">▲▼前进后退 ↺↻转向 升降 · 拖动画面也可游 · 点鱼锁定追踪 · 点空白冲刺 · H 隐蔽 · 🎥 切视角</span><span class="h-narrow">拖动画面游 · 点鱼锁定 · 点空白冲刺 · H 隐蔽 · 🎥 视角</span></div>
   <div id="hidden-tag">🫥 隐蔽中 · 体力 -10/s</div>
