@@ -378,8 +378,9 @@ window.DSF = window.DSF || {};
   // 360° 环绕镜头：yaw=水平绕玩家，pitch=俯仰，dist=距离；右键/双指拖动可转视角，鱼游动时镜头缓慢跟到鱼尾后方
   const cam = { yaw: 0, pitch: 0.26, dist: 19, lx: 0, ly: 1.2, lz: 0, manualT: -9, mode: 'follow', foX: 0, foY: 0, foZ: 0, fitM: 0 };   // follow=鱼尾后方的第三人称视角；orbit=固定方位环绕
   // 自适应取景（第三人称追尾）：不再用固定距离——按玩家鱼体高（glb bbox.y × scale，或程序化 parts.H × scale）/体长与当前 FOV 反解相机距离，
-  // 使鱼包围盒占屏幕高度 ≈ CAM_FIT.frac，并把注视点抬到鱼上方使包围盒整体落在屏幕下 1/3（顶边 ≥ CAM_FIT.topY 屏高），不挡画面中心。
-  const CAM_FIT = { frac: 0.25, topY: 0.68, minDist: 3.0, maxDist: 46 };
+  // 使鱼包围盒占屏幕高度 ≈ frac，并把注视点抬到鱼上方使包围盒整体落在屏幕下 1/3（顶边 ≥ topY 屏高），不挡画面中心。
+  // ctrl1：frac 随体长 5m→10m 从 0.25 抬到 0.31（大个体更近更清楚），maxDist 46→42；被 maxDist 夹住时重解抬升，底边留 3% 不出屏、仍在下 2/3（高身型鱼保留 46m）。
+  const CAM_FIT = { frac: 0.25, fracBig: 0.06, bigLen0: 5.0, bigLenSpan: 5.0, topY: 0.68, minDist: 3.0, maxDist: 42, maxDistTall: 46 };
   function fishBodyBox(f) {
     // 返回玩家鱼的静止姿态包围盒（世界尺寸；root.scale 已乘进去）
     let L = 2.5, H = 1.5, W = 0.6;
@@ -396,20 +397,36 @@ window.DSF = window.DSF || {};
   // lift=true（第三人称追尾）：包围盒投影占屏高 frac 且顶边在 topY（整体落在下 1/3）；lift=false（orbit 居中）：占屏高 frac、垂直居中（m=0）。
   function camFit(pitch, fovDeg, box, lift) {
     const t = Math.tan(fovDeg * 3.141592653589793 / 360), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const topNdc = 1 - 2 * CAM_FIT.topY, frac = CAM_FIT.frac;
+    const topNdc = 1 - 2 * CAM_FIT.topY;
+    const bigK = Math.max(0, Math.min(1, (box.L - CAM_FIT.bigLen0) / CAM_FIT.bigLenSpan));
+    const frac = CAM_FIT.frac + CAM_FIT.fracBig * bigK;                 // 0.25（≤5m）→ 0.31（≥10m）
     const hx = box.L * 0.5, hy = box.H * 0.5;
-    let r = box.H * cp / (2 * t * frac) + box.L * 0.5, m = 0;
-    for (let it = 0; it < 6; it++) {
+    const proj = (r, m) => {
       let top = -1e9, bot = 1e9;
       for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
         const x = a ? hx : -hx, y = b ? hy : -hy;
         const nd = (x * sp + y * cp - m) / (t * Math.max(0.25, r + x * cp - y * sp));
         if (nd > top) top = nd; if (nd < bot) bot = nd;
       }
-      r *= (top - bot) * 0.5 / frac;
-      if (lift) m += ((top + bot) * 0.5 - (topNdc - frac)) * t * r;
+      return { top: top, bot: bot };
+    };
+    let r = box.H * cp / (2 * t * frac) + box.L * 0.5, m = 0;
+    for (let it = 0; it < 6; it++) {
+      const tb = proj(r, m);
+      r *= (tb.top - tb.bot) * 0.5 / frac;
+      if (lift) m += ((tb.top + tb.bot) * 0.5 - (topNdc - frac)) * t * r;
     }
-    return { r: Math.max(0.5, r), m: lift ? Math.max(0, m) : 0 };
+    const maxR = (box.H > box.L * 0.8) ? CAM_FIT.maxDistTall : CAM_FIT.maxDist;   // 高身型（翻车鲀 H≈1.3L）：保持原 46m 取景，不因 maxDist 变小而放大
+    if (r > maxR) {
+      // 距离被上限夹住 → 改按实际距离重解注视点抬升：优先顶边 topY，放不下则底边停在下缘 3% 处（留摆动余量：鱼完整在屏、仍处于下 2/3）
+      r = maxR;
+      for (let it = 0; it < 12; it++) {
+        const tb = proj(r, m), hf = (tb.top - tb.bot) * 0.5;
+        const topTgt = Math.max(topNdc, -0.94 + 2 * hf);
+        m += ((tb.top + tb.bot) * 0.5 - (topTgt - hf)) * t * r;
+      }
+    }
+    return { r: Math.max(0.5, r), m: lift ? Math.max(0, m) : 0, frac: frac };
   }
   function camPosUpdate() {
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
@@ -424,7 +441,7 @@ window.DSF = window.DSF || {};
     let plen = 2, pf = null; try { plen = player.len || 2; pf = player.f; } catch (e) {}   // 初始调用时 player 还没定义
     if (pf) {
       const fit = camFit(cam.pitch, camera.fov, fishBodyBox(pf), cam.mode === 'follow');
-      const r = clamp(fit.r, CAM_FIT.minDist, CAM_FIT.maxDist);
+      const r = Math.max(CAM_FIT.minDist, fit.r);
       cam.baseDist = r; cam.fitM = fit.m * (r / fit.r);
     } else {
       const fk = cam.mode === 'follow' ? 0.6 * clamp(0.8 + plen * 0.09, 0.8, 2.4) : 1;   // 开局前（无玩家鱼）：沿用旧取景
@@ -1016,7 +1033,7 @@ window.DSF = window.DSF || {};
   }
   function resetPlayer() {
     player.stage = 0; player.maxHp = STAGES[0].hp; player.hp = player.maxHp;
-    player.x = 0; player.y = 1.6; player.z = 0; player.vx = 0; player.vy = 0; player.vz = 0; player.yaw = 0; player.dir = 1; player.tilt = 0; target.set(0, 1.6, 0); pointer.has = false;
+    player.x = 0; player.y = 1.6; player.z = 0; player.vx = 0; player.vy = 0; player.vz = 0; player.yaw = 0; player.dir = 1; player.tilt = 0; player.turnV = 0; target.set(0, 1.6, 0); pointer.has = false;
     player.eaten = 0; player.xp = 0; player.need = STAGES[0].need; player.invuln = 1.4; player.dashT = 0; player.dashCd = 0;
     player.score = 0; player.alive = true; player.hitFlash = 0; player.bubbleT = 0;
     player.combo = 0; player.comboT = 0; player.bestCombo = 0; player.chomp = 0; player.shieldT = 0; player.frenzyT = 0; player.hidden = false;
@@ -1410,6 +1427,12 @@ window.DSF = window.DSF || {};
     return h * 0.5 * sc;
   }
   // ---------- 玩家移动 ----------
+  // ctrl1：体型相关转向模型（航向由输入主导，不再被速度方向每帧覆盖）
+  //   · ω(len)=5.8→2.8 rad/s（体长 2.5m→9.5m 线性下降，巨型保底 2.8）：180° 约 0.6s（小）~1.2s（巨）
+  //   · 转向角速度一阶加速 τ=0.07→0.13s；松手立即停转（不过冲）；只按 ↺/↻ = 原地转向（不再自动前进）
+  //   · 转向辅助（同时前进）：前进速度上限最多 −22%（满舵），水平速度方向以 1.3ω 抓向航向（尾扫切向）
+  //   · 滑行/松手阻尼随体型收敛（滑行 1.5→2.4/s，非滑行 3.0→3.6/s；小鱼不变）
+  const _yaWrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
   function updatePlayer(dt) {
     const st = STAGES[player.stage];
     const pvx0 = player.x, pvy0 = player.y, pvz0 = player.z;   // 本帧积分前位置 → 礁石碰撞子步重放起点（防冲刺隧穿）
@@ -1417,17 +1440,26 @@ window.DSF = window.DSF || {};
     let ax = 0, ay = 0, az = 0, pd = 99;
     const ky = (keys.u ? 1 : 0) - (keys.d ? 1 : 0);
     const turnIn = (keys.tl ? 1 : 0) - (keys.tr ? 1 : 0);
+    const kbdCtrl = !!(keys.fw || keys.bk || turnIn);          // 键盘方向控制（含转向）：航向由输入主导
+    const sizeK = Math.max(0, Math.min(1, ((player.len || 2.5) - 2.5) / 7.0));
+    const turnOmega = 5.8 - 3.0 * sizeK;                       // 5.8（小）→ 2.8（巨型保底）
+    const turnTau = 0.07 + 0.06 * sizeK;                       // 转向加速时间常数 0.07→0.13s（≤0.25s）
+    if (turnIn) {
+      const want = turnIn * turnOmega, tv = player.turnV || 0;
+      player.turnV = tv + (want - tv) * (1 - Math.exp(-dt / turnTau));
+      player.yaw = (player.yaw || 0) + player.turnV * dt;
+    } else player.turnV = 0;                                   // 松手即停转（不过冲）
+    const turnMag = Math.min(1, Math.abs(player.turnV || 0) / turnOmega);
     const pActive = pointer.has && (pointer.down || performance.now() - pointer.lastMove < 700);
     if (coastT > 0 && (pActive || keys.fw || keys.bk || keys.tl || keys.tr || keys.u || keys.d || lock)) coastT = 0;   // 有输入立即结束滑行
     const coasting = coastT > 0;
     if (coastT > 0) coastT = Math.max(0, coastT - dt);
     const cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
-    if (turnIn) player.yaw = (player.yaw || 0) + turnIn * 2.4 * dt;          // ↺↻ 平滑转鱼头朝向
     const hx = Math.cos(player.yaw || 0), hz = -Math.sin(player.yaw || 0);
-    if (keys.fw || keys.bk || turnIn) {
-      // ▲▼ 沿鱼头方向前进/后退；↺↻ 转向时自动前进；同时按 Q/E 可斜升斜降
-      const fw = keys.bk && !keys.fw ? -0.65 : 1;
-      ax = hx * fw; az = hz * fw; ay = ky * 0.8;
+    if (kbdCtrl) {
+      // ▲▼ 沿鱼头方向前进/后退（只按 ↺/↻ = 原地转向）；同时按 Q/E 可斜升斜降
+      const fwdIn = (keys.fw || keys.bk) ? (keys.bk && !keys.fw ? -0.65 : 1) : 0;
+      ax = hx * fwdIn; az = hz * fwdIn; ay = ky * 0.8;
       const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
     } else if (ky) {
       ay = ky;                                                              // 只按升降 = 原地升/降
@@ -1448,11 +1480,28 @@ window.DSF = window.DSF || {};
     const acc = (30 + boost * 80) * (st.speed / 7.4);
     player.vx += ax * acc * dt; player.vy += ay * acc * dt; player.vz += az * acc * dt;
     const closeK = (pd < 1.8 || lock) ? Math.max(0, 1 - pd / (lock ? 2.6 : 1.8)) : 0;
-    const drag = Math.exp(-((coasting ? 1.5 : 3.0) + closeK * 9) * dt);   // 滑行中阻力更小（缓降约 0.7s 衰减到 1/3）
+    const dragBase = coasting ? 1.5 + 0.9 * sizeK : 3.0 + 0.6 * sizeK;
+    const drag = Math.exp(-(dragBase + closeK * 9) * dt);                  // 滑行中阻力更小（小鱼 1.5/3.0 不变；大个体收敛更快）
     player.vx *= drag; player.vy *= drag; player.vz *= drag;
     const maxv = st.speed * (player.dashT > 0 ? 2.15 : (player.frenzyT > 0 ? 1.18 : 1));
+    // 转向辅助：前进中转向 → 前进速度上限降 15–25%（满舵 22%），水平速度方向以 1.3ω 抓向航向（尾扫切向）
+    const thrustOn = kbdCtrl && (keys.fw || keys.bk) && !(keys.bk && !keys.fw);
+    const maxvEff = (thrustOn && turnMag > 0.05) ? maxv * (1 - 0.22 * turnMag) : maxv;
     const sp = Math.hypot(player.vx, player.vy, player.vz);
-    if (sp > maxv) { const k = maxv / sp; player.vx *= k; player.vy *= k; player.vz *= k; }
+    if (sp > maxvEff) { const k = maxvEff / sp; player.vx *= k; player.vy *= k; player.vz *= k; }
+    if (kbdCtrl && !(keys.bk && !keys.fw)) {
+      const hs = Math.hypot(player.vx, player.vz);
+      if (hs > 0.25) {
+        const curA = Math.atan2(-player.vz, player.vx);
+        const diff = _yaWrap((player.yaw || 0) - curA);
+        if (Math.abs(diff) < 2.0) {
+          const grip = turnOmega * (0.35 + 0.95 * turnMag);               // 直行 0.35ω 对齐；满舵 1.3ω 抓地
+          const stepA = Math.min(Math.abs(diff), grip * dt) * (diff >= 0 ? 1 : -1);
+          const na = curA + stepA;
+          player.vx = Math.cos(na) * hs; player.vz = -Math.sin(na) * hs;
+        }
+      }
+    }
     // 立体边界：前后左右上下都是实的（海床由 seabedY 决定，海面 yMax）
     player.x = clamp(player.x + player.vx * dt, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
     player.z = clamp(player.z + player.vz * dt, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
@@ -1532,7 +1581,13 @@ window.DSF = window.DSF || {};
     if (player.invuln > 0) player.invuln -= dt;
     if (player.hitFlash > 0) player.hitFlash -= dt;
     const horiz = Math.hypot(player.vx, player.vz);
-    if (horiz > 0.7) { player.dir = player.vx >= 0 ? 1 : -1; player.yaw = Math.atan2(-player.vz, player.vx); }
+    if (horiz > 0.7) player.dir = player.vx >= 0 ? 1 : -1;
+    if (!kbdCtrl && horiz > 0.7) {
+      // 非键盘航向控制（鼠标/触摸/锁定/纯升降/松手滑行）：沿用旧行为，鱼头跟速度方向；倒退滑行（速度与朝向相反）不回写，避免松手后掉头
+      const velYaw = Math.atan2(-player.vz, player.vx);
+      const followVel = pActive || !!ky || !!(lock && lock.state === 'swim') || Math.abs(_yaWrap(velYaw - (player.yaw || 0))) < Math.PI * 0.5;
+      if (followVel) player.yaw = velYaw;
+    }
     // v6.6：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
     // v6.6：用「渲染朝向」= yaw + 摆头 ±0.07rad（root.rotation.y 同款）核对：大个体 5m 半长 × 0.07rad ≈ 0.35m 摆头位移，按逻辑 yaw 核对会漏
     {
@@ -2883,7 +2938,8 @@ window.DSF = window.DSF || {};
       if (cam.mode === 'follow' && game.started && player.alive && T - cam.manualT > 1.2) {
         const want = (player.yaw || 0) - Math.PI / 2;          // 镜头摆在鱼尾正后方，看向鱼头方向
         let d = want - cam.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-        cam.yaw += d * Math.min(1, dt * 3.2);
+        const followK = 3.2 + 1.8 * Math.max(0, Math.min(1, ((player.len || 2.5) - 5.0) / 5.0));   // ctrl1：大个体镜头追上更快（3.2→5.0/s），转向不显迟钝
+        cam.yaw += d * Math.min(1, dt * followK);
       }
       if (game.evoZoomT > 0) {
         // 进化短促拉近：1 秒内按 sin 脉冲只缩 cam.userDist（不改 FOV、不抖屏、不扭曲），结束原样回弹
@@ -2899,7 +2955,7 @@ window.DSF = window.DSF || {};
       let fitR = 0, fitM = 0;
       if (pf) {
         const fit = camFit(cam.pitch, camera.fov, fishBodyBox(pf), cam.mode === 'follow');
-        fitR = clamp(fit.r, CAM_FIT.minDist, CAM_FIT.maxDist); fitM = fit.m * (fitR / fit.r);
+        fitR = Math.max(CAM_FIT.minDist, fit.r); fitM = fit.m * (fitR / fit.r);
         cam.baseDist = fitR;
       }
       cam.dist += ((cam.baseDist || cam.dist) * cam.userDist - cam.dist) * Math.min(1, dt * 8);
