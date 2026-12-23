@@ -374,6 +374,16 @@
       "id": "LB-003", "title": "排行榜离线回退（桌面/手机，API 端口不通）：仍可登记与开局→结算显示「离线·已保存本机」→排行榜展示本机榜（自己+历史、高亮、注明离线、体长榜可切）→零报错", "category": "leaderboard", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "lb_ui", "section": "lb_offline"}, "fast": true,
       "expectation": "?lb=http://127.0.0.1:59987/...（无监听）→ 登记卡照常出现并保存 离线测试员#404；开局成功、不阻塞；HUD 昵称胶囊显示「离线」(off 样式)、0 重叠、scrollW≤vw；模拟死亡（2,468 分）→ 结算显示 📴 离线·成绩已保存到本机·历史最高 2,468、hist=1、lastSubmit=null、state.status=offline；游戏内 🏆 按钮打开面板 → 状态含「离线」、本机榜 1 行=离线测试员#404 2,468（me 高亮 index 0）、体长榜可切、面板在视口内、0 重叠、scrollW≤vw；零 console/page 报错"
+    },
+    {
+      "id": "GP-004", "title": "每日任务（桌面 1280×800 / 手机 390×844）：按本地日期 seed 抽 3 个（同日稳定、刷新不变）→真实吃鱼/冲刺距离/换海域/隐蔽甩掉掠食者推进进度→完成即 +300~800 分与 +1 经验（toast / ✓ 完成 / 计数）→2.6s 自动补当日池下一个→跨日（旧日期存档）重置 3 个→localStorage 持久化；文案不剧透", "category": "goals", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "gp_goals", "section": "gp_daily"}, "fast": true,
+      "expectation": "全新 profile：date==本地今日、slots=plan(today) 前 3 个（12 任务池，奖励 300~800）、serial=3、prog=0；plan 同日稳定/同池置换/跨日不同；HUD 右上「今日任务」3 行（0/目标），桌面默认展开、手机默认折叠（▸/aria=false），scrollW≤vw；任务/成就文案不含下一形态名（顶级掠食者三项世界掠食者除外）与「→ / 下一形态 / 解锁能力 / 路线 / ？？？」；开始页 #btn-ach-start 可见、#hud 内无成就按钮；刷新后 slots 不变。桌面：存档改为 2020-01-01 后刷新→重置为今日 3 个新任务（doneCount=0/kinds/zones 清空）；开局 setSlots[evolve2,eat15,combo5]：1 次进化→prog 1；第 2 次→✓ 完成、+500 分 +1 经验（xp=1、stage 2、分 +900）、toast「✅ 今日任务完成：完成 2 次进化 · +500 分 · +1 经验」、HUD 行「✓ 完成」/计数 ✓1、已落盘；等 2.9s→槽位自动补为 list[3]（serial=4）；连吞 5 条（真实 eatFish）→连击 ×5→combo5 完成（+350 分）且 eat15 进度 5/15、doneCount=2；3 次真实冲刺（按 W + dash）→dash300 进度 ≥3m；进化 9 次后传送到 5 个海域中心→zones3 完成、成就 zones5 解锁；localStorage slots/zones 落盘、刷新后 doneCount=2 且 zones≥5。桌面+手机：spawn 大白鲨→追猎→开隐蔽并拉开→2.5s SEARCH 结束→甩掉 2 次→dodge2/sneak2 均完成（第二次 +1150 分 +2 经验、toast +700 分 +1 经验、HUD 两行 ✓ 完成）；零 console/page 报错"
+    },
+    {
+      "id": "GP-005", "title": "成就（桌面全量 / 手机面板·HUD·横幅）：16 个长期目标真实触发（吃 10 条 / 形态 5·10·15·20 / 单局 1000·5000 / 10 种鱼 / 无伤三连·受伤清零 / 甩掉 10 次 / 冲刺 100 / 顶级掠食者 / 踏遍五海）→横幅 + 存档→开始页与结算面板入口（游戏内无按钮）→面板已解锁/未解锁进度→刷新持久化", "category": "goals", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "gp_goals", "section": "gp_ach"}, "fast": true,
+      "expectation": "全新 profile：开始页「🏅 成就 0/16」可见且在视口内；点开面板 16 项 /「已解锁 0 / 16」/ 面板在视口内 / 不横向滚动；Esc 关闭；#hud 内无成就按钮；初始不写 fish_evo.ach.v1；开局今日任务桌面展开、手机折叠，强制显示 #hud-me/#lock-info 后 HUD 全部块 0 重叠、0 出屏、scrollW≤vw。桌面全量：吃 10 条同种虾（真实 eatFish）→#ach-banner「成就解锁 大快朵颐」显示、state 与 localStorage 记录 eat10，2.9s 后横幅自动收起且队列清空；进化到形态 5→stage5 且无伤三连 clean3 解锁（cleanCur≥3），被咬一次→cleanCur=0、cleanBest 保留；吃 10 种不同鱼→sp10；吃虎鲸→apex；设 5000 分再吃 1 条→score1000+score5000；冲刺 100 次→dash100；把 dodges 置 9 后真实甩掉 1 次掠食者→dodge10；进化到形态 20→stage15+stage20；一局内到过 5 区→zones5；共 13 项（未解锁 eat100/sp20/sp34）。E.showOver→结算面板有「🏅 成就 13/16」按钮→点开面板 16 项 / 13 项高亮 /「已解锁 13 / 16」/ 未解锁进度 22/100、11/20、11/34 / 面板视口内 / 无横向滚动；✕ 与点遮罩都能关闭；刷新后 13 项成就、eaten=22、dashes≥100、dodges≥10、maxStage=20、scoreBest≥5000、sp=11、flags.apex/zones5=1 全在，按钮 13/16。手机：开始页/结算面板 16 项 1 列、无横向滚动、视口内；今日任务默认折叠（0 行可见）→点标题展开 3 行并记住 fold=0，折叠/展开两种状态 HUD 均 0 重叠 / 0 出屏 / scrollW≤vw；5 次进化→横幅「站稳脚跟」在 390×844 视口内并自动收起、解锁 stage5+clean3、面板「已解锁 2 / 16」；零 console/page 报错"
     }
   ]
 }

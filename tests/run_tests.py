@@ -1057,6 +1057,10 @@ def _probe_eval(case, res):
         return _lb_login_eval(res)
     if sec == "lb_offline":
         return _lb_offline_eval(res)
+    if sec == "gp_daily":
+        return _gp_daily_eval(res)
+    if sec == "gp_ach":
+        return _gp_ach_eval(res)
     if sec == "shaft_black":
         s = res or {}
         n = s.get("black")
@@ -1800,6 +1804,302 @@ def _lb_offline_eval(res):
     if fails:
         ev += " | FAIL: " + format_fails(fails)
     return ok, trunc(ev, 1800)
+
+
+GP_ACH_ALL = ["eat10", "eat100", "stage5", "stage10", "stage15", "stage20", "score1000", "score5000",
+              "sp10", "sp20", "sp34", "clean3", "dodge10", "dash100", "apex", "zones5"]
+GP_ACH_13 = [x for x in GP_ACH_ALL if x not in ("eat100", "sp20", "sp34")]
+
+
+def _gp_daily_eval(res):
+    """GP-004：每日任务生成（按日 seed 稳定）/ 进度（真实吃鱼·冲刺距离·海域·甩掉掠食者）/ 完成奖励（+分 +1 经验）/
+    自动补位 / 跨日重置 / localStorage 持久化；桌面全量 + 手机（生成/持久化/掠食者钩子）。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("daily") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"{dev} probe err={str(d.get('err'))[:160]}")
+            continue
+        if d.get("boot") is not True or d.get("boot2") is not True:
+            fails.append(f"{dev} boot timeout ({d.get('boot')}/{d.get('boot2')})")
+        s = d.get("start") or {}
+        if not (s.get("date") == s.get("today") and len(s.get("slots") or []) == 3):
+            fails.append(f"{dev} 今日任务生成 date={s.get('date')} today={s.get('today')} slots={s.get('slots')}")
+        if not (s.get("planStable") and s.get("planPerm") and (s.get("planVaries") or 0) >= 1):
+            fails.append(f"{dev} 日期 seed 不稳定 stable={s.get('planStable')} perm={s.get('planPerm')} varies={s.get('planVaries')}")
+        if not (s.get("poolN") == 12 and s.get("poolMin") == 300 and s.get("poolMax") == 800):
+            fails.append(f"{dev} 任务池 poolN={s.get('poolN')} 奖励 {s.get('poolMin')}~{s.get('poolMax')}")
+        if not (s.get("serial") == 3 and s.get("saved") and s.get("doneCount") == 0 and (s.get("progs") or [1]) == [0, 0, 0]):
+            fails.append(f"{dev} 初始存档 serial={s.get('serial')} saved={s.get('saved')} doneCount={s.get('doneCount')} progs={s.get('progs')}")
+        if not (s.get("folded") is (dev == "mobile") and s.get("foldArrow") == ("▸" if dev == "mobile" else "▾")
+                and s.get("ariaExp") == ("false" if dev == "mobile" else "true")):
+            fails.append(f"{dev} 折叠默认 folded={s.get('folded')} arrow={s.get('foldArrow')} aria={s.get('ariaExp')}")
+        if not (s.get("hdr") and "今日任务" in s.get("hdr") and len(s.get("rows") or []) == 3 and all("/" in r for r in s.get("rows") or [])):
+            fails.append(f"{dev} 今日任务 HUD 标题/3 行 rows={s.get('rows')} hdr={s.get('hdr')}")
+        cp = s.get("copy") or {}
+        if cp.get("spoilerHits") or cp.get("routeHits"):
+            fails.append(f"{dev} 文案剧透 spoiler={cp.get('spoilerHits')} route={cp.get('routeHits')}")
+        if not (s.get("defsN") == 16 and s.get("achHidden") and s.get("btnAchStartVis") and s.get("btnLbStartVis")
+                and s.get("btnAchOverHidden") and s.get("achInHud") == 0 and (s.get("btnAchStart") or "").find("成就") >= 0
+                and s.get("scrollW", 9999) <= s.get("vw", 0)):
+            fails.append(f"{dev} 开始页成就入口 btn={s.get('btnAchStart')} vis={s.get('btnAchStartVis')}/{s.get('btnLbStartVis')} "
+                         f"overHidden={s.get('btnAchOverHidden')} achInHud={s.get('achInHud')} scrollW={s.get('scrollW')}/{s.get('vw')}")
+        r1 = d.get("reload1") or {}
+        if not (r1.get("date") == s.get("today") and r1.get("slots") == s.get("slots") and (r1.get("progs") or [1]) == [0, 0, 0]
+                and r1.get("done") == [False, False, False] and r1.get("serial") == 3 and r1.get("saved")):
+            fails.append(f"{dev} 刷新后任务不稳定 slots={r1.get('slots')} vs {s.get('slots')} progs={r1.get('progs')}")
+        dg = d.get("dodge") or {}
+        lg = dg.get("log") or []
+        if len(lg) != 2 or not all(x.get("got") and x.get("sawChase") for x in lg):
+            fails.append(f"{dev} 掠食者甩掉未触发 {str(lg)[:260]}")
+        else:
+            a, b = lg[0], lg[1]
+            sm = {x["id"]: x for x in (b.get("slots") or [])}
+            if not (sm.get("dodge2", {}).get("done") and sm.get("sneak2", {}).get("done")
+                    and b.get("doneCount", 0) >= 2 and b.get("dScore") == 1150 and b.get("dXp") == 2
+                    and a.get("dScore") == 0 and a.get("dXp") == 0):
+                fails.append(f"{dev} 甩掉/隐蔽任务完成/奖励 {str(b)[:300]}")
+            if "今日任务完成" not in str(b.get("toast")) or "+700 分" not in str(b.get("toast")) or "+1 经验" not in str(b.get("toast")):
+                fails.append(f"{dev} 任务完成 toast={b.get('toast')}")
+            if not (len(b.get("rows") or []) == 3 and "✓ 完成" in (b.get("rows") or ["", "", ""])[0] and "✓ 完成" in (b.get("rows") or ["", "", ""])[1]):
+                fails.append(f"{dev} HUD 行未显示完成 rows={b.get('rows')}")
+        fn = dg.get("final") or {}
+        if fn.get("dodges") != (dg.get("dodges0", 0) + 2):
+            fails.append(f"{dev} dodges 累计={fn.get('dodges')}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(f"{dev}: 今日 3 任务 {s.get('slots')}（同日 plan 稳定/跨日变化）；刷新稳定；甩掉掠食者×2 → dodge2+sneak2 完成 (+1150 分 / +2 经验)")
+    # ---- 桌面全量：跨日重置 / 进度 / 完成奖励 / 自动补位 / 持久化 ----
+    dd = (res.get("daily") or {}).get("desktop") or {}
+    if dd.get("err"):
+        fails.append("desktop err=" + str(dd.get("err"))[:120])
+    else:
+        roll = dd.get("rollover") or {}
+        if not (roll.get("date") == roll.get("date") and roll.get("date") != "2020-01-01" and len(roll.get("slots") or []) == 3
+                and (roll.get("done") or [True]) == [False, False, False] and (roll.get("progs") or [1]) == [0, 0, 0]
+                and roll.get("doneCount") == 0 and roll.get("kinds") == [] and roll.get("zones") == []
+                and roll.get("serial") == 3 and roll.get("saved")):
+            fails.append(f"跨日未重置 {str(roll)[:260]}")
+        fl = dd.get("flow") or {}
+        s0 = fl.get("s0") or {}
+        a1, a2, a3, a4, a5, a6 = (fl.get(k) or {} for k in ("a1", "a2", "a3", "a4", "a5", "a6"))
+        if not (a1.get("prog") == 1 and a1.get("done") is False and a1.get("stage") == 1 and a1.get("score") == (s0.get("score", 0) + 200)):
+            fails.append(f"进化进度 {str(a1)[:200]}")
+        if not (a2.get("done") is True and a2.get("prog") == 2 and a2.get("xp") == 1 and a2.get("stage") == 2
+                and a2.get("score") == (s0.get("score", 0) + 900) and a2.get("doneCount") == 1 and a2.get("saved")):
+            fails.append(f"完成奖励（2 次进化→+500 分 +1 经验）{str(a2)[:260]}")
+        t2 = str(a2.get("toast"))
+        if not (a2.get("toastShow") and "今日任务完成" in t2 and "完成 2 次进化" in t2 and "+500 分" in t2 and "+1 经验" in t2):
+            fails.append(f"完成 toast={t2}")
+        if not (len(a2.get("rows") or []) == 3 and "✓ 完成" in (a2.get("rows") or ["", "", ""])[0] and a2.get("hdrCount") == "✓1"):
+            fails.append(f"HUD 完成行/计数 rows={a2.get('rows')} hdr={a2.get('hdrCount')}")
+        r3 = a3.get("slots") or []
+        if not (len(r3) == 3 and r3[0].get("id") == a3.get("refillId") and r3[0].get("done") is False and r3[0].get("prog") == 0 and a3.get("serial") == 4):
+            fails.append(f"完成自动补位 {str(a3)[:220]}")
+        sl4 = {x["id"]: x for x in (a4.get("slots") or [])}
+        if not (a4.get("combo") == 5 and sl4.get("combo5", {}).get("done") is True and sl4.get("eat15", {}).get("prog") == 5
+                and a4.get("doneCount") == 2 and a4.get("eatenAch") == 5):
+            fails.append(f"连击任务/吃鱼进度 {str(a4)[:260]}")
+        if not (len(a4.get("rows") or []) == 3 and "✓ 完成" in (a4.get("rows") or ["", "", ""])[2] and "5/15" in (a4.get("rows") or ["", "", ""])[1]):
+            fails.append(f"连击/吃鱼 HUD 行 rows={a4.get('rows')}")
+        if not (isinstance(a5.get("dashProg"), (int, float)) and a5.get("dashProg") >= 3 and a5.get("dashes", 0) >= 3):
+            fails.append(f"冲刺距离任务 dashProg={a5.get('dashProg')} dashes={a5.get('dashes')}")
+        if not (a6.get("zonesProg") == 3 and a6.get("zonesDone") is True and a6.get("z5") is True and "zones5" in (a6.get("unlocked") or [])):
+            fails.append(f"海域任务 {str(a6)[:220]}")
+        if not (fl.get("zones") == ["wreck", "kelp", "coral", "canyon", "core"] or len(set(fl.get("zones") or [])) == 5):
+            fails.append(f"海域列表 {fl.get('zones')}")
+        sv = a6.get("savedSlots") or []
+        if not (len(sv) == 3 and sv[1].get("done") is True and abs(float(sv[1].get("prog") or 0) - 3) < 0.01):
+            fails.append(f"localStorage 未落盘 {str(sv)[:180]}")
+        r2 = dd.get("reload2") or {}
+        r2ids = r2.get("slots") or []
+        if not (r2.get("date") == r2.get("date") and r2.get("doneCount") == 1 and len(r2.get("zones") or []) >= 5 and "shrimp" in (r2.get("kinds") or [])
+                and len(r2ids) == 3 and len(set(r2ids)) == 3 and abs(float((r2.get("progs") or [0])[0] or 0) - float(a5.get("dashProg") or 0)) < 0.2
+                and r2.get("saved")):
+            fails.append(f"刷新后进度/补位/去重丢失 {str(r2)[:300]}")
+        if fl.get("errs"):
+            fails.append(f"flow 页面错误 {str(fl.get('errs')[:2])[:160]}")
+        evs.append(f"desktop 全量：跨日重置(旧 2020-01-01 → 今日 3 新任务)；2 次进化→完成 +500 分 +1 经验 xp={a2.get('xp')} 分={a2.get('score')}；"
+                   f"2.9s 后自动补位 {a3.get('refillId')}；5 连吞→combo5 完成并 +350 分/吃鱼 5/15；3 次冲刺→{round(float(a5.get('dashProg') or 0), 1)}m；"
+                   f"遍历 5 区→zones3 完成 + 成就 zones5；刷新后 doneCount={r2.get('doneCount')} zones={len(r2.get('zones') or [])} slots={r2ids}（完成槽自动补位且不重复）")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:3]))
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2400)
+
+
+def _gp_ach_eval(res):
+    """GP-005：成就真实触发（吃 10 / 形态 5·10·15·20 / 单局 1000·5000 / 10 种鱼 / 无伤三连 / 甩掉 10 次 / 冲刺 100 / 顶级掠食者 / 踏遍五海）、
+    横幅、累计 localStorage、开始页+结算面板入口、游戏内无按钮、HUD 不重叠（桌面 1280×800 / 手机 390×844）。"""
+    fails, evs = [], []
+
+    def _hud_ok(h, tag):
+        if h.get("overlaps") or h.get("outOfView") or h.get("scrollW", 9999) > h.get("vw", 0):
+            fails.append(f"{tag} HUD 重叠/溢出 overlaps={h.get('overlaps')} out={h.get('outOfView')} scrollW={h.get('scrollW')}/{h.get('vw')}")
+        if "daily" not in (h.get("rects") or {}):
+            fails.append(f"{tag} 今日任务不可见 {list((h.get('rects') or {}).keys())}")
+        return h
+
+    for dev in ("desktop", "mobile"):
+        d = (res.get("ach") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"{dev} probe err={str(d.get('err'))[:160]}")
+            continue
+        if d.get("boot") is not True:
+            fails.append(f"{dev} boot timeout")
+        st = d.get("start") or {}
+        p0 = st.get("panel0") or {}
+        if not (st.get("achHidden0") is True and p0.get("visible") is True and p0.get("items") == 16 and p0.get("onItems") == 0
+                and p0.get("progress") == "已解锁 0 / 16" and p0.get("inView") is True and p0.get("scrollW", 9999) <= p0.get("vw", 0)
+                and (p0.get("scroll") or {}).get("sw", 9999) <= (p0.get("scroll") or {}).get("cw", 0) + 1):
+            fails.append(f"{dev} 开始页成就面板 {str(p0)[:300]}")
+        sb = st.get("startBtn") or {}
+        if not (sb.get("vis") and sb.get("inView") and "成就" in str(sb.get("text")) and "0/16" in str(sb.get("text")) and sb.get("scrollW", 9999) <= sb.get("vw", 0)):
+            fails.append(f"{dev} 开始页成就按钮 {sb}")
+        if st.get("achInHudBtn") != 0:
+            fails.append(f"{dev} 游戏内出现了成就按钮 achInHudBtn={st.get('achInHudBtn')}")
+        if not (st.get("state0") or {}).get("saved") is False:
+            fails.append(f"{dev} 初始不应写 ach 存档 {st.get('state0')}")
+        if st.get("closedEsc") is not True:
+            fails.append(f"{dev} Esc 未关闭成就面板")
+        if st.get("hudFolded") is not (dev == "mobile"):
+            fails.append(f"{dev} 今日任务默认折叠={st.get('hudFolded')}")
+        if not (st.get("started") and st.get("dailyRows") == 3 and "今日任务" in str(st.get("dailyHead"))):
+            fails.append(f"{dev} 开局今日任务 HUD rows={st.get('dailyRows')} head={st.get('dailyHead')}")
+        h = _hud_ok(st.get("hud") or {}, dev)
+        if st.get("errs"):
+            fails.append(f"{dev} start 页面错误 {str(st.get('errs')[:2])[:160]}")
+        evs.append(f"{dev}: 开始页「{sb.get('text')}」→ 面板 16 项 / 已解锁 0 / 16 / 视口内 / 无横向滚动；Esc 关闭；开局今日任务 "
+                   f"{'折叠' if st.get('hudFolded') else '展开'}、HUD {len(h.get('rects') or {})} 块 0 重叠；#hud 内无成就按钮")
+
+    # ---- 桌面全量 ----
+    dd = (res.get("ach") or {}).get("desktop") or {}
+    if dd.get("err"):
+        fails.append("desktop err=" + str(dd.get("err"))[:160])
+    else:
+        fl = dd.get("flow") or {}
+        stp = fl.get("steps") or {}
+        e2 = stp.get("eat2") or {}
+        if not (e2.get("eaten") == 10 and "eat10" in (e2.get("unlocked") or []) and (e2.get("banner") or {}).get("show") is True
+                and (e2.get("banner") or {}).get("name") == "大快朵颐" and e2.get("saved") is True):
+            fails.append(f"吃 10 条未解锁/无横幅 {str(e2)[:280]}")
+        ab = stp.get("afterBanner") or {}
+        abn = ab.get("banner") or {}
+        if abn.get("show") is True and abn.get("name") == "大快朵颐":
+            fails.append(f"横幅未自动收起 banner={abn} queue={ab.get('queue')}")
+        s5 = stp.get("stage5") or {}
+        if not (s5.get("stage") == 5 and "stage5" in (s5.get("unlocked") or []) and "clean3" in (s5.get("unlocked") or []) and s5.get("cleanCur", 0) >= 3):
+            fails.append(f"形态 5 / 无伤三连 {str(s5)[:220]}")
+        hu = stp.get("hurt") or {}
+        if hu.get("cleanCur") != 0 or hu.get("cleanBest", 0) < 3:
+            fails.append(f"受伤未清无伤连击 {hu}")
+        sp = stp.get("species10") or {}
+        if not (sp.get("sp") == 11 and "sp10" in (sp.get("unlocked") or [])):
+            fails.append(f"10 种鱼（含先前虾 = 11 种）{str(sp)[:200]}")
+        ax = stp.get("apex") or {}
+        if not (ax.get("apex") is True and "apex" in (ax.get("unlocked") or [])):
+            fails.append(f"顶级掠食者 {ax}")
+        sc = stp.get("score5000") or {}
+        if not (sc.get("scoreBest", 0) >= 5000 and "score1000" in (sc.get("unlocked") or []) and "score5000" in (sc.get("unlocked") or [])):
+            fails.append(f"单局得分成就 {str(sc)[:200]}")
+        da = stp.get("dash100") or {}
+        if not (da.get("dashes", 0) >= 100 and "dash100" in (da.get("unlocked") or [])):
+            fails.append(f"冲刺 100 次 {str(da)[:200]}")
+        dg = stp.get("dodge10") or {}
+        if not (dg.get("saw") and dg.get("dodges", 0) >= 10 and "dodge10" in (dg.get("unlocked") or [])):
+            fails.append(f"甩掉 10 次 {str(dg)[:220]}")
+        s20 = stp.get("stage20") or {}
+        if not (s20.get("stage") == 20 and "stage15" in (s20.get("unlocked") or []) and "stage20" in (s20.get("unlocked") or [])):
+            fails.append(f"形态 15/20 {str(s20)[:220]}")
+        z5 = stp.get("zones5") or {}
+        if not (z5.get("z5") is True and "zones5" in (z5.get("unlocked") or [])):
+            fails.append(f"踏遍五海 {str(z5)[:200]}")
+        ac = fl.get("achState") or {}
+        un = ac.get("unlocked") or []
+        if sorted(un) != sorted(GP_ACH_13):
+            fails.append(f"成就集合 {sorted(un)} != 期望 13 项 {sorted(GP_ACH_13)}")
+        ov = fl.get("over") or {}
+        if not (ov.get("visible") and ov.get("btnVis") and "成就" in str(ov.get("btnText")) and "13/16" in str(ov.get("btnText"))
+                and any("成就" in str(b) for b in (ov.get("buttons") or []))):
+            fails.append(f"结算面板成就入口 {str(ov)[:240]}")
+        pn = fl.get("panel") or {}
+        locked = pn.get("locked") or []
+        if not (pn.get("visible") and pn.get("items") == 16 and pn.get("onItems") == 13 and pn.get("progress") == "已解锁 13 / 16"
+                and pn.get("inView") is True and pn.get("scrollW", 9999) <= pn.get("vw", 0)
+                and (pn.get("scroll") or {}).get("sw", 9999) <= (pn.get("scroll") or {}).get("cw", 0) + 1):
+            fails.append(f"成就面板 {str(pn)[:300]}")
+        if sorted(pn.get("onIds") or []) != sorted(GP_ACH_13) or sorted(x.split(":")[0] for x in locked) != ["eat100", "sp20", "sp34"]:
+            fails.append(f"面板已/未解锁项 on={pn.get('onIds')} locked={locked}")
+        lk = {x.split(":")[0]: x.split(":")[1] for x in locked}
+        if not (lk.get("eat100") == "22/100" and lk.get("sp20") == "12/20" and lk.get("sp34") == "12/34"):
+            fails.append(f"未解锁项进度 {lk}")
+        if fl.get("achBadge") != ["13/16", "13/16"]:
+            fails.append(f"按钮计数 achBadge={fl.get('achBadge')}")
+        if not (fl.get("closedX") and fl.get("closedBackdrop")):
+            fails.append(f"关闭方式 X={fl.get('closedX')} backdrop={fl.get('closedBackdrop')}")
+        if fl.get("errs"):
+            fails.append(f"flow 页面错误 {str(fl.get('errs')[:2])[:160]}")
+        rl = dd.get("reload") or {}
+        if not (sorted(rl.get("unlocked") or []) == sorted(GP_ACH_13) and sorted(rl.get("savedUnlocked") or []) == sorted(GP_ACH_13)
+                and rl.get("eaten") == 22 and rl.get("dashes", 0) >= 100 and rl.get("dodges", 0) >= 10 and rl.get("maxStage") == 20
+                and rl.get("scoreBest", 0) >= 5000 and rl.get("sp") == 12 and (rl.get("flags") or {}).get("apex") == 1
+                and (rl.get("flags") or {}).get("zones5") == 1 and rl.get("badge") == ["13/16", "13/16"]):
+            fails.append(f"刷新后成就未持久化 {str(rl)[:320]}")
+        evs.append(f"desktop 全量：吃 10 条→「大快朵颐」横幅 2.4s 后自动收起；形态 5→stage5+clean3，被咬→cleanCur 归零；10 种鱼→sp10；"
+                   f"虎鲸→apex；5000 分→score1000+score5000；冲刺 100→dash100；真实甩掉第 10 次→dodge10；形态 20→stage15/20；五区→zones5；"
+                   f"结算→成就面板 13/16（未解锁 eat100 22/100、sp20 12/20、sp34 12/34），✕/点遮罩关闭；刷新后 13 项 + 计数全部保留")
+
+    # ---- 手机：面板/HUD/横幅 ----
+    dm = (res.get("ach") or {}).get("mobile") or {}
+    if dm.get("err"):
+        fails.append("mobile err=" + str(dm.get("err"))[:160])
+    else:
+        m = dm.get("mflow") or {}
+        p0, p1 = m.get("panel0") or {}, m.get("panel1") or {}
+        if not (p0.get("visible") and p0.get("items") == 16 and p0.get("progress") == "已解锁 0 / 16" and p0.get("inView") is True
+                and p0.get("scrollW", 9999) <= p0.get("vw", 0) and (p0.get("scroll") or {}).get("sw", 9999) <= (p0.get("scroll") or {}).get("cw", 0) + 1):
+            fails.append(f"手机成就面板(开始页) {str(p0)[:260]}")
+        if m.get("closedEsc") is not True:
+            fails.append("手机 Esc 未关闭成就面板")
+        if not (m.get("folded0") is True and m.get("rowsCollapsed") == 0):
+            fails.append(f"手机默认折叠 folded={m.get('folded0')} rowsVisible={m.get('rowsCollapsed')}")
+        _hud_ok(m.get("hudCollapsed") or {}, "mobile-collapsed")
+        if not (m.get("folded1") is False and len(m.get("rowsExpanded") or []) == 3):
+            fails.append(f"手机展开失败 folded={m.get('folded1')} rows={m.get('rowsExpanded')}")
+        _hud_ok(m.get("hudExpanded") or {}, "mobile-expanded")
+        if (m.get("uiSaved") or {}).get("fold") != 0:
+            fails.append(f"折叠选择未存 {m.get('uiSaved')}")
+        bn = m.get("banner") or {}
+        br = bn.get("rect") or [0, 0, 0, 0]
+        if not (bn.get("show") is True and bn.get("name") == "无伤三连" and br[0] >= 0 and br[1] >= 0 and br[0] + br[2] <= 390.5 and br[1] + br[3] <= 844.5
+                and sorted(m.get("unlocked") or []) == ["clean3", "score1000", "stage5"] and m.get("panelProgress") == "已解锁 3 / 16"):
+            fails.append(f"手机成就横幅 {bn} unlocked={m.get('unlocked')} progress={m.get('panelProgress')}")
+        ba = m.get("bannerAfter") or {}
+        if ba.get("show") is True and ba.get("name") == "无伤三连":
+            fails.append(f"手机横幅未自动收起 {ba}")
+        if not ((m.get("overBtn") or {}).get("vis") and "成就" in str((m.get("overBtn") or {}).get("text"))):
+            fails.append(f"手机结算成就入口 {m.get('overBtn')}")
+        if not (p1.get("visible") and p1.get("items") == 16 and p1.get("onItems") == 3 and p1.get("progress") == "已解锁 3 / 16"
+                and p1.get("inView") is True and p1.get("scrollW", 9999) <= p1.get("vw", 0) and p1.get("gridCols") == 1
+                and (p1.get("scroll") or {}).get("sw", 9999) <= (p1.get("scroll") or {}).get("cw", 0) + 1 and m.get("closedX") is True):
+            fails.append(f"手机成就面板(结算) {str(p1)[:300]}")
+        if m.get("errs"):
+            fails.append(f"mflow 页面错误 {str(m.get('errs')[:2])[:160]}")
+        hc, he = m.get("hudCollapsed") or {}, m.get("hudExpanded") or {}
+        evs.append(f"mobile: 开始页/结算面板 16 项、1 列、无横向滚动；今日任务默认折叠(0 行) → 点标题展开 3 行，折叠/展开 HUD 均 "
+                   f"{len(hc.get('rects') or {})}/{len(he.get('rects') or {})} 块 0 重叠、0 溢出；5 次进化→横幅「无伤三连 / 站稳脚跟 / 千分猎手」依次弹出（首条在视口内）并自动收起；面板 3/16")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:3]))
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2600)
 
 
 def group_lb_api(group, cases, ctx):

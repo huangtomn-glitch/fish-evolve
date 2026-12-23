@@ -1764,7 +1764,430 @@ async def lb_ui(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh}
+# --------------------------------------------------------------------------- v7.0 B daily tasks / achievements (GP-004 / GP-005)
+GP_HELPERS = r"""
+  var __gp$ = (id) => document.getElementById(id);
+  var __gpRect = (id) => { const e = document.getElementById(id); if (!e) return null; const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    return { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1),
+      vis: cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity >= 0.05 && r.width > 2 && r.height > 2 }; };
+  var __gpAudit = (ids) => { const out = {}; for (const id of ids) { const r = __gpRect(id); if (r && r.vis) out[id] = r; }
+    const keys = Object.keys(out), overlaps = [];
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+      const a = out[keys[i]], b = out[keys[j]], ea = __gp$(keys[i]), eb = __gp$(keys[j]);
+      if (ea.contains(eb) || eb.contains(ea)) continue;
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ox > 1 && oy > 1) overlaps.push([keys[i], keys[j], +ox.toFixed(1), +oy.toFixed(1)]); }
+    const vw = innerWidth, vh = innerHeight, outOfView = [];
+    for (const k of keys) { const a = out[k]; if (a.x < -0.5 || a.y < -0.5 || a.x + a.w > vw + 0.5 || a.y + a.h > vh + 0.5) outOfView.push(k); }
+    return { rects: out, overlaps: overlaps, outOfView: outOfView, scrollW: document.documentElement.scrollWidth, vw: vw, vh: vh };
+  };
+  var __gpAchDiag = () => { const $ = __gp$, items = [...document.querySelectorAll('#ach-grid .ach-item')], pn = document.querySelector('.ach-panel').getBoundingClientRect();
+    const sc = document.querySelector('.ach-scroll');
+    return { visible: !$('ach').classList.contains('hidden'), progress: $('ach-progress').textContent, items: items.length,
+      onItems: items.filter(e => e.classList.contains('on')).length, first: items[0] ? items[0].textContent : '', last: items[items.length - 1] ? items[items.length - 1].textContent : '',
+      locked: items.filter(e => !e.classList.contains('on')).map(e => e.getAttribute('data-ach') + ':' + (e.querySelector('.ai-st') ? e.querySelector('.ai-st').textContent : '')),
+      onIds: items.filter(e => e.classList.contains('on')).map(e => e.getAttribute('data-ach')),
+      panel: [+pn.x.toFixed(1), +pn.y.toFixed(1), +pn.width.toFixed(1), +pn.height.toFixed(1)],
+      inView: pn.x >= -0.5 && pn.y >= -0.5 && pn.right <= innerWidth + 0.5 && pn.bottom <= innerHeight + 0.5,
+      scrollW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight,
+      scroll: { cw: sc.clientWidth, sw: sc.scrollWidth, ch: sc.clientHeight, sh: sc.scrollHeight },
+      gridCols: getComputedStyle($('ach-grid')).gridTemplateColumns.split(' ').length };
+  };
+  var __gpCopy = () => {
+    const E = window.__evo, allow = { '鲸鲨': 1, '大白鲨': 1, '虎鲸': 1 };
+    const pool = E.daily.pool(), defs = E.ach.defs();
+    const copy = pool.map(t => t.text).join('\n') + '\n' + defs.map(d => d.name + ' ' + d.desc).join('\n');
+    const banned = E.STAGES.slice(1, 20).map(s => s.name).filter(n => !allow[n]);
+    return { spoilerHits: banned.filter(n => copy.indexOf(n) >= 0), routeHits: ['→', '下一形态', '解锁能力', '路线', '？？？'].filter(w => copy.indexOf(w) >= 0),
+      texts: pool.map(t => t.text).concat(defs.map(d => d.name + '：' + d.desc)) };
+  };
+  var __gpHudIds = ['daily', 'hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'lock-info', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap'];
+"""
+
+GP_D_START = GP_HELPERS + r"""(async () => {
+  const $ = __gp$, E = window.__evo, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(150);
+  const st = E.daily.state();
+  const p1 = E.daily.plan(), p2 = E.daily.plan(), p3 = E.daily.plan('2026-01-01'), p4 = E.daily.plan('2027-06-15');
+  const out = { date: st.date, today: E.daily.today(), slots: st.slots.map(s => s.id), done: st.slots.map(s => s.done), progs: st.slots.map(s => s.prog),
+    list: st.list, serial: st.serial, folded: st.folded, doneCount: st.doneCount, kinds: st.kinds, zones: st.zones, saved: !!st.saved,
+    poolN: E.daily.pool().length, poolIds: E.daily.pool().map(t => t.id), poolMax: Math.max.apply(null, E.daily.pool().map(t => t.reward)), poolMin: Math.min.apply(null, E.daily.pool().map(t => t.reward)),
+    poolXp: E.daily.pool().map(t => t.id).length,
+    planStable: p1.join(',') === p2.join(',') && p1.join(',') === st.list.join(',') && st.list.slice(0, 3).join(',') === st.slots.map(s => s.id).join(','),
+    planPerm: p1.slice().sort().join(',') === st.list.slice().sort().join(','),
+    planVaries: [p3.join(','), p4.join(',')].filter(x => x !== p1.join(',')).length,
+    hdr: $('daily-head') ? $('daily-head').textContent.replace(/\s+/g, ' ').trim() : null,
+    rows: [...document.querySelectorAll('#daily-list .dl-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()),
+    foldArrow: $('daily-fold') ? $('daily-fold').textContent : null, ariaExp: $('daily-head') ? $('daily-head').getAttribute('aria-expanded') : null,
+    copy: __gpCopy(), defsN: E.ach.defs().length, achHidden: $('ach').classList.contains('hidden'),
+    btnAchStart: $('btn-ach-start') ? $('btn-ach-start').textContent.replace(/\s+/g, ' ').trim() : null,
+    btnAchStartVis: !!__gpRect('btn-ach-start') && __gpRect('btn-ach-start').vis, btnAchOverHidden: !__gpRect('btn-ach-over') || !__gpRect('btn-ach-over').vis,
+    btnLbStartVis: !!__gpRect('btn-lb-start') && __gpRect('btn-lb-start').vis,
+    achInHud: [...document.querySelectorAll('#hud button')].filter(b => /成就/.test(b.textContent || '')).length,
+    scrollW: document.documentElement.scrollWidth, vw: innerWidth };
+  return JSON.stringify(out);
+})()"""
+
+GP_D_RELOAD = GP_HELPERS + r"""(() => {
+  const $ = __gp$, E = window.__evo;
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  const st = E.daily.state();
+  return JSON.stringify({ date: st.date, slots: st.slots.map(s => s.id), progs: st.slots.map(s => s.prog), done: st.slots.map(s => s.done),
+    serial: st.serial, doneCount: st.doneCount, kinds: st.kinds, zones: st.zones, list: st.list, saved: !!st.saved, folded: st.folded });
+})()"""
+
+GP_D_FLOW = GP_HELPERS + r"""(async () => {
+  const $ = __gp$, E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  E.startGame();
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  E.game.spawnT = 1e9; E.game.pickupT = 1e9; E.game.eventT = 1e9; E.game.predT = 1e9;
+  await sleep(350);
+  P.invuln = 1e9; P.stamina = 100; P.hp = P.maxHp;
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  const out = {};
+  E.daily.setSlots(['evolve2', 'eat15', 'combo5']);
+  const list = E.daily.state().list, refillId = list[3];
+  const s0 = { score: P.score, xp: P.xp, stage: P.stage };
+  E.evolve(); await sleep(120);
+  out.a1 = { score: P.score, xp: P.xp, stage: P.stage, prog: E.daily.state().slots[0].prog, done: E.daily.state().slots[0].done, doneCount: E.daily.state().doneCount };
+  E.evolve(); await sleep(180);
+  out.a2 = { score: P.score, xp: P.xp, stage: P.stage, need: P.need, prog: E.daily.state().slots[0].prog, done: E.daily.state().slots[0].done,
+    doneCount: E.daily.state().doneCount, toast: $('toast').textContent, toastShow: $('toast').classList.contains('show'),
+    progs: E.daily.state().slots.map(s => s.prog), rows: [...document.querySelectorAll('#daily-list .dl-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()),
+    hdrCount: $('daily-count').textContent, saved: !!JSON.parse(localStorage.getItem('fish_evo.daily.v1') || 'null') };
+  await sleep(2900);
+  out.a3 = { slots: E.daily.state().slots.map(s => ({ id: s.id, prog: s.prog, done: s.done })), serial: E.daily.state().serial, refillId: refillId };
+  for (let i = 0; i < 5; i++) { const f = E.spawnAt('shrimp', 1, P.x + 2.2, P.y, 1, P.z); if (f) E.eat(f, f.len * f.scale); }
+  await sleep(160);
+  out.a4 = { combo: P.combo, xp: P.xp, score: P.score, stage: P.stage, need: P.need,
+    slots: E.daily.state().slots.map(s => ({ id: s.id, prog: s.prog, done: s.done })), doneCount: E.daily.state().doneCount,
+    rows: [...document.querySelectorAll('#daily-list .dl-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()),
+    eatenAch: E.ach.state().stats.eaten, banner: E.ach.banner() };
+  // 冲刺距离（真实按键 + 冲刺）
+  E.daily.setSlots(['dash300', 'zones3', 'dodge2']);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', bubbles: true }));
+  for (let i = 0; i < 3; i++) { P.dashCd = 0; P.stamina = 100; E.dash(); await sleep(600); }
+  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW', bubbles: true }));
+  await sleep(500);
+  out.a5 = { dashProg: E.daily.state().slots[0].prog, dashes: E.ach.state().stats.dashes,
+    slots: E.daily.state().slots.map(s => ({ id: s.id, prog: s.prog, done: s.done })) };
+  // 形态 9 级后传送遍历 5 个海域（真实 zone 中心；toast/海域条与正式游玩一致）
+  for (let i = 0; i < 9; i++) E.evolve();
+  await sleep(250);
+  const zs = (window.__zones && window.__zones.zones ? window.__zones.zones : []).map(z => ({ kind: z.kind, x: z.x, z: z.z }));
+  out.zones = zs.map(z => z.kind);
+  for (const z of zs) { P.x = z.x; P.z = z.z; P.y = E.playerMinY(z.x, z.z) + 2.5; await sleep(420); }
+  await sleep(350);
+  out.a6 = { zonesProg: E.daily.state().slots[1].prog, zonesDone: E.daily.state().slots[1].done, z5: !!E.ach.state().stats.flags.zones5,
+    unlocked: Object.keys(E.ach.state().unlocked), stage: P.stage, slots: E.daily.state().slots.map(s => ({ id: s.id, prog: s.prog, done: s.done })),
+    savedSlots: (JSON.parse(localStorage.getItem('fish_evo.daily.v1') || 'null') || {}).slots };
+  out.s0 = s0; out.errs = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP_D_ROLLOVER = r"""(async () => {
+  const $ = (id) => document.getElementById(id), E = window.__evo;
+  localStorage.setItem('fish_evo.daily.v1', JSON.stringify({ v: 1, date: '2020-01-01', list: ['eat15', 'combo5', 'combo8'], serial: 3,
+    kinds: ['tang', 'clown'], zones: ['core', 'wreck'], doneCount: 2,
+    slots: [{ id: 'eat15', prog: 15, done: true, doneAt: 1 }, { id: 'combo5', prog: 5, done: true, doneAt: 1 }, { id: 'combo8', prog: 2, done: false, doneAt: 0 }] }));
+  return JSON.stringify({ staleDate: JSON.parse(localStorage.getItem('fish_evo.daily.v1')).date });
+})()"""
+
+GP_D_DODGE = r"""(async () => {
+  const $ = (id) => document.getElementById(id), E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  E.startGame();
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  E.game.spawnT = 1e9; E.game.pickupT = 1e9; E.game.eventT = 1e9; E.game.predT = 1e9; E.game.safeT = 0;
+  await sleep(350);
+  P.invuln = 1e9; P.stamina = 100; P.hp = P.maxHp;
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  E.daily.setSlots(['dodge2', 'sneak2', 'eat15']);
+  const out = { dodges0: E.ach.state().stats.dodges, log: [] };
+  const waitFor = async (fn, ms) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { await sleep(100); if (fn()) return true; } return false; };
+  const dist = (a) => Math.hypot(a.x - P.x, a.z - P.z);
+  for (let k = 0; k < 2; k++) {
+    const sh = E.spawnAt('shark', 1.0, P.x + 6, P.y, 1, P.z);
+    const sawChase = await waitFor(() => { const pi = E.predInfo(sh); return pi && pi.chasing; }, 6000);
+    const d0 = dist(sh);
+    const score0 = P.score, xp0 = P.xp, need0 = P.need;
+    E.setStealth(true); P.stamina = 100;
+    { const dx = P.x - sh.x, dz = P.z - sh.z, d = Math.hypot(dx, dz) || 1; P.x += dx / d * 17; P.z += dz / d * 17; }
+    const t0 = performance.now(); let minD = 999, guard = 0, got = false;
+    while (performance.now() - t0 < 6500) {
+      await sleep(120);
+      let d = dist(sh);
+      if (d < 12 && guard++ < 6) { const dx = P.x - sh.x, dz = P.z - sh.z, dd = Math.hypot(dx, dz) || 1; P.x += dx / dd * 5; P.z += dz / dd * 5; P.stamina = 100; }
+      d = dist(sh); if (d < minD) minD = d;
+      if (E.ach.state().stats.dodges > out.dodges0 + k) { got = true; break; }
+    }
+    out.log.push({ sawChase: sawChase, d0: +d0.toFixed(1), dMin: +minD.toFixed(1), got: got, dodges: E.ach.state().stats.dodges,
+      dScore: P.score - score0, dXp: P.xp - xp0, need0: need0, stage: P.stage, stealth: P.stealth, evoCleanCur: E.ach.state().stats.cleanCur,
+      slots: E.daily.state().slots.map(s => ({ id: s.id, prog: s.prog, done: s.done })), doneCount: E.daily.state().doneCount,
+      toast: $('toast').textContent, rows: [...document.querySelectorAll('#daily-list .dl-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) });
+    if (sh) E.fishSys.remove(sh);
+    E.setStealth(false);
+    await sleep(300);
+  }
+  out.final = { dodges: E.ach.state().stats.dodges, slots: E.daily.state().slots.map(s => ({ id: s.id, prog: s.prog, done: s.done })),
+    doneCount: E.daily.state().doneCount, score: P.score, xp: P.xp, doneTodayAch: E.ach.state().unlocked, errs: window.__errs || [] };
+  return JSON.stringify(out);
+})()"""
+
+GP_A_START = GP_HELPERS + r"""(async () => {
+  const $ = __gp$, E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(150);
+  const out = { achHidden0: $('ach').classList.contains('hidden') };
+  const bs = $('btn-ach-start'), br = bs.getBoundingClientRect();
+  out.startBtn = { vis: __gpRect('btn-ach-start').vis, text: bs.textContent.replace(/\s+/g, ' ').trim(),
+    inView: br.x >= -0.5 && br.y >= -0.5 && br.right <= innerWidth + 0.5 && br.bottom <= innerHeight + 0.5, scrollW: document.documentElement.scrollWidth, vw: innerWidth };
+  out.achInHudBtn = [...document.querySelectorAll('#hud button')].filter(b => /成就/.test(b.textContent || '')).length;
+  bs.click(); await sleep(200);
+  out.panel0 = __gpAchDiag();
+  out.state0 = { unlocked: Object.keys(E.ach.state().unlocked).length, eaten: E.ach.state().stats.eaten, saved: !!localStorage.getItem('fish_evo.ach.v1') };
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(160);
+  out.closedEsc = $('ach').classList.contains('hidden');
+  // 开局 + 强制显示昵称胶囊/锁定条，量 HUD（今日任务 + 其它块）不重叠
+  $('btn-start').click(); await sleep(300);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  E.game.spawnT = 1e9; E.game.pickupT = 1e9; E.game.eventT = 1e9; E.game.predT = 1e9;
+  P.invuln = 1e9;
+  await sleep(700);
+  const hm = $('hud-me'); if (hm) { hm.classList.add('show'); $('hud-nick').textContent = '深海旅人#1234'; $('hud-rank').textContent = '#12'; }
+  const li = $('lock-info'); li.textContent = '🎯 龙胆石斑鱼 · 12.4m · 危险'; li.style.transition = 'none'; li.style.opacity = '1'; li.classList.add('show');
+  const ht = $('hint'); if (ht) ht.style.display = 'none';
+  await sleep(800);   // 等 hud-me 入场动画（0.58s）走完再量 rect
+  out.hudFolded = E.daily.state().folded;
+  out.hud = __gpAudit(__gpHudIds);
+  out.dailyRows = [...document.querySelectorAll('#daily-list .dl-row')].length;
+  out.dailyHead = $('daily-head').textContent.replace(/\s+/g, ' ').trim();
+  out.started = E.game.started;
+  out.errs = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP_A_FLOW = GP_HELPERS + r"""(async () => {
+  const $ = __gp$, E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const out = { steps: {} };
+  out.steps.eat = (async () => {
+    // 吃 10 条同种虾（真实 eatFish）：第 10 条 → 大快朵颐 解锁 + 横幅
+    for (let i = 0; i < 10; i++) { const f = E.spawnAt('shrimp', 1, P.x + 2.2, P.y, 1, P.z); if (f) E.eat(f, f.len * f.scale); }
+    await sleep(350);
+    return { eaten: E.ach.state().stats.eaten, unlocked: Object.keys(E.ach.state().unlocked), banner: E.ach.banner(),
+      bannerName: $('ach-banner-name').textContent, saved: !!JSON.parse(localStorage.getItem('fish_evo.ach.v1') || 'null').unlocked.eat10,
+      stage: P.stage, cleanCur: E.ach.state().stats.cleanCur, cleanBest: E.ach.state().stats.cleanBest, score: P.score, xp: P.xp };
+  })();
+  out.steps.eat2 = await out.steps.eat;
+  await sleep(2900);
+  out.steps.afterBanner = { banner: E.ach.banner(), queue: E.ach.state().queue };
+  // 形态 5（累计 cleanCur 已 ≥3 → clean3 亦解锁）
+  for (let i = 0; i < 3; i++) E.evolve();
+  await sleep(200);
+  out.steps.stage5 = { stage: P.stage, unlocked: Object.keys(E.ach.state().unlocked), cleanCur: E.ach.state().stats.cleanCur };
+  // 受伤 → 无伤连击清零
+  const sh = E.spawnAt('shark', 1.0, P.x + 3.2, P.y, 1, P.z);
+  P.invuln = 0; E.bite(sh, sh.len * sh.scale); await sleep(120);
+  out.steps.hurt = { cleanCur: E.ach.state().stats.cleanCur, cleanBest: E.ach.state().stats.cleanBest, hp: P.hp };
+  if (sh) E.fishSys.remove(sh);
+  P.invuln = 1e9; P.hp = P.maxHp;
+  // 尝试 10 种不同的鱼（含 apex 或 之后单独吃）
+  const kinds = ['sardine', 'clown', 'tang', 'yellowtail', 'butterfly', 'angel', 'wrasse', 'triggerfish', 'snapper', 'lionfish'];
+  for (const k of kinds) { const f = E.spawnAt(k, 0.5, P.x + 2.2, P.y, 1, P.z); if (f) E.eat(f, f.len * f.scale); }
+  await sleep(250);
+  out.steps.species10 = { sp: Object.keys(E.ach.state().stats.species).length, unlocked: Object.keys(E.ach.state().unlocked), score: P.score, stage: P.stage };
+  // apex（大白鲨/鲸鲨/虎鲸之一）
+  const orc = E.spawnAt('orca', 1.0, P.x + 3.0, P.y, 1, P.z);
+  if (orc) E.eat(orc, orc.len * orc.scale);
+  await sleep(200);
+  out.steps.apex = { apex: !!E.ach.state().stats.flags.apex, unlocked: Object.keys(E.ach.state().unlocked) };
+  // 单局 5000 分
+  P.score = 5000;
+  { const f = E.spawnAt('shrimp', 1, P.x + 2.2, P.y, 1, P.z); if (f) E.eat(f, f.len * f.scale); }
+  await sleep(250);
+  out.steps.score5000 = { score: P.score, scoreBest: E.ach.state().stats.scoreBest, unlocked: Object.keys(E.ach.state().unlocked) };
+  // 冲刺 100 次
+  for (let i = 0; i < 100; i++) { P.dashCd = 0; P.stamina = 100; E.dash(); }
+  await sleep(200);
+  out.steps.dash100 = { dashes: E.ach.state().stats.dashes, unlocked: Object.keys(E.ach.state().unlocked), banner: E.ach.banner() };
+  // 掠食者 10 次：先把计数设为 9，再由一次真实甩掉触发
+  E.ach.state().stats.dodges = 9;
+  E.game.safeT = 0; P.stamina = 100;
+  { const sh2 = E.spawnAt('shark', 1.0, P.x + 6, P.y, 1, P.z);
+    const waitFor = async (fn, ms) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { await sleep(100); if (fn()) return true; } return false; };
+    const saw = await waitFor(() => { const pi = E.predInfo(sh2); return pi && pi.chasing; }, 6000);
+    E.setStealth(true);
+    { const dx = P.x - sh2.x, dz = P.z - sh2.z, d = Math.hypot(dx, dz) || 1; P.x += dx / d * 17; P.z += dz / d * 17; }
+    const t0 = performance.now(); let guard = 0;
+    while (performance.now() - t0 < 6500) {
+      await sleep(120);
+      let d = Math.hypot(sh2.x - P.x, sh2.z - P.z);
+      if (d < 12 && guard++ < 6) { const dx = P.x - sh2.x, dz = P.z - sh2.z, dd = Math.hypot(dx, dz) || 1; P.x += dx / dd * 5; P.z += dz / dd * 5; P.stamina = 100; }
+      if (E.ach.state().stats.dodges > 9) break;
+    }
+    if (sh2) E.fishSys.remove(sh2);
+    E.setStealth(false);
+    out.steps.dodge10 = { saw: saw, dodges: E.ach.state().stats.dodges, unlocked: Object.keys(E.ach.state().unlocked), stealth: false, cleanCur: E.ach.state().stats.cleanCur };
+  }
+  // 形态 15 / 20
+  while (P.stage < 20) E.evolve();
+  await sleep(250);
+  out.steps.stage20 = { stage: P.stage, name: P.f ? P.f.kind : null, unlocked: Object.keys(E.ach.state().unlocked) };
+  // 踏遍五海（一局内到过全部 5 区）
+  const zs = (window.__zones && window.__zones.zones ? window.__zones.zones : []).map(z => ({ kind: z.kind, x: z.x, z: z.z }));
+  for (const z of zs) { P.x = z.x; P.z = z.z; P.y = E.playerMinY(z.x, z.z) + 2.5; await sleep(420); }
+  await sleep(300);
+  out.steps.zones5 = { z5: !!E.ach.state().stats.flags.zones5, unlocked: Object.keys(E.ach.state().unlocked), zones: zs.map(z => z.kind) };
+  out.achState = { unlocked: Object.keys(E.ach.state().unlocked), stats: { eaten: E.ach.state().stats.eaten, dashes: E.ach.state().stats.dashes, dodges: E.ach.state().stats.dodges,
+    cleanBest: E.ach.state().stats.cleanBest, maxStage: E.ach.state().stats.maxStage, scoreBest: E.ach.state().stats.scoreBest, sp: Object.keys(E.ach.state().stats.species).length,
+    flags: E.ach.state().stats.flags } };
+  E.showOver(); await sleep(300);
+  const overBtn = $('btn-ach-over');
+  out.over = { visible: !$('over').classList.contains('hidden'), btnVis: !!__gpRect('btn-ach-over') && __gpRect('btn-ach-over').vis, btnText: overBtn ? overBtn.textContent.replace(/\s+/g, ' ').trim() : null,
+    buttons: [...document.querySelectorAll('#over button')].map(b => b.textContent.trim()) };
+  overBtn.click(); await sleep(250);
+  out.panel = __gpAchDiag();
+  out.achBadge = [...document.querySelectorAll('.ach-btn-n')].map(e => e.textContent);
+  $('ach-close').click(); await sleep(150);
+  out.closedX = $('ach').classList.contains('hidden');
+  overBtn.click(); await sleep(200);
+  const ae = $('ach'); ae.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await sleep(150);
+  out.closedBackdrop = $('ach').classList.contains('hidden');
+  out.errs = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP_A_RELOAD = r"""(() => {
+  const $ = (id) => document.getElementById(id), E = window.__evo;
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  const s = E.ach.state(), saved = JSON.parse(localStorage.getItem('fish_evo.ach.v1') || 'null') || {};
+  return JSON.stringify({ unlocked: Object.keys(s.unlocked), savedUnlocked: Object.keys(saved.unlocked || {}), eaten: s.stats.eaten, dashes: s.stats.dashes, dodges: s.stats.dodges,
+    maxStage: s.stats.maxStage, scoreBest: s.stats.scoreBest, sp: Object.keys(s.stats.species).length, flags: s.stats.flags,
+    badge: [...document.querySelectorAll('.ach-btn-n')].map(e => e.textContent) });
+})()"""
+
+GP_M_FLOW = GP_HELPERS + r"""(async () => {
+  const $ = __gp$, E = window.__evo, P = E.player, sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(150);
+  const out = {};
+  $('btn-ach-start').click(); await sleep(250);
+  out.panel0 = __gpAchDiag();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(160);
+  out.closedEsc = $('ach').classList.contains('hidden');
+  $('btn-start').click(); await sleep(300);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  E.game.spawnT = 1e9; E.game.pickupT = 1e9; E.game.eventT = 1e9; E.game.predT = 1e9; P.invuln = 1e9;
+  await sleep(700);
+  const hm = $('hud-me'); if (hm) { hm.classList.add('show'); $('hud-nick').textContent = '深海旅人#1234'; $('hud-rank').textContent = '#12'; }
+  const li = $('lock-info'); li.textContent = '🎯 龙胆石斑鱼 · 12.4m · 危险'; li.style.transition = 'none'; li.style.opacity = '1'; li.classList.add('show');
+  const ht = $('hint'); if (ht) ht.style.display = 'none';
+  await sleep(800);   // 等 hud-me 入场动画（0.58s）走完再量 rect
+  out.folded0 = E.daily.state().folded;
+  out.hudCollapsed = __gpAudit(__gpHudIds);
+  out.rowsCollapsed = [...document.querySelectorAll('#daily-list .dl-row')].filter(e => e.getBoundingClientRect().height > 2).length;
+  $('daily-head').click(); await sleep(300);
+  out.folded1 = E.daily.state().folded;
+  out.hudExpanded = __gpAudit(__gpHudIds);
+  out.rowsExpanded = [...document.querySelectorAll('#daily-list .dl-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim());
+  out.headText = $('daily-head').textContent.replace(/\s+/g, ' ').trim();
+  // 折叠状态记住（localStorage）：刷新后仍展开
+  out.uiSaved = JSON.parse(localStorage.getItem('fish_evo.daily.ui.v1') || 'null');
+  // 解锁一个成就 → 横幅在手机视口内 + 不压今日任务（收起后量）
+  $('daily-head').click(); await sleep(200);
+  for (let i = 0; i < 5; i++) E.evolve();
+  await sleep(350);
+  out.banner = E.ach.banner();
+  out.unlocked = Object.keys(E.ach.state().unlocked);
+  out.panelProgress = $('ach-progress').textContent;
+  await sleep(2800);
+  out.bannerAfter = E.ach.banner();
+  E.showOver(); await sleep(300);
+  out.overBtn = { vis: !!__gpRect('btn-ach-over') && __gpRect('btn-ach-over').vis, text: $('btn-ach-over').textContent.replace(/\s+/g, ' ').trim() };
+  $('btn-ach-over').click(); await sleep(250);
+  out.panel1 = __gpAchDiag();
+  $('ach-close').click(); await sleep(150);
+  out.closedX = $('ach').classList.contains('hidden');
+  out.errs = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+
+async def gp_goals(base_index, root_url):
+    """GP-004 / GP-005：每日任务（按日 seed/进度/完成奖励/自动补位/跨日重置/localStorage）与
+    成就（真实触发/横幅/累计存档/开始页+结算面板入口/游戏内无按钮/HUD 不重叠）。桌面 1280×800 + 手机 390×844，各用全新 profile。"""
+    import urllib.parse
+    off = urllib.parse.quote(LB_API_OFFLINE, safe="")
+    url = base_index + "?q=high&lb=" + off
+    out = {"probe": "gp_goals", "daily": {}, "ach": {}, "errors": []}
+
+    # ---------------- GP-004 每日任务（桌面 + 手机轻量） ----------------
+    for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+        b = Browser(w, h, f"gp4-daily-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["start"] = await b.ev(GP_D_START)
+            await b.goto(url)
+            rec["boot2"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["reload1"] = await b.ev(GP_D_RELOAD)
+            if dev == "desktop":
+                rec["rolloverPre"] = await b.ev(GP_D_ROLLOVER)
+                await b.goto(url)
+                rec["boot3"] = await _wait_boot(b)
+                await asyncio.sleep(0.9)
+                rec["rollover"] = await b.ev(GP_D_RELOAD)
+                rec["flow"] = await b.ev(GP_D_FLOW)
+                # 刷新：进度/完成数/补位后的槽位都应持久化
+                await b.goto(url)
+                rec["boot4"] = await _wait_boot(b)
+                await asyncio.sleep(0.9)
+                rec["reload2"] = await b.ev(GP_D_RELOAD)
+            rec["dodge"] = await b.ev(GP_D_DODGE)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        out["daily"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"daily/{dev}: {x}" for x in rec["errors"][:4]]
+
+    # ---------------- GP-005 成就（桌面全量 + 手机面板/HUD/横幅） ----------------
+    for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+        b = Browser(w, h, f"gp5-ach-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["start"] = await b.ev(GP_A_START)
+            if dev == "desktop":
+                rec["flow"] = await b.ev(GP_A_FLOW)
+                await b.goto(url)
+                rec["boot2"] = await _wait_boot(b)
+                await asyncio.sleep(0.9)
+                rec["reload"] = await b.ev(GP_A_RELOAD)
+            else:
+                rec["mflow"] = await b.ev(GP_M_FLOW)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        out["ach"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"ach/{dev}: {x}" for x in rec["errors"][:4]]
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp_goals": gp_goals}
 
 
 async def _run(name, base_index, root_url):
