@@ -65,7 +65,7 @@ JS_BOARD_DIAG = r"""(() => {
   const me = rows.find(r => r.classList.contains('me'));
   const rect = (id) => { const e = $(id); if (!e) return null; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
     return { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), vis: cs.display !== 'none' && r.width > 2 }; };
-  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'hidden-tag', 'combo-tag', 'toast', 'hint', 'lock-info',
                'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap'];
   const out = {}; for (const id of ids) { const r = rect(id); if (r && r.vis) out[id] = r; }
   const keys = Object.keys(out), overlaps = [];
@@ -119,7 +119,7 @@ window.lbDiag = () => JSON.parse((function () {
   const rect = (id) => { const e = $(id); if (!e) return null; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
     return { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1),
       vis: cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity >= 0.05 && r.width > 2 && r.height > 2 }; };
-  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'hidden-tag', 'combo-tag', 'toast', 'hint', 'lock-info',
                'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap'];
   const out = {}; for (const id of ids) { const r = rect(id); if (r && r.vis) out[id] = r; }
   const keys = Object.keys(out), overlaps = [];

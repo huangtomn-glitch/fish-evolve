@@ -262,22 +262,27 @@ JS_ZONES = r"""(async () => {
   const zl = document.getElementById('zone-lock'), zc = document.getElementById('zone-cur');
   E.startGame(); await sleep(240); E.evolve(); await sleep(240);
   const st1 = P.stage;
+  // rls1：全部海域初始开放 —— stage 1 时 5 区 unlocked、need=0、锁定提示为空
+  const zones0 = E.zoneState();
+  const atStart = { stage: st1, allUnlocked: zones0.every(z => z.unlocked), needAll0: zones0.every(z => z.need === 0),
+    zones: zones0.map(z => ({ n: z.name, need: z.need, unlocked: z.unlocked })),
+    stageMap: zs.map(z => ({ n: z.name, need: E.ZONE_STAGE[z.kind] })), lockShow: zl.classList.contains('show'), lockText: zl.textContent };
+  // stage 1 直接放进海藻森林圈内（旧限制：stage<3 会被软边界推到 r+1.5 外）
   P.x = kz.x + kz.r * 0.85; P.z = kz.z - kz.r * 0.2; P.vx = P.vz = P.vy = 0; await sleep(800);
   const r1 = Math.hypot(P.x - kz.x, P.z - kz.z);
-  const kelpBlocked = { stage: st1, dist: +r1.toFixed(2), r: kz.r, needForm: 4, inside: r1 < kz.r, nearLocked: P._nearLocked ? P._nearLocked.name : null,
+  const kelpBlocked = { stage: st1, dist: +r1.toFixed(2), r: kz.r, needForm: E.zoneNeed(kz) + 1, inside: r1 < kz.r, nearLocked: P._nearLocked ? P._nearLocked.name : null,
     lockText: zl.textContent, lockShow: zl.classList.contains('show'), cur: zc.textContent, unlocked: E.zoneUnlocked(kz), alive: P.alive, zoneAt: (E.zoneAt(P.x, P.z) || {}).name || null };
   E.setTarget(kz.x, P.y, kz.z); await sleep(1400);
   const r2 = Math.hypot(P.x - kz.x, P.z - kz.z);
   kelpBlocked.pushDist = +r2.toFixed(2); kelpBlocked.pushAlive = P.alive; kelpBlocked.pushInside = r2 < kz.r; kelpBlocked.pushLockShow = zl.classList.contains('show');
-  E.startGame(); await sleep(240);
-  for (let i = 0; i < 10; i++) E.evolve();
-  await sleep(300);
+  // stage 1 直接放进深海岩廊圆心（旧限制：stage<9 会被推出）
   P.x = cz.x; P.z = cz.z; P.vx = P.vz = P.vy = 0; await sleep(800);
   const rc = Math.hypot(P.x - cz.x, P.z - cz.z);
   const canyon = { stage: P.stage, dist: +rc.toFixed(2), r: cz.r, inside: rc < cz.r, cur: zc.textContent, lockShow: zl.classList.contains('show'), zoneAt: (E.zoneAt(P.x, P.z) || {}).name || null,
-    unlocked: zs.map(z => ({ n: z.name, u: E.zoneUnlocked(z), needForm: E.zoneNeed(z) + 1 })), alive: P.alive };
+    unlocked: zs.map(z => ({ n: z.name, u: E.zoneUnlocked(z), needForm: E.zoneNeed(z) + 1 })), alive: P.alive,
+    hudLockEmoji: (document.getElementById('hud').textContent || '').indexOf('🔒') >= 0 };
   E.startGame(); await sleep(200);
-  return JSON.stringify({ kelpBlocked, canyon }); })()"""
+  return JSON.stringify({ atStart, kelpBlocked, canyon }); })()"""
 
 JS_NPC = r"""(async () => {
   const E = window.__evo, P = E.player, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -540,15 +545,26 @@ def judge(d):
     z = d.get("zones") or {}
     kb = z.get("kelpBlocked") or {}
     cy = z.get("canyon") or {}
+    at0 = z.get("atStart") or {}
     items = [
-        chk(kb.get("stage") == 1 and kb.get("inside") is False and kb.get("dist", 0) >= kb.get("r", 0) + 1.4, f"stage1 放入海藻森林 → dist={kb.get('dist')} r={kb.get('r')} inside={kb.get('inside')}"),
-        chk(kb.get("nearLocked") == "海藻森林" and kb.get("lockShow") is True and "海藻森林" in kb.get("lockText", "") and "第 4 形态" in kb.get("lockText", "") and "需进化到第 4 形态解锁" in kb.get("lockText", ""),
-            f"提示: lockShow={kb.get('lockShow')} text={kb.get('lockText')} near={kb.get('nearLocked')}"),
-        chk(kb.get("unlocked") is False and kb.get("alive") is True and kb.get("cur", "").find("海藻森林") < 0, f"unlocked={kb.get('unlocked')} alive={kb.get('alive')} cur={kb.get('cur')} zoneAt={kb.get('zoneAt')}"),
-        chk(kb.get("pushInside") is False and kb.get("pushAlive") is True, f"向圆心游 1.4s 仍被挡: pushDist={kb.get('pushDist')} pushInside={kb.get('pushInside')} pushAlive={kb.get('pushAlive')} pushLockShow={kb.get('pushLockShow')}"),
-        chk(cy.get("stage") == 10 and cy.get("inside") is True, f"stage10 深海岩廊: stage={cy.get('stage')} dist={cy.get('dist')} r={cy.get('r')} inside={cy.get('inside')}"),
-        chk("深海岩廊" in cy.get("cur", "") and cy.get("lockShow") is False and cy.get("zoneAt") == "深海岩廊", f"cur={cy.get('cur')} lockShow={cy.get('lockShow')} zoneAt={cy.get('zoneAt')}"),
-        chk(all(u.get("u") for u in cy.get("unlocked", [])) and len(cy.get("unlocked", [])) == 5, f"5 区解锁: {[(u.get('n'), u.get('u'), u.get('needForm')) for u in cy.get('unlocked', [])]}"),
+        chk(at0.get("stage") == 1 and at0.get("allUnlocked") is True and at0.get("needAll0") is True
+            and all((s.get("need") == 0) for s in (at0.get("stageMap") or [])) and len(at0.get("stageMap") or []) == 5,
+            f"stage1 初始 5 区全部开放: allUnlocked={at0.get('allUnlocked')} needAll0={at0.get('needAll0')} stageMap={[(s.get('n'), s.get('need')) for s in (at0.get('stageMap') or [])]}"),
+        chk(at0.get("lockShow") is False and not str(at0.get("lockText") or "").strip(), f"初始无 #zone-lock 提示: show={at0.get('lockShow')} text={at0.get('lockText')!r}"),
+        chk(kb.get("stage") == 1 and kb.get("inside") is True and kb.get("dist", 99) < kb.get("r", 0) and kb.get("nearLocked") is None,
+            f"stage1 放入海藻森林 → 可进入(无软边界): dist={kb.get('dist')} r={kb.get('r')} inside={kb.get('inside')} nearLocked={kb.get('nearLocked')}"),
+        chk(kb.get("lockShow") is False and not str(kb.get("lockText") or "").strip() and "🔒" not in str(kb.get("lockText") or ""),
+            f"无锁定提示/无🔒: lockShow={kb.get('lockShow')} text={kb.get('lockText')!r}"),
+        chk(kb.get("unlocked") is True and kb.get("alive") is True and "海藻森林" in str(kb.get("cur")) and kb.get("zoneAt") == "海藻森林",
+            f"unlocked={kb.get('unlocked')} alive={kb.get('alive')} cur={kb.get('cur')} zoneAt={kb.get('zoneAt')}"),
+        chk(kb.get("pushInside") is True and kb.get("pushAlive") is True and kb.get("pushLockShow") is False,
+            f"向海藻森林圆心游 1.4s 仍可进: pushDist={kb.get('pushDist')} pushInside={kb.get('pushInside')} pushAlive={kb.get('pushAlive')} pushLockShow={kb.get('pushLockShow')}"),
+        chk(cy.get("stage") == 1 and cy.get("inside") is True and cy.get("zoneAt") == "深海岩廊",
+            f"stage1 深海岩廊(旧需 stage9): stage={cy.get('stage')} dist={cy.get('dist')} r={cy.get('r')} inside={cy.get('inside')} zoneAt={cy.get('zoneAt')}"),
+        chk("深海岩廊" in str(cy.get("cur")) and cy.get("lockShow") is False and cy.get("hudLockEmoji") is False,
+            f"cur={cy.get('cur')} lockShow={cy.get('lockShow')} hudLockEmoji={cy.get('hudLockEmoji')}"),
+        chk(all(u.get("u") for u in cy.get("unlocked", [])) and len(cy.get("unlocked", [])) == 5
+            and all(u.get("needForm") == 1 for u in cy.get("unlocked", [])), f"5 区全解锁(needForm=1): {[(u.get('n'), u.get('u'), u.get('needForm')) for u in cy.get('unlocked', [])]}"),
         chk(errs_ok, "零报错 " + errs_msg),
     ]
     out["F_zone_unlock"] = items

@@ -1319,3 +1319,21 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 公网真实链路（本地 st1 页面 `?lb=https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard` → 人次自动走公网 `/plays`）：开始页显示「🌊 已游玩 0 人次 · 0 位探索者 · 今日 0」→ 登记「真机人次#777」→ 点开始 → 状态 0→1/1/1，公网 GET 读回 `{plays:1,today:1,players:1,days:1}`，CORS 预检与请求均成功、零报错；随后统计文件复位为 0。
 - `python3 tests/run_tests.py --fast`：**36/36 PASS**（1039.2s；零 console/page 报错；新增 PL-001 0.2s + LB-004 与 LB-002/LB-003 共用 `lb_ui` 探针共 72.9s；其余 34 条同基线；WORLD-008 212.2s / WORLD-010 126.7s / WORLD-011 556s 全 PASS）。注：本轮排查时 WORLD-008 的随机子项（dash/掠食者鼻尾端点）与 LB-002 的浏览器会话各偶发失败过一次（单独复跑均 PASS，与本次改动无关，WORLD-008 干净 main 上亦通过），随后重跑全量得到 36/36。报告归档 `tests/report_fast.{md,json}`。
 - 文件：`index.html`、`main.js`、`min/main.js`、`tests/lb_mock.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/plays_api_check.py`、`tools/st1_shots.py`、`tests/README.md`、`tests/report*.{md,json}`、`README.md`；服务端（不入本仓库）：`~/agent-lab/word-duel/server/duel_server.py`（已重启）；数据文件 `~/agent-lab/word-duel/server/data/fish_stats.json`。
+## rls1：游戏内隐藏排行榜入口 + 取消海域解锁限制（分支 fish/rls1）
+
+> 需求：① 游玩时不要排行榜按钮（只在开始页/结算面板保留入口）；② 取消海域解锁限制，所有海域一开始全部开放。
+> 只动 UI 入口与解锁规则；玩法数值、画面、模型、碰撞、刷鱼/NPC 均未改。
+
+- **游戏内移除 `#btn-lb`**：`index.html` 删除 HUD 里的 `#btn-lb` 按钮及其 CSS（含 ≤560 / 横屏规则）、`main.js` 去掉 `on('btn-lb', …)` 绑定；开始页 `#btn-lb-start` 与结算面板 `#btn-lb-over` 保留，排行榜面板 `#lb` 仍从这两处 `lbOpen()` 打开；HUD 昵称胶囊 `#hud-me`、锁区叠列等布局不变。
+- **海域全部初始开放**：`ZONE_STAGE` 阈值全 0（`wreck/kelp/coral/canyon/core: 0`），`zoneUnlocked()` 恒 `true`、`zoneNeed()` 恒 0；`updatePlayer` 删除软边界推出与 4s 节流 🔒 toast（保留 `player._nearLocked = null` 字段兼容旧探针）；`takeNewZoneUnlocks()` 恒返回 `[]`、`evolve()` 不再追加「🌊 解锁海域」toast；HUD `#zone-lock` 永不显示（元素本身保留作旧锚点）；`drawMinimap()` 删除未解锁灰色虚线 / `🔒名称 / 第N形态解锁` 分支，5 区始终按各自颜色 + 名称 + 当前区高亮绘制。**保留**：`#zone-cur`「当前海域」显示、小地图分区颜色/名称、zones.js 分区内容、`zoneAt/zoneState/zoneNeed/zoneUnlocked/ZONE_STAGE` 内部数据；NPC/刷鱼不受影响。
+- **同步测试**：
+  - `tools/f1_regression.py` `JS_ZONES` + `F_zone_unlock` 断言改为：stage 1 时 `zoneState()` 5 区 `unlocked=true`/`need=0`、`ZONE_STAGE` 全 0、`#zone-lock` 不显示且文本为空（无 🔒、#hud 文本无 🔒）；stage 1 直接放进海藻森林圈内/深海岩廊圆心不被推出（`inside=true`、`_nearLocked=null`、`#zone-cur` 显示对应海域名），向圆心游 1.4s 仍可进；5 区 `needForm=1`。
+  - `tests/probes.py` `lb_ui`：`LB_STEP_B` 先点开始页 `#btn-lb-start` 打开排行榜（7 行、0 重叠）→ 关闭后仍在开始页 → 开局后断言 `#btn-lb` DOM 计数 0（`btnLbInDom=false`）→ 结算面板 `#btn-lb-over` 打开/刷新/关闭 → 再点 `#btn-lb-over` 重开 + Esc 关闭；`LB_OFFLINE_JS` 改为从结算面板入口打开离线本机榜并断言无 `#btn-lb`；`hud_matrix`（`HUD_FORCE`）不再注入/审计 `zone-lock`/`btn-lb`（HUD 矩阵 0 重叠）。
+  - `tests/run_tests.py`：`_lb_login_eval`/`_lb_offline_eval` 更新断言（开始页入口可开、游戏内无 `#btn-lb`、结算入口重开）；`static_index_refs` 新增锚点 `btn-lb-start`/`btn-lb-over` 并禁止 `id="btn-lb"`。
+  - `tests/suite.json` 更新 WORLD-002/004、UI-005、LB-002/003、STATIC-012 标题/期望；`tools/lb1_shots.py` 审计列表去掉 `btn-lb`/`zone-lock`。
+- **新增实拍工具** `tools/rls1_shots.py`（桌面 1280×800 + 手机 390×844；自起静态服务 + `tests/lb_mock.py`）：输出 `shots2/rls1_start_{desktop,mobile}.png`（开始页，含 🏆 排行榜入口）、`rls1_play_{desktop,mobile}.png`（游戏内，HUD 无 #btn-lb、无锁区提示）、`rls1_over_{desktop,mobile}.png`（结算面板，含 🏆 排行榜入口）、`rls1_board_{desktop,mobile}.png`（结算入口打开的排行榜）与 `shots2/rls1_shots.json`；实测 桌面/手机 `startLb=true`、`inGameLb=false`（`#btn-lb` 计数 0）、`zoneLockShow=false`、5 区 `need=0/unlocked=true`、`overLb=true`、board 7 行、零 console/CDP 报错。
+- **验证**：
+  - `python3 tests/run_tests.py --only WORLD-002,LB-002,LB-003,UI-003,UI-005 --no-shots` → **5/5 PASS**（含 HUD 重叠矩阵 UI-005：390×844 / 360×640 / 844×390 / 1280×800 两两 0 重叠）。
+  - `python3 tests/run_tests.py --fast` → **34/34 PASS**（1300.0s，零 console/page 报错；摘要 `tests/report_fast.{md,json}`）。注：首次整跑 WORLD-008 在 rock_collision 探针 `desktop/mobile boot timeout`（页面启动超时，非断言失败），单独重跑 WORLD-008 **211.6s PASS**，随后整跑 34/34 全 PASS（WORLD-008 212.8s PASS）。
+  - `node --check main.js`、`python3 -m py_compile tests/probes.py tests/run_tests.py tools/f1_regression.py tools/rls1_shots.py` 通过；`sh tools/minify.sh` 重压 `min/*.js`（仅 `min/main.js` 变化，STATIC-008 逐字节一致）。
+  - 零 🔒 断言：`F_zone_unlock` 断言 `#zone-lock` 不显示/文本为空、`#hud` 文本无 🔒；小地图代码已删除未解锁灰色虚线/🔒 分支（5 区始终按颜色+名称绘制）。

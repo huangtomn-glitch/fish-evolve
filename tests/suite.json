@@ -63,7 +63,7 @@
     {
       "id": "STATIC-012", "title": "index.html 资源引用与关键 DOM 锚点存在（无图鉴/路线/解锁能力剧透）", "category": "static", "severity": "medium", "mode": "auto",
       "runner": "static:index_refs", "fast": true,
-      "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag/xp-next/xp-hint 锚点在；无 btn-codex/#codex/#chain/#start-chain/解锁能力；？？？仅用于 xp-next"
+      "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag/xp-next/xp-hint/btn-lb-start/btn-lb-over 锚点在；无 btn-codex/#codex/#chain/#start-chain/解锁能力/游戏内 #btn-lb；？？？仅用于 xp-next"
     },
     {
       "id": "STATIC-013", "title": "smoothstep 参数顺序扫描（历史反序白雾/白线）", "category": "static", "severity": "medium", "mode": "auto",
@@ -152,9 +152,9 @@
       "expectation": "f1 E_stealth 桌面全 PASS"
     },
     {
-      "id": "WORLD-002", "title": "f1 桌面海域解锁：软边界/提示/5 区解锁/stage10 进岩廊", "category": "world", "severity": "high", "mode": "browser",
+      "id": "WORLD-002", "title": "f1 桌面海域开放（rls1）：5 区初始全开/无软边界/无 zone-lock 提示/无🔒/stage1 可进海藻森林与岩廊", "category": "world", "severity": "high", "mode": "browser",
       "runner": "f1", "select": {"page": "desktop", "key": "F_zone_unlock"}, "fast": true,
-      "expectation": "f1 F_zone_unlock 桌面全 PASS"
+      "expectation": "f1 F_zone_unlock 桌面全 PASS（5 区 need=0 初始 unlocked、stage1 可进海藻森林/深海岩廊、无 #zone-lock 显示与🔒）"
     },
     {
       "id": "WORLD-003", "title": "f1 手机隐蔽", "category": "world", "severity": "high", "mode": "browser",
@@ -162,9 +162,9 @@
       "expectation": "f1 E_stealth 手机全 PASS"
     },
     {
-      "id": "WORLD-004", "title": "f1 手机海域解锁", "category": "world", "severity": "high", "mode": "browser",
+      "id": "WORLD-004", "title": "f1 手机海域开放（rls1）", "category": "world", "severity": "high", "mode": "browser",
       "runner": "f1", "select": {"page": "mobile", "key": "F_zone_unlock"},
-      "expectation": "f1 F_zone_unlock 手机全 PASS"
+      "expectation": "f1 F_zone_unlock 手机全 PASS（同桌面）"
     },
     {
       "id": "AI-001", "title": "f1 桌面 NPC 互食：npcEat>0 / badTargets=0 / 玩家不被误吞 / 拒绝 npcEat(player)", "category": "ai", "severity": "high", "mode": "browser",
@@ -305,7 +305,7 @@
       "expectation": "斜束 fragment 入口 clamp uv 后，1280×800 ?q=high reef 机位（与 w5 实拍同机位）左下 550×480 区域 L<20 像素 ≤ 120（基线 HUD 文字 ~64）"
     },
     {
-      "id": "UI-005", "title": "HUD 重叠矩阵：390×844 / 360×640 / 844×390 / 1280×800 同时点亮 隐蔽条+锁区条+连击+警告条+4位分数+锁定条", "category": "ui", "severity": "medium", "mode": "browser",
+      "id": "UI-005", "title": "HUD 重叠矩阵（rls1）：390×844 / 360×640 / 844×390 / 1280×800 同时点亮 隐蔽条+连击+警告条+4位分数+锁定条（无锁区条/#btn-lb）", "category": "ui", "severity": "medium", "mode": "browser",
       "runner": "probe", "select": {"probe": "hud_matrix", "section": "hud_views"},
       "expectation": "四种视口（含 360×640 极小屏；≤360 隐藏 lock-info）× toast/hint 两变体：两两重叠面积 < 60px² 或 < 2%；无 outOfView；无横向滚动"
     },
@@ -368,7 +368,7 @@
     {
       "id": "LB-002", "title": "前端无密码昵称登录 + 排行榜面板（桌面 1280×800 / 手机 390×844）：首次登记卡→localStorage(uuid+name)→刷新不再弹→HUD 右上昵称/榜位/🏆按钮→结算自动 POST 显示榜位→排行榜（得分榜/体长榜/高亮自己/刷新/关闭/Esc/改名卡）", "category": "leaderboard", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "lb_ui", "section": "lb_login"}, "fast": true,
-      "expectation": "首次打开开始页弹「深海登记」卡（在视口内、无横向溢出）；空名被拒（不关/不写 localStorage）；<b>深海测试员#2026</b>+零宽字符清洗为 深海测试员#2026 且 id 为 uuid；点「进入深海」存 fish_evo.player.v1、卡关闭；刷新后不再弹、昵称仍在；点开始→HUD #hud-me 显示昵称、#btn-lb 可见、HUD 全块 0 重叠、scrollW≤vw；点 #hud-me 弹改名卡（保存昵称/Esc 关闭）；结算面板显示得分 4,321/最高 4,321/🏆 榜位 #6·共7人，mock 恰收到 1 次 POST（id/name/score 4321/stage 2/fish 鞍斑蝴蝶鱼/stageName 阶段1 · 小型鱼/len 2.05/bestCombo 5）且浏览器发过 CORS OPTIONS 预检；排行榜 7 行（表头 名次|昵称|得分|阶段|鱼名|体长|连击，me 行高亮在 index 5，首行 深海旅人#0412 24,680，状态 已连接/共 7 人，面板在视口内、0 重叠、scrollW≤vw）；体长榜首行=星砂拾贝人#8899(4.2m)、me index 6；切回得分榜；刷新后仍已连接；✕/Esc 关闭、游戏内 🏆 按钮可重开；零 console/page 报错"
+      "expectation": "首次打开开始页弹「深海登记」卡（在视口内、无横向溢出）；空名被拒（不关/不写 localStorage）；<b>深海测试员#2026</b>+零宽字符清洗为 深海测试员#2026 且 id 为 uuid；点「进入深海」存 fish_evo.player.v1、卡关闭；刷新后不再弹、昵称仍在；开始页 #btn-lb-start 可打开排行榜（面板在视口内、0 重叠）并关闭；点开始→HUD #hud-me 显示昵称、游戏内无 #btn-lb（DOM 计数 0）、HUD 全块 0 重叠、scrollW≤vw；点 #hud-me 弹改名卡（保存昵称/Esc 关闭）；结算面板显示得分 4,321/最高 4,321/🏆 榜位 #6·共7人，mock 恰收到 1 次 POST（id/name/score 4321/stage 2/fish 鞍斑蝴蝶鱼/stageName 阶段1 · 小型鱼/len 2.05/bestCombo 5）且浏览器发过 CORS OPTIONS 预检；结算面板 #btn-lb-over 打开排行榜 7 行（表头 名次|昵称|得分|阶段|鱼名|体长|连击，me 行高亮在 index 5，首行 深海旅人#0412 24,680，状态 已连接/共 7 人，面板在视口内、0 重叠、scrollW≤vw）；体长榜首行=星砂拾贝人#8899(4.2m)、me index 6；切回得分榜；刷新后仍已连接；✕ 关闭、结算面板入口可重开、Esc 关闭；零 console/page 报错"
     },
     {
       "id": "LB-003", "title": "排行榜离线回退（桌面/手机，API 端口不通）：仍可登记与开局→结算显示「离线·已保存本机」→排行榜展示本机榜（自己+历史、高亮、注明离线、体长榜可切）→零报错", "category": "leaderboard", "severity": "high", "mode": "browser",

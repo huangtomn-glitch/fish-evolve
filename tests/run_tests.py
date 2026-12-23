@@ -374,7 +374,7 @@ def static_index_refs(ctx):
     html = open(os.path.join(ROOT, "index.html")).read()
     srcs = re.findall(r'<script[^>]+src="([^"]+)"', html)
     missing = [s for s in srcs if not s.startswith("http") and not os.path.exists(os.path.join(ROOT, s))]
-    anchors = ["labels", "toast", "hud-tl", "btn-stealth", "btn-dash", "mm-wrap", "move-pad", "zone-lock", "hidden-tag", "xp-next", "xp-hint"]
+    anchors = ["labels", "toast", "hud-tl", "btn-stealth", "btn-dash", "mm-wrap", "move-pad", "zone-lock", "hidden-tag", "xp-next", "xp-hint", "btn-lb-start", "btn-lb-over"]
     miss_anchor = [a for a in anchors if ('id="%s"' % a) not in html]
     banned = []
     if 'id="btn-codex"' in html: banned.append("btn-codex 按钮")
@@ -382,6 +382,7 @@ def static_index_refs(ctx):
     if 'id="chain"' in html: banned.append("chain 路线条")
     if 'id="start-chain"' in html: banned.append("start-chain 路线")
     if "解锁能力" in html: banned.append("解锁能力预告")
+    if 'id="btn-lb"' in html: banned.append("游戏内 btn-lb 排行榜按钮（rls1 已移除）")
     # ？？？ 只允许出现在「下一形态：？？？」（不剧透下一形态名）
     qm_bad = "？？？" in html.replace('<span id="xp-next">下一形态：？？？</span>', "")
     fails = []
@@ -1693,9 +1694,14 @@ def _lb_login_eval(res):
         rl = b.get("reload") or {}
         if not (rl.get("cardHidden") is True and rl.get("name") == "深海测试员#2026" and rl.get("id") == sv.get("id")):
             fails.append(f"{dev} 刷新后不再弹卡/记住昵称 {str(rl)[:160]}")
+        sb = b.get("startBoard") or {}
+        if not (sb.get("visible") and sb.get("rows", 0) >= 6 and sb.get("panelInView") is True and not sb.get("overlaps")
+                and b.get("startBoardClosed") is True and b.get("startStill") is True):
+            fails.append(f"{dev} 开始页排行榜入口 {str(sb)[:200]} closed={b.get('startBoardClosed')} still={b.get('startStill')}")
         hud = b.get("hud") or {}
-        if not (b.get("started") and hud.get("show") and hud.get("nick") == "深海测试员#2026" and hud.get("btnLbVisible") and "排行榜" in str(hud.get("btnLbText"))):
-            fails.append(f"{dev} 游戏内昵称胶囊/排行榜按钮 {str(hud)[:160]}")
+        if not (b.get("started") and hud.get("show") and hud.get("nick") == "深海测试员#2026"
+                and hud.get("btnLbInDom") is False and hud.get("btnLbCount") == 0):
+            fails.append(f"{dev} 游戏内昵称胶囊/无排行榜按钮 {str(hud)[:160]}")
         if hud.get("overlaps"):
             fails.append(f"{dev} HUD 重叠 {hud.get('overlaps')}")
         if not (hud.get("scrollW", 9999) <= hud.get("vw", 0)):
@@ -1738,12 +1744,12 @@ def _lb_login_eval(res):
         if not (rf.get("rows") == 7 and "已连接" in str(rf.get("status")) and (d.get("getsAfterB", 0) - d.get("getsBeforeB", 0)) >= 2
                 and (d.get("getsWithId") or 0) >= 3):
             fails.append(f"{dev} 刷新/GET?id 计数 rows={rf.get('rows')} gets={d.get('getsBeforeB')}->{d.get('getsAfterB')} id={d.get('getsWithId')}")
-        if not (b.get("closedX") and b.get("reopen") and b.get("closedEsc")):
-            fails.append(f"{dev} 关闭/Esc/重开 closedX={b.get('closedX')} reopen={b.get('reopen')} esc={b.get('closedEsc')}")
+        if not (b.get("closedX") and b.get("overStill") and b.get("reopen") and b.get("closedEsc")):
+            fails.append(f"{dev} 关闭/结算入口重开/Esc closedX={b.get('closedX')} overStill={b.get('overStill')} reopen={b.get('reopen')} esc={b.get('closedEsc')}")
         if b.get("errors") or d.get("errors"):
             fails.append(f"{dev} 页面错误 {str((b.get('errors') or d.get('errors'))[:2])[:200]}")
-        evs.append(f"{dev}: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→HUD 昵称/按钮→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→"
-                   f"排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/Esc/游戏内重开；HUD 重叠=0、scrollW≤vw")
+        evs.append(f"{dev}: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→开始页排行榜可开→HUD 昵称(游戏内无 #btn-lb)→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→"
+                   f"排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/结算入口重开/Esc；HUD 重叠=0、scrollW≤vw")
     ok = not fails
     ev = "；".join(evs)
     if fails:
@@ -1771,8 +1777,9 @@ def _lb_offline_eval(res):
         if x.get("started") is not True:
             fails.append(f"{dev} 离线无法开局")
         hud = x.get("hud") or {}
-        if not (hud.get("show") and hud.get("nick") == "离线测试员#404" and hud.get("rank") == "离线" and hud.get("off") is True):
-            fails.append(f"{dev} HUD 离线标识 {str(hud)[:160]}")
+        if not (hud.get("show") and hud.get("nick") == "离线测试员#404" and hud.get("rank") == "离线" and hud.get("off") is True
+                and hud.get("btnLbInDom") is False and hud.get("btnLbCount") == 0):
+            fails.append(f"{dev} HUD 离线标识/无排行榜按钮 {str(hud)[:160]}")
         if hud.get("overlaps"):
             fails.append(f"{dev} HUD 重叠 {hud.get('overlaps')}")
         if not (hud.get("scrollW", 9999) <= hud.get("vw", 0)):
@@ -1796,7 +1803,7 @@ def _lb_offline_eval(res):
             fails.append(f"{dev} 关闭失败")
         if x.get("errors") or d.get("errors"):
             fails.append(f"{dev} 页面错误 {str((x.get('errors') or d.get('errors'))[:2])[:200]}")
-        evs.append(f"{dev}: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」→结算「离线·已存本机·历史最高 2,468」→本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错")
+        evs.append(f"{dev}: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」(游戏内无 #btn-lb)→结算「离线·已存本机·历史最高 2,468」→结算入口开本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错")
     ok = not fails
     ev = "；".join(evs)
     if fails:
