@@ -1097,6 +1097,9 @@ window.DSF = window.DSF || {};
     player.biteKick = 0;
     player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
     player._nearLocked = null; player._lockToastT = -99;
+    gpRun = { zones: {} }; gpDashAcc = 0;                      // v7.0 B：本局到过的海域 / 冲刺累计清零
+    if (ACH.stats) ACH.stats.cleanCur = 0;                     // 新的一局：无伤进化连击重新计
+    if (DAILY.loaded) { DAILY.accAlive = 0; DAILY.accDash = 0; DAILY.pendXp = 0; }
     if (window.__eco) { window.__eco.npcEat = 0; window.__eco.npcHunts = 0; window.__eco.npcFlee = 0; window.__eco.badTargets = 0; window.__eco.npcEatKinds = {}; }
     if ($('btn-stealth')) $('btn-stealth').classList.remove('on');
     player.stamina = player.maxStamina = 100; player.trailT = 0;
@@ -1359,6 +1362,7 @@ window.DSF = window.DSF || {};
     if (player.stealth) setStealth(false, '🫥 冲刺攻击，隐蔽解除');   // 主动攻击（冲刺）自动解除隐蔽
     if (!vital) player.stamina = Math.max(0, player.stamina - DASH_COST);
     player.dashT = 0.3; player.dashCd = vital ? 0.9 : 1.8; player.invuln = Math.max(player.invuln, 0.4); player.trailT = 0.05;
+    gpOnDash();                                                // v7.0 B：冲刺次数（成就）
     audio.click(); audio.bubble();
     env.bubbleBurst(player.x, player.y, player.z, 6);
     spawnDashGhost();
@@ -1656,6 +1660,7 @@ window.DSF = window.DSF || {};
     }
     player.bubbleT -= dt;
     if (sp > 3.4 && player.bubbleT <= 0) { player.bubbleT = 0.17; env.bubbleBurst(player.x - player.dir * player.len * 0.35, player.y - 0.25, player.z, 1); }
+    if (player.dashT > 0) gpDashAcc += Math.hypot(player.x - pvx0, player.y - pvy0, player.z - pvz0);   // v7.0 B：冲刺距离（每日任务）
   }
 
   // ---------- 大鱼吃小鱼：AI 行为 + 吃 / 被咬 ----------
@@ -2030,7 +2035,7 @@ window.DSF = window.DSF || {};
           if (player.alive && d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
           setAI(f, 'ATTACK');
           if (f._restT > 0 || !f._chasing) { f._counterT = 0; f._counterCd = 2.5; }   // 反击中咬到了（bitePlayer 会置 _restT/_chasing）→ 结束反击
-          else if (f._counterT <= 0) { f._counterT = 0; f._counterCd = 2.5; f._chasing = false; f._chaseT = 0; f._restT = Math.max(f._restT, 0.8); }   // 反击结束：冷却 2.5s + 暂退 0.8s（ESCAPE）
+          else if (f._counterT <= 0) { f._counterT = 0; f._counterCd = 2.5; f._chasing = false; f._chaseT = 0; f._restT = Math.max(f._restT, 0.8); gpOnDodge(f); }   // 反击结束：冷却 2.5s + 暂退 0.8s（ESCAPE）
         } else if (f._cruise) {                       // 巡游鲨鱼：直线路过，不追人，撞上就咬
           f.baseSpeed = f._spd;
           if (player.alive && d < player.len * 0.28 + fl * 0.32 + 0.3) bitePlayer(f, fl);
@@ -2044,6 +2049,7 @@ window.DSF = window.DSF || {};
               f._searchT = 0; f._chaseT = 0; f._burstCd = 0;
             } else if (f._searchT <= 0) {             // 搜完没找到 → 短暂冷却后回巡逻
               f._chasing = false; f._searchT = 0; f._restT = PRED_REST_AFTER_SEARCH;
+              gpOnDodge(f);                           // v7.0 B：甩掉一次掠食者追击（每日任务/成就）
               f.baseSpeed = f._spd; setAI(f, 'IDLE');
             } else {                                   // SEARCH：朝最后目击点游、左右张望
               const lx = f._lastX === undefined ? player.x : f._lastX;
@@ -2085,7 +2091,7 @@ window.DSF = window.DSF || {};
           setAI(f, 'ALERT');
           if (f._alertT <= 0) { f._alertT = 0; f._chasing = true; f._chaseT = 0; f._searchT = 0; }
         } else {
-          if (f._chasing) { f._chasing = false; f._searchT = 0; }   // 追丢/冷却中/玩家躲好 → 结束追击
+          if (f._chasing) { f._chasing = false; f._searchT = 0; gpOnDodge(f); }   // 追丢/冷却中/玩家躲好 → 结束追击
           f._alertT = 0;
           f.baseSpeed = f._spd;
           if (f._restT > 0) { faceDir(f, dx >= 0 ? 1 : -1, dx, 0.45); setAI(f, 'ESCAPE'); }   // 咬完/被甩掉：游开恢复，结束回 IDLE
@@ -2181,6 +2187,7 @@ window.DSF = window.DSF || {};
     const cmult = 1 + Math.min(player.combo - 1, 15) * 0.15;
     const gain = Math.round((Math.round(fl * 12) + 10) * cmult);
     player.score += gain;
+    gpOnEat(f, fl);                                            // v7.0 B：每日任务/成就（只读事件 + 记录）
     player.hp = Math.min(player.maxHp, player.hp + 1);
     player.chomp = 1;                                          // 咬合挤压
     player.biteKick = 1;                                       // r7：咬中 0.08s 微后拉 2%（相机轻冲击）
@@ -2229,11 +2236,13 @@ window.DSF = window.DSF || {};
       }
       toast('👑 海洋食物链顶端！再进化 → 远古形态');
     }
+    gpOnEvolve();                                              // v7.0 B：每日任务/成就（进化计数/无伤连击/形态成就）
     hudDirty = true;
   }
   let evolveTimer = 0;
   function bitePlayer(f, fl) {
     if (player.invuln > 0 || !player.alive) return;
+    f._bitAt = game.time;                                      // v7.0 B：被咬到不算「甩掉追击」
     if (player.stealth) setStealth(false, '🫥 受到攻击，隐蔽解除');   // 被咬/受击自动解除隐蔽
     if (player.shieldT > 0) {                       // 护盾挡一次
       player.shieldT = Math.max(0, player.shieldT - 1.5); player.invuln = 0.9;
@@ -2247,6 +2256,7 @@ window.DSF = window.DSF || {};
     }
     const dmg = clamp(Math.round(fl * 3.0), 6, 30);
     player.hp -= dmg; player.invuln = 1.1; player.hitFlash = 1.1;
+    gpOnHurt();                                                // v7.0 B：受伤 → 无伤进化连击清零
     const dx = player.x - f.x, dy = player.y - f.y, dz = player.z - f.z, d = Math.hypot(dx, dy, dz) || 1;
     player.vx = dx / d * 17; player.vy = dy / d * 13; player.vz = dz / d * 17;
     // 咬完把掠食者推到玩家身体之外并暂时放弃（避免它穿过玩家身体、也避免连续咬导致一直抖）
@@ -3045,6 +3055,7 @@ window.DSF = window.DSF || {};
     $('o-best').textContent = Math.round(game.best).toLocaleString('en-US');
     $('over').classList.remove('hidden');
     lbOnGameOver();                                            // v7.2：记本机历史 + 自动 POST 成绩（失败静默，面板显示离线）
+    gpOnGameOver();                                            // v7.0 B：成就/每日任务落盘 + 结算时再核一次
   }
 
   // ---------- 刷鱼节奏 ----------
@@ -3387,6 +3398,7 @@ window.DSF = window.DSF || {};
     } else meEl.classList.add('off');
     lockInfoT -= dt;
     if (lockInfoT <= 0) { lockInfoT = 0.2; updateLockInfo(); }
+    gpTick(dt);                                                // v7.0 B：每日任务/成就（每秒落盘、本局统计、槽位补位）
     hudT -= dt;
     if (hudDirty || hudT <= 0) { hudDirty = false; hudT = 0.1; updateHUD(); }
     mmT -= dt;
@@ -3815,6 +3827,382 @@ window.DSF = window.DSF || {};
     }
   }
 
+  // ======================================================================
+  // v7.0 B（fish/gp2）：每日任务 + 长期成就 —— 只加目标/奖励/记录，不改已有数值/碰撞/模型
+  //  · 每日任务：按本地日期 seed 从 12 个池子抽 3 个（同日同序、完成一个自动补下一个、跨日重置）；
+  //    完成即给分数（+300~800）与进化经验 +1；localStorage['fish_evo.daily.v1']。
+  //  · 成就：16 个长期目标（累计吞食 / 形态 / 单局得分 / 尝试鱼种 / 无伤进化 / 甩掉掠食者 / 顶级掠食者 / 踏遍五海 / 冲刺），
+  //    达成弹横幅 + 音效，累计存 localStorage['fish_evo.ach.v1']；面板入口只在开始页与结算面板（游戏内不放按钮）。
+  //  · 文案不剧透：只写机制与玩家在场景里已见过的物种；不出现下一形态名 / 路线 / 解锁能力预告。
+  // ======================================================================
+  const GP_DAILY_KEY = 'fish_evo.daily.v1', GP_ACH_KEY = 'fish_evo.ach.v1', GP_UI_KEY = 'fish_evo.daily.ui.v1';
+  const GP_TASKS = [
+    { id: 'eat15',   k: 'eat',    text: '吞食 15 条鱼',             target: 15,  reward: 300, mode: 'add' },
+    { id: 'kinds3',  k: 'kinds',  text: '吞食 3 种不同的鱼',         target: 3,   reward: 400, mode: 'max' },
+    { id: 'combo5',  k: 'combo',  text: '连击达到 ×5',               target: 5,   reward: 350, mode: 'max' },
+    { id: 'combo8',  k: 'combo',  text: '连击达到 ×8',               target: 8,   reward: 500, mode: 'max' },
+    { id: 'dash300', k: 'dash',   text: '累计冲刺 300m',             target: 300, reward: 450, mode: 'add' },
+    { id: 'dash600', k: 'dash',   text: '累计冲刺 600m',             target: 600, reward: 600, mode: 'add' },
+    { id: 'sneak2',  k: 'sneak',  text: '隐蔽时甩掉 2 次掠食者',     target: 2,   reward: 700, mode: 'add' },
+    { id: 'dodge2',  k: 'dodge',  text: '甩掉 2 次掠食者追击',       target: 2,   reward: 450, mode: 'add' },
+    { id: 'zones3',  k: 'zones',  text: '进入 3 个不同海域',         target: 3,   reward: 400, mode: 'max' },
+    { id: 'big1',    k: 'big',    text: '吞下一条不小于自己的鱼',   target: 1,   reward: 800, mode: 'add' },
+    { id: 'alive90', k: 'alive',  text: '累计存活 90 秒',            target: 90,  reward: 500, mode: 'add' },
+    { id: 'evolve2', k: 'evolve', text: '完成 2 次进化',             target: 2,   reward: 500, mode: 'add' },
+  ];
+  const GP_TASK_BY_ID = {}; for (let i = 0; i < GP_TASKS.length; i++) GP_TASK_BY_ID[GP_TASKS[i].id] = GP_TASKS[i];
+  const GP_ACH = [
+    { id: 'eat10',     ic: '🍤', name: '大快朵颐',     desc: '累计吞食 10 条鱼',           stat: 'eaten',       goal: 10 },
+    { id: 'eat100',    ic: '🐟', name: '深海饕客',     desc: '累计吞食 100 条鱼',          stat: 'eaten',       goal: 100 },
+    { id: 'stage5',    ic: '🌱', name: '站稳脚跟',     desc: '进化到第 5 形态',            stat: 'stageN',      goal: 5 },
+    { id: 'stage10',   ic: '🌊', name: '海域新贵',     desc: '进化到第 10 形态',           stat: 'stageN',      goal: 10 },
+    { id: 'stage15',   ic: '🐋', name: '深海巨物',     desc: '进化到第 15 形态',           stat: 'stageN',      goal: 15 },
+    { id: 'stage20',   ic: '👑', name: '食物链顶端',   desc: '进化到第 20 形态',           stat: 'stageN',      goal: 20 },
+    { id: 'score1000', ic: '💯', name: '千分猎手',     desc: '单局得分达到 1,000',         stat: 'scoreBest',   goal: 1000 },
+    { id: 'score5000', ic: '🏅', name: '五千分俱乐部', desc: '单局得分达到 5,000',         stat: 'scoreBest',   goal: 5000 },
+    { id: 'sp10',      ic: '📖', name: '见多识广',     desc: '吞食过 10 种不同的鱼',       stat: 'speciesN',    goal: 10 },
+    { id: 'sp20',      ic: '📚', name: '博物学家',     desc: '吞食过 20 种不同的鱼',       stat: 'speciesN',    goal: 20 },
+    { id: 'sp34',      ic: '🧭', name: '全物种图鉴',   desc: '吞食过全部 34 种鱼',         stat: 'speciesN',    goal: 34 },
+    { id: 'clean3',    ic: '✨', name: '无伤三连',     desc: '连续 3 次进化都没有被咬到',  stat: 'cleanBest',   goal: 3 },
+    { id: 'dodge10',   ic: '💨', name: '金蝉脱壳',     desc: '累计甩掉 10 次掠食者追击',   stat: 'dodges',      goal: 10 },
+    { id: 'dash100',   ic: '⚡', name: '冲刺健将',     desc: '累计冲刺 100 次',            stat: 'dashes',      goal: 100 },
+    { id: 'apex',      ic: '🦈', name: '深海霸主',     desc: '吞下大白鲨、鲸鲨或虎鲸',      stat: 'flag:apex',   goal: 1 },
+    { id: 'zones5',    ic: '🗺️', name: '踏遍五海',     desc: '一局内到过全部 5 个海域',    stat: 'flag:zones5', goal: 1 },
+  ];
+  const GP_ACH_BY_ID = {}; for (let i = 0; i < GP_ACH.length; i++) GP_ACH_BY_ID[GP_ACH[i].id] = GP_ACH[i];
+  const GP_APEX = { shark: 1, whaleshark: 1, orca: 1 };
+  const DAILY = { loaded: false, date: '', list: [], slots: [], serial: 0, kinds: [], zones: [], doneCount: 0, pendXp: 0,
+    dirty: false, lastSave: 0, lastRender: 0, accAlive: 0, accDash: 0, folded: false };
+  const ACH = { loaded: false, unlocked: {}, stats: null, queue: [], showing: false, dirty: false, lastSave: 0, bannerT1: 0, bannerT2: 0 };
+  let gpRun = { zones: {} }, gpDashAcc = 0, gpLastCheck = -1;
+
+  function gpLsGet(key) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function gpLsSet(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; } }
+  function gpPad2(n) { return (n < 10 ? '0' : '') + n; }
+  function gpDateStr(d) { return d.getFullYear() + '-' + gpPad2(d.getMonth() + 1) + '-' + gpPad2(d.getDate()); }
+  function gpHash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function gpRng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0; let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gpDailyPlan(dateStr) {          // 同一日期永远同一顺序（FNV 哈希日期 → mulberry32 → Fisher-Yates）
+    const ids = GP_TASKS.map((t) => t.id), rnd = gpRng(gpHash('fish-evo-daily:' + dateStr));
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp; }
+    return ids;
+  }
+  // ---------- 每日任务 ----------
+  function gpDailySave(force) {
+    const now = Date.now();
+    if (!force && now - DAILY.lastSave < 900) { DAILY.dirty = true; return; }
+    DAILY.lastSave = now; DAILY.dirty = false;
+    const slots = [];
+    for (let i = 0; i < DAILY.slots.length; i++) { const s = DAILY.slots[i]; slots.push({ id: s.id, prog: Math.round(s.prog * 10) / 10, done: !!s.done, doneAt: s.doneAt || 0 }); }
+    gpLsSet(GP_DAILY_KEY, { v: 1, date: DAILY.date, list: DAILY.list, serial: DAILY.serial, doneCount: DAILY.doneCount,
+      kinds: DAILY.kinds, zones: DAILY.zones, slots: slots });
+  }
+  function gpDailyReset(dateStr) {
+    const list = gpDailyPlan(dateStr);
+    DAILY.date = dateStr; DAILY.list = list; DAILY.serial = Math.min(3, list.length);
+    DAILY.slots = list.slice(0, 3).map((id) => ({ id: id, prog: 0, done: false, doneAt: 0 }));
+    DAILY.kinds = []; DAILY.zones = []; DAILY.doneCount = 0; DAILY.dirty = true; DAILY.lastSave = 0;
+    gpDailySave(true);
+    gpDailyRender(true);
+  }
+  function gpDailyLoad() {
+    DAILY.loaded = true;
+    const s = gpLsGet(GP_DAILY_KEY), today = gpDateStr(new Date());
+    if (s && s.date === today && Array.isArray(s.slots) && s.slots.length) {
+      DAILY.date = today;
+      const list = (Array.isArray(s.list) ? s.list : []).filter((id) => GP_TASK_BY_ID[id]);
+      DAILY.list = list.length >= 3 ? list : gpDailyPlan(today);
+      DAILY.slots = [];
+      for (let i = 0; i < s.slots.length && i < 3; i++) {
+        const x = s.slots[i], def = x && GP_TASK_BY_ID[x.id];
+        if (!def) continue;
+        DAILY.slots.push({ id: x.id, prog: clamp(Number(x.prog) || 0, 0, def.target), done: !!x.done, doneAt: Number(x.doneAt) || 0 });
+      }
+      if (!DAILY.slots.length) for (let i = 0; i < 3; i++) DAILY.slots.push({ id: DAILY.list[i], prog: 0, done: false, doneAt: 0 });
+      const ser = Number(s.serial);
+      DAILY.serial = clamp(isFinite(ser) ? ser : 3, Math.min(3, DAILY.list.length), DAILY.list.length);
+      DAILY.kinds = Array.isArray(s.kinds) ? s.kinds.filter((k) => typeof k === 'string') : [];
+      DAILY.zones = Array.isArray(s.zones) ? s.zones.filter((k) => typeof k === 'string') : [];
+      DAILY.doneCount = Math.max(0, Math.floor(Number(s.doneCount) || 0));
+      return;
+    }
+    gpDailyReset(today);
+  }
+  function gpDailyEnsure() {
+    if (!DAILY.loaded) gpDailyLoad();
+    const today = gpDateStr(new Date());
+    if (DAILY.date !== today) gpDailyReset(today);
+    return DAILY;
+  }
+  function gpDailyComplete(slot, def) {
+    slot.done = true; slot.prog = def.target; slot.doneAt = Date.now();
+    DAILY.doneCount += 1; DAILY.dirty = true;
+    if (game.started && player.alive) {
+      player.score += def.reward;
+      DAILY.pendXp = (DAILY.pendXp || 0) + 1;              // +1 经验在下一帧 gpTick 里入账（不改变本次吃鱼/进化调用内的 xp 语义）
+      floatText('+' + def.reward + ' 分', player.x, player.y + (player.len || 2) * 0.46, player.z, 'big');
+      toast('✅ 今日任务完成：' + def.text + ' · +' + def.reward + ' 分 · +1 经验');
+      audio.jackpot();
+      gpDailySave(true); gpDailyRender(true);
+    } else {
+      toast('✅ 今日任务完成：' + def.text);
+      gpDailySave(true); gpDailyRender(true);
+    }
+  }
+  function gpDailyBump(metric, n) {
+    if (!DAILY.loaded || !DAILY.date) gpDailyEnsure();
+    if (DAILY.date !== gpDateStr(new Date())) gpDailyEnsure();
+    let changed = false;
+    for (let i = 0; i < DAILY.slots.length; i++) {
+      const slot = DAILY.slots[i]; if (slot.done) continue;
+      const def = GP_TASK_BY_ID[slot.id]; if (!def || def.k !== metric) continue;
+      let v = def.mode === 'max' ? Math.max(slot.prog, n) : slot.prog + n;
+      if (v > def.target) v = def.target;
+      if (v !== slot.prog) { slot.prog = v; changed = true; DAILY.dirty = true; if (v >= def.target) gpDailyComplete(slot, def); }
+    }
+    if (changed) { gpDailySave(false); gpDailyRender(false); }
+  }
+  function gpDailyRefill(now) {           // 完成的槽位 2.6s 后自动补当日池里下一个（不重复）；池用完则保留 ✓ 完成
+    let changed = false;
+    for (let i = 0; i < DAILY.slots.length; i++) {
+      const slot = DAILY.slots[i];
+      if (!slot.done || !slot.doneAt || now - slot.doneAt < 2600) continue;
+      while (DAILY.serial < DAILY.list.length) {           // 跳过仍在槽位里的同 id 任务，避免同屏两个相同任务
+        const nid = DAILY.list[DAILY.serial++];
+        let dup = false;
+        for (let j = 0; j < DAILY.slots.length; j++) if (j !== i && DAILY.slots[j].id === nid) { dup = true; break; }
+        if (dup) continue;
+        DAILY.slots[i] = { id: nid, prog: 0, done: false, doneAt: 0 };
+        changed = true;
+        break;
+      }
+    }
+    if (changed) { DAILY.dirty = true; gpDailySave(true); gpDailyRender(true); }
+  }
+  function gpDailyRender(force) {
+    const now = (window.performance && performance.now) ? performance.now() : Date.now();
+    if (!force && now - DAILY.lastRender < 220) return;
+    DAILY.lastRender = now;
+    const listEl = $('daily-list'), cntEl = $('daily-count');
+    if (!listEl) return;
+    let h = '';
+    for (let i = 0; i < DAILY.slots.length; i++) {
+      const slot = DAILY.slots[i], def = GP_TASK_BY_ID[slot.id]; if (!def) continue;
+      const pct = clamp(slot.prog / def.target * 100, 0, 100);
+      const val = slot.done ? '✓ 完成' : (Math.round(slot.prog) + '/' + def.target);
+      h += '<div class="dl-row' + (slot.done ? ' on' : '') + '"><span class="dl-name">' + def.text + '</span><span class="dl-num">' + val + '</span>'
+        + '<span class="dl-bar"><b style="width:' + pct.toFixed(0) + '%"></b></span></div>';
+    }
+    if (listEl.innerHTML !== h) listEl.innerHTML = h;
+    if (cntEl) cntEl.textContent = '✓' + DAILY.doneCount;
+  }
+  function gpDailySetFold(fold, save) {
+    DAILY.folded = !!fold;
+    const el = $('daily'), hb = $('daily-head'), fl = $('daily-fold');
+    if (el) el.classList.toggle('folded', DAILY.folded);
+    if (hb) hb.setAttribute('aria-expanded', DAILY.folded ? 'false' : 'true');
+    if (fl) fl.textContent = DAILY.folded ? '▸' : '▾';
+    if (save) gpLsSet(GP_UI_KEY, { fold: DAILY.folded ? 1 : 0 });
+  }
+  // ---------- 成就 ----------
+  function gpAchDefaultStats() { return { eaten: 0, dashes: 0, dodges: 0, cleanCur: 0, cleanBest: 0, maxStage: 0, scoreBest: 0, species: {}, flags: {} }; }
+  function gpAchLoad() {
+    ACH.loaded = true; ACH.stats = gpAchDefaultStats(); ACH.unlocked = {};
+    const s = gpLsGet(GP_ACH_KEY);
+    if (s && typeof s === 'object') {
+      if (s.unlocked && typeof s.unlocked === 'object') for (const id in s.unlocked) if (GP_ACH_BY_ID[id]) ACH.unlocked[id] = Number(s.unlocked[id]) || 1;
+      const st = s.stats || {}, d = ACH.stats;
+      d.eaten = Math.max(0, Math.floor(Number(st.eaten) || 0)); d.dashes = Math.max(0, Math.floor(Number(st.dashes) || 0));
+      d.dodges = Math.max(0, Math.floor(Number(st.dodges) || 0)); d.cleanCur = Math.max(0, Math.floor(Number(st.cleanCur) || 0));
+      d.cleanBest = Math.max(0, Math.floor(Number(st.cleanBest) || 0)); d.maxStage = Math.max(0, Math.floor(Number(st.maxStage) || 0));
+      d.scoreBest = Math.max(0, Math.floor(Number(st.scoreBest) || 0));
+      if (st.species && typeof st.species === 'object') for (const k in st.species) d.species[k] = Math.max(0, Math.floor(Number(st.species[k]) || 0));
+      if (st.flags && typeof st.flags === 'object') for (const k in st.flags) if (st.flags[k]) d.flags[k] = 1;
+    }
+  }
+  function gpAchSave(force) {
+    const now = Date.now();
+    if (!force && now - ACH.lastSave < 900) { ACH.dirty = true; return; }
+    ACH.lastSave = now; ACH.dirty = false;
+    gpLsSet(GP_ACH_KEY, { v: 1, unlocked: ACH.unlocked, stats: ACH.stats });
+  }
+  function gpAchProgress(def) {
+    const st = ACH.stats;
+    if (def.stat === 'flag:apex') return { cur: st.flags.apex ? 1 : 0, goal: 1 };
+    if (def.stat === 'flag:zones5') return { cur: st.flags.zones5 ? 1 : 0, goal: 1 };
+    if (def.stat === 'stageN') return { cur: clamp(st.maxStage + 1, 0, def.goal), goal: def.goal };
+    if (def.stat === 'speciesN') return { cur: clamp(Object.keys(st.species).length, 0, def.goal), goal: def.goal };
+    return { cur: clamp(Math.floor(Number(st[def.stat]) || 0), 0, def.goal), goal: def.goal };
+  }
+  function gpAchBannerNext() {
+    if (ACH.showing || !ACH.queue.length) return;
+    const id = ACH.queue.shift(), def = GP_ACH_BY_ID[id], el = $('ach-banner'), nm = $('ach-banner-name');
+    if (!el || !def) { ACH.queue.length = 0; return; }
+    ACH.showing = true;
+    if (nm) nm.textContent = def.name;
+    el.classList.add('show');
+    clearTimeout(ACH.bannerT1); clearTimeout(ACH.bannerT2);
+    ACH.bannerT1 = setTimeout(() => {
+      el.classList.remove('show');
+      ACH.bannerT2 = setTimeout(() => { ACH.showing = false; gpAchBannerNext(); }, 320);
+    }, 2400);
+  }
+  function gpAchUnlock(id) {
+    const def = GP_ACH_BY_ID[id]; if (!def || ACH.unlocked[id]) return false;
+    ACH.unlocked[id] = Date.now(); ACH.queue.push(id);
+    gpAchSave(true); gpAchRenderPanel(); gpAchBadge(); audio.jackpot(); gpAchBannerNext();
+    return true;
+  }
+  function gpAchCheck() {
+    if (!ACH.loaded) gpAchLoad();
+    for (let i = 0; i < GP_ACH.length; i++) {
+      const def = GP_ACH[i]; if (ACH.unlocked[def.id]) continue;
+      const pr = gpAchProgress(def);
+      if (pr.cur >= pr.goal) gpAchUnlock(def.id);
+    }
+  }
+  function gpAchBadge() {
+    const els = document.querySelectorAll('.ach-btn-n'), n = Object.keys(ACH.unlocked).length, tot = GP_ACH.length;
+    for (let i = 0; i < els.length; i++) els[i].textContent = n + '/' + tot;
+  }
+  function gpAchRenderPanel() {
+    const grid = $('ach-grid'); if (!grid) return;
+    if (!ACH.stats) gpAchLoad();
+    let html = '', n = 0;
+    for (let i = 0; i < GP_ACH.length; i++) {
+      const def = GP_ACH[i], on = !!ACH.unlocked[def.id], pr = gpAchProgress(def);
+      if (on) n++;
+      const stTxt = on ? '✓ 已解锁' : (def.goal > 1 ? (pr.cur + '/' + pr.goal) : '未达成');
+      html += '<div class="ach-item' + (on ? ' on' : '') + '" data-ach="' + def.id + '"><span class="ai-ic" aria-hidden="true">' + def.ic + '</span>'
+        + '<span class="ai-tx"><span class="ai-name">' + def.name + '</span><span class="ai-desc">' + def.desc + '</span></span>'
+        + '<span class="ai-st">' + stTxt + '</span></div>';
+    }
+    if (grid.innerHTML !== html) grid.innerHTML = html;
+    const pe = $('ach-progress'); if (pe) pe.textContent = '已解锁 ' + n + ' / ' + GP_ACH.length;
+  }
+  function achOpen() { const el = $('ach'); if (!el) return; gpAchRenderPanel(); el.classList.remove('hidden'); }
+  function achClose() { const el = $('ach'); if (el) el.classList.add('hidden'); }
+  // ---------- 游戏事件钩子（只读事件 + 记录/发奖，不改原有数值与判定） ----------
+  function gpOnEat(f, fl) {
+    if (!ACH.loaded) gpAchLoad();
+    const st = ACH.stats, kind = (f && f.kind) ? f.kind : '';
+    st.eaten += 1;
+    if (kind) { st.species[kind] = (st.species[kind] || 0) + 1; if (GP_APEX[kind]) st.flags.apex = 1; }
+    if (player.score > st.scoreBest) st.scoreBest = Math.floor(player.score);
+    ACH.dirty = true;
+    gpAchCheck();
+    if (!DAILY.loaded || !DAILY.date) gpDailyEnsure();
+    gpDailyBump('eat', 1);
+    if (kind && DAILY.kinds.indexOf(kind) < 0) { DAILY.kinds.push(kind); gpDailyBump('kinds', DAILY.kinds.length); }
+    if (fl >= (player.len || 0)) gpDailyBump('big', 1);
+    if (player.combo > 0) gpDailyBump('combo', player.combo);
+    gpAchSave(false);
+  }
+  function gpOnEvolve() {
+    if (!ACH.loaded) gpAchLoad();
+    ACH.stats.cleanCur += 1;
+    if (ACH.stats.cleanCur > ACH.stats.cleanBest) ACH.stats.cleanBest = ACH.stats.cleanCur;
+    if (player.stage > ACH.stats.maxStage) ACH.stats.maxStage = player.stage;
+    ACH.dirty = true;
+    gpDailyBump('evolve', 1);
+    gpAchCheck();
+    gpAchSave(false);
+  }
+  function gpOnHurt() {
+    if (!ACH.loaded) gpAchLoad();
+    if (ACH.stats.cleanCur) { ACH.stats.cleanCur = 0; ACH.dirty = true; }
+  }
+  function gpOnDash() {
+    if (!ACH.loaded) gpAchLoad();
+    ACH.stats.dashes += 1; ACH.dirty = true;
+    gpAchCheck(); gpAchSave(false);
+  }
+  function gpOnDodge(f) {                 // 掠食者放弃追击（追丢 SEARCH 结束 / 看不见 / 反击结束）且不是刚咬到
+    if (!game.started || !player.alive) return;
+    if (game.time - (f._bitAt === undefined ? -99 : f._bitAt) < 1.0) return;
+    if (game.time - (f._dodgeT || -99) < 1.0) return;
+    f._dodgeT = game.time;
+    if (!ACH.loaded) gpAchLoad();
+    ACH.stats.dodges += 1; ACH.dirty = true;
+    gpDailyBump('dodge', 1);
+    if (player.stealth) gpDailyBump('sneak', 1);
+    gpAchCheck(); gpAchSave(false);
+  }
+  function gpOnGameOver() {
+    if (!ACH.loaded) gpAchLoad();
+    const st = ACH.stats;
+    if (player.score > st.scoreBest) st.scoreBest = Math.floor(player.score);
+    if (player.stage > st.maxStage) st.maxStage = player.stage;
+    gpAchCheck(); gpAchSave(true);
+    if (DAILY.loaded) { DAILY.accAlive = 0; DAILY.accDash = 0; DAILY.pendXp = 0; gpDailySave(true); }
+  }
+  function gpTick(dt) {
+    if (!DAILY.loaded) gpDailyEnsure();
+    if (!ACH.loaded) gpAchLoad();
+    const now = Date.now();
+    if (now - gpLastCheck > 1000) {       // 每秒一次：跨日重置 + 落盘节流
+      gpLastCheck = now;
+      const today = gpDateStr(new Date());
+      if (DAILY.date !== today) gpDailyReset(today);
+      if (DAILY.dirty) gpDailySave(false);
+      if (ACH.dirty) gpAchSave(false);
+    }
+    if (game.started && player.alive) {
+      const st = ACH.stats;
+      if (player.stage > st.maxStage) { st.maxStage = player.stage; ACH.dirty = true; }
+      const sc = Math.floor(player.score || 0);
+      if (sc > st.scoreBest) { st.scoreBest = sc; ACH.dirty = true; }
+      const zn = zoneList() ? zoneAt(player.x, player.z) : null;
+      if (zn) {
+        if (!gpRun.zones[zn.kind]) gpRun.zones[zn.kind] = 1;
+        if (Object.keys(gpRun.zones).length >= 5 && !st.flags.zones5) { st.flags.zones5 = 1; ACH.dirty = true; }
+        if (DAILY.zones.indexOf(zn.kind) < 0) { DAILY.zones.push(zn.kind); gpDailyBump('zones', DAILY.zones.length); }
+      }
+      gpAchCheck();
+      DAILY.accAlive += dt;
+      if (gpDashAcc > 0) { DAILY.accDash += gpDashAcc; gpDashAcc = 0; }
+      if (DAILY.accAlive >= 0.4) { const a = DAILY.accAlive; DAILY.accAlive = 0; gpDailyBump('alive', a); }
+      if (DAILY.accDash >= 0.4) { const d = DAILY.accDash; DAILY.accDash = 0; gpDailyBump('dash', d); }
+      for (let g = 0; g < 4 && DAILY.pendXp > 0 && player.alive; g++) {   // 任务奖励经验：下一帧入账（可触发进化）
+        DAILY.pendXp -= 1; player.xp += 1;
+        if (player.xp >= player.need) evolve();
+      }
+    }
+    gpDailyRefill(now);
+    if (game.started) gpDailyRender(false);   // 节流（220ms）补渲染：短时间连续 bump 后 HUD 不滞后
+    if (DAILY.dirty) gpDailySave(false);
+    if (ACH.dirty) gpAchSave(false);
+  }
+  function gpInit() {
+    gpAchLoad(); gpDailyEnsure();
+    const ui = gpLsGet(GP_UI_KEY);
+    let fold = (window.innerWidth <= 560 || window.innerHeight <= 520);   // 窄屏/矮屏默认收起（用户手动选择优先）
+    if (ui && (ui.fold === 0 || ui.fold === 1)) fold = !!ui.fold;
+    gpDailySetFold(fold, false);
+    gpDailyRender(true); gpAchRenderPanel(); gpAchBadge();
+    const dh = $('daily-head');
+    if (dh) dh.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); gpDailySetFold(!DAILY.folded, true); };
+    const onb = (id, fn) => { const el = $(id); if (el) el.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(e); }; };
+    onb('btn-ach-start', () => achOpen());
+    onb('btn-ach-over', () => achOpen());
+    onb('ach-close', () => achClose());
+    const ae = $('ach');
+    if (ae) ae.addEventListener('pointerdown', (e) => { if (e.target === ae) achClose(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      const a = $('ach'); if (a && !a.classList.contains('hidden')) achClose();
+    });
+    window.addEventListener('pagehide', () => { gpDailySave(true); gpAchSave(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { gpDailySave(true); gpAchSave(true); } });
+  }
+
   // ---------- 事件绑定 ----------
   $('btn-start').onclick = startGame;
   $('btn-again').onclick = startGame;
@@ -3826,6 +4214,7 @@ window.DSF = window.DSF || {};
   resizePost();
   updateHUD();
   lbInit();                                                    // v7.2：排行榜/昵称（读 localStorage、绑定按钮、首次弹登记卡、后台拉榜位）
+  gpInit();                                                    // v7.0 B：每日任务/成就（读 localStorage、折叠默认、绑定开始页/结算入口）
   collectEnvParticles();                                        // 收集海洋雪 / 发光浮游微粒（画质档位裁剪用）
   if (Q_PARAM) applyQuality(Q_PARAM, 'url');                    // ?q=low|medium|high
   else applyQuality(IS_MOBILE ? 'medium' : 'high', 'auto');     // 默认 auto：手机 medium / 桌面 high
@@ -4016,6 +4405,43 @@ window.DSF = window.DSF || {};
       localEntries: () => lbLocalEntries(), cache: () => lbLoadCache(), randomName: lbRandomName, cleanName: lbCleanName,
       plays: () => (LB.plays ? Object.assign({ api: LB.playsApi }, LB.plays) : null), playsApi: () => LB.playsApi,
       ping: () => lbPlayPing(), fetchPlays: () => lbFetchPlays(),
+    },
+    // v7.0 B 每日任务 / 成就（自动化验收用；只读状态 + 触发既有流程）
+    daily: {
+      state: () => JSON.parse(JSON.stringify({ date: DAILY.date, list: DAILY.list, serial: DAILY.serial, slots: DAILY.slots,
+        kinds: DAILY.kinds, zones: DAILY.zones, doneCount: DAILY.doneCount, folded: !!DAILY.folded, saved: gpLsGet(GP_DAILY_KEY) })),
+      pool: () => GP_TASKS.map((t) => ({ id: t.id, k: t.k, text: t.text, target: t.target, reward: t.reward, mode: t.mode })),
+      plan: (dateStr) => gpDailyPlan(dateStr || gpDateStr(new Date())),
+      today: () => gpDateStr(new Date()),
+      bump: (k, n) => gpDailyBump(k, n === undefined ? 1 : n),
+      fold: (f) => gpDailySetFold(f, true),
+      setSlots: (ids) => {                                     // 测试/调试：把今日槽位换成指定池中任务（立即落盘）
+        if (!DAILY.loaded) gpDailyEnsure();
+        const today = gpDateStr(new Date());
+        if (DAILY.date !== today) gpDailyReset(today);
+        const out = [];
+        for (let i = 0; i < ids.length && i < 3; i++) if (GP_TASK_BY_ID[ids[i]]) out.push(ids[i]);
+        if (!out.length) return false;
+        while (out.length < 3) out.push(DAILY.list[out.length]);
+        DAILY.slots = out.map((id) => ({ id: id, prog: 0, done: false, doneAt: 0 }));
+        DAILY.serial = Math.max(3, DAILY.slots.length); DAILY.doneCount = 0; DAILY.dirty = true;
+        gpDailySave(true); gpDailyRender(true);
+        return true;
+      },
+      refillNow: () => {                                       // 测试：让已完成槽位立刻补位（等价于等 2.6s）
+        for (let i = 0; i < DAILY.slots.length; i++) if (DAILY.slots[i].done) DAILY.slots[i].doneAt = 1;
+        gpDailyRefill(Date.now());
+        return DAILY.slots;
+      },
+      flush: () => { gpDailySave(true); gpDailyRender(true); return DAILY.slots; },
+    },
+    ach: {
+      state: () => ({ unlocked: ACH.unlocked, stats: ACH.stats, queue: ACH.queue.length, showing: ACH.showing }),
+      defs: () => GP_ACH.map((d) => ({ id: d.id, name: d.name, desc: d.desc, ic: d.ic, goal: d.goal })),
+      progress: () => GP_ACH.map((d) => { const p = gpAchProgress(d); return { id: d.id, cur: p.cur, goal: p.goal, on: !!ACH.unlocked[d.id] }; }),
+      open: () => achOpen(), close: () => achClose(), check: () => gpAchCheck(), save: () => gpAchSave(true),
+      banner: () => { const el = $('ach-banner'); return el ? { show: el.classList.contains('show'),
+        name: $('ach-banner-name') ? $('ach-banner-name').textContent : '', rect: (() => { const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })() } : null; },
     },
   };
 })();

@@ -1290,6 +1290,7 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 修 WORLD-008 的 77/80：`env.js` 的 8 根 cover 礁石塔把 `covers.push` / `solids.push`（cover 圆柱）与 `rockSlots.covers.push({... solid: solids.length-1})` 从 `pushHard` 之后提前到 `if/else` 之后、`addFan`/`pushHard` 之前 —— cover 槽位索引 < envcoral 索引，`rockSlots.covers[i].solid` 不再指向没有 `layers` 的 envcoral 柱。
 - 合并后复测：`WORLD-008` / `WORLD-010` / `WORLD-011` 全 PASS（单独跑 212s / 128s / 516s）；全量 `tests/run_tests.py --fast` **34/34 PASS**（1030.4s，零 console/page 报错；README 上节「31/31」为合并 main 前的 c6 口径）。报告归档 `tests/report_fast.{md,json}`。
 
+D
 ## v7.1 / st1：游玩人次统计（分支 fish/st1）
 
 > 需求：「增加游玩人次的统计」。只加统计：不改玩法/数值/画面/碰撞/模型/UI 布局（只加一行统计文字与接口）。后端 `duel_server.py` 新增 `/fish-evolve/api/plays`（数据 `server/data/fish_stats.json`，与排行榜文件/锁/限流桶/路由完全隔离）；前端开局时静默上报，开始页底部与排行榜面板头部显示「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」。
@@ -1392,3 +1393,61 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 
 - 修改：`main.js`（新道具/事件/冲刺撞击/HUD 更新/`__evo.gp`；`preyThr()` 仅在 `powerT>0` 时分支，平时返回值逐位不变）、`index.html`（`#gp-buffs`、`#cur-arrow` 及其 CSS）、`min/main.js`（`sh tools/minify.sh` 重新生成，其余 min 未变）、`tests/probes.py`（新增 `gp1` 探针）、`tests/run_tests.py`（`_gp_eval_pickups/_gp_eval_events/_gp_eval_stun` + `_probe_eval` 三个 section）、`tests/suite.json`（GP-001/002/003）、`tests/report_fast.*`、`README.md`。
 - 既有测试适配：无（`eventT=1e9` 静默约定同时冻结动态事件自动排程 → f1/j1/n1/cam1/ctrl1 等置静默的用例不受随机事件干扰；`#buffs` 结构未变，`#gp-buffs` 默认空高 0 → HUD 矩阵/LB 探针的 0 重叠结论不变）。
+
+## v7.0 B / gp2：每日任务 + 长期成就（分支 fish/gp2）
+
+> 需求：「尽你所能，拓展游戏的可玩性」——B 组：目标与成就（长期动力）。只加目标 / 奖励 / 记录与两个只读入口（HUD 小条 + 成就面板），**不改**已有数值 / 碰撞 / 模型 / 进化路线；任务与成就文案不出现下一形态鱼名、路线或解锁能力预告（「深海霸主」只点名场景里本就可见的三种大型掠食者：大白鲨 / 鲸鲨 / 虎鲸，其余形态名一律不出现，已吃过 34 种鱼也只写数字）。
+
+### 1) 每日任务（`main.js`；`localStorage['fish_evo.daily.v1']`）
+- **池 12 个 / 每日 3 个**：按本地日期 `YYYY-MM-DD` 做 FNV-1a 哈希 → mulberry32 → Fisher-Yates，同日同序（所有人同一天同一组）、跨日不同；每日 3 个槽位，完成一个 2.6s 后自动补当日池中**下一个未在槽位里**的任务（`serial` 前进、不重复），池用完则保留 `✓ 完成`；本地日期变化即重置为当日 3 个新任务（旧存档的 date 不等于今日 → 重抽）。
+- 池与奖励（+300~800 分，另各 +1 经验）：`吞食 15 条鱼` 300 / `吞食 3 种不同的鱼` 400 / `连击达到 ×5` 350 / `连击达到 ×8` 500 / `累计冲刺 300m` 450 / `累计冲刺 600m` 600 / `隐蔽时甩掉 2 次掠食者` 700 / `甩掉 2 次掠食者追击` 450 / `进入 3 个不同海域` 400 / `吞下一条不小于自己的鱼` 800 / `累计存活 90 秒` 500 / `完成 2 次进化` 500。
+- **进度只由真实玩法事件推进**：`eatFish`（吞食数 / 当日鱼种 / `fl >= player.len` / 当前连击）、`evolve`（进化次数）、`dash` + 每帧位移（冲刺距离，跨局累计）、`zoneAt`（当日到过的海域种类）、掠食者**放弃追击**（AI 追丢 SEARCH 结束 / 看不见 / 反击结束，且不是刚咬到 → 甩掉；甩掉瞬间处于隐蔽 → 隐蔽甩掉）、`gpTick` 累积存活时间与最高单局分数。
+- **完成**：`✅ 今日任务完成：<任务> · +N 分 · +1 经验` toast + `+N 分` 飘字 + `audio.jackpot()`；分数立即入账，**+1 经验在下一帧 `gpTick` 入账**（这样不改变 `eatFish`/`evolve` 调用内的 xp 语义 —— 现有 f1 的「吃一条 +1 经验」断言不会被任务奖励污染）；`xp >= need` 在入账时触发进化。
+- **HUD**（`#daily`，`index.html`）：右上 `#hud-me` 下方；桌面 `top = safe + 126px`（让开 `#lock-info` 的 safe+88 与其高度）宽 218px；≤560 竖屏 `top = safe + 84px`、宽 `min(218px, 42vw)`、**默认折叠**；矮横屏（≤520 高）移到状态卡右侧（`#btn-lb` 下方）。内容：`📋 今日任务` + `✓完成数` + 折叠箭头（点击展开/收起，选择存 `fish_evo.daily.ui.v1`，默认桌面展开 / 窄屏、矮屏折叠）+ 1–3 行 `任务名 进度/目标` 与 2px 进度条（完成后行变绿划线、`✓ 完成`）；`#daily` 自身 `pointer-events:none`，只有标题按钮可点；不改变任何既有 HUD 位置。
+- **存档**：`{v:1, date, list, serial, doneCount, kinds[], zones[], slots[{id,prog,done,doneAt}]}`；进度变更节流 0.9s 落盘，完成 / 补位 / 跨日立即落盘，`pagehide` / `visibilitychange(hidden)` 强制落盘。
+- 调试：`__evo.daily.state()/pool()/plan(dateStr)/today()/bump(k,n)/fold(f)/setSlots(ids)/refillNow()/flush()`。
+
+### 2) 成就 16 个（`main.js`；`localStorage['fish_evo.ach.v1'] = {v, unlocked{id:ts}, stats}`）
+| id | 名称 | 条件（除注明外跨局累计） | 触发点 |
+|---|---|---|---|
+| `eat10` / `eat100` | 大快朵颐 / 深海饕客 | 吞食 10 / 100 条鱼 | `eatFish → gpOnEat` |
+| `stage5` / `stage10` / `stage15` / `stage20` | 站稳脚跟 / 海域新贵 / 深海巨物 / 食物链顶端 | 进化到第 5 / 10 / 15 / 20 形态 | `evolve → gpOnEvolve`（`stats.maxStage`） |
+| `score1000` / `score5000` | 千分猎手 / 五千分俱乐部 | 单局得分达到 1,000 / 5,000 | `gpTick`/`gpOnEat`/`gpOnEvolve`/`gpOnGameOver`（`stats.scoreBest`） |
+| `sp10` / `sp20` / `sp34` | 见多识广 / 博物学家 / 全物种图鉴 | 吞食过 10 / 20 / 34 种不同的鱼 | `gpOnEat`（`stats.species[kind]` 计数） |
+| `clean3` | 无伤三连 | 连续 3 次进化都没有被咬到 | `gpOnEvolve` 累加 `cleanCur`，`bitePlayer` 实际掉血 → `gpOnHurt` 清零；`cleanBest` 保留 |
+| `dodge10` | 金蝉脱壳 | 累计甩掉 10 次掠食者追击 | `gpOnDodge`（同每日任务「甩掉」事件） |
+| `dash100` | 冲刺健将 | 累计冲刺 100 次 | `dash() → gpOnDash` |
+| `apex` | 深海霸主 | 吞下大白鲨、鲸鲨或虎鲸 | `gpOnEat`（kind ∈ shark / whaleshark / orca） |
+| `zones5` | 踏遍五海 | 一局内到过全部 5 个海域（沉船沙地 / 海藻森林 / 珊瑚花园 / 深海岩廊 / 核心珊瑚礁） | `gpTick`（本局 `zoneAt().kind` 去重计数，`resetPlayer` 清零） |
+- **达成**：`gpAchUnlock` 写 `unlocked + 时间戳`、落盘、刷新面板与入口计数、`audio.jackpot()`；`#ach-banner`「🏅 成就解锁 · <名称>」居中显示 2.4s（多条排队依次弹；桌面 top 24%，手机 `--tl-b + 44px`，`z-index 23` 在 toast 之上、`pointer-events:none`）。
+- **成就面板 `#ach`**（z-index 48，毛玻璃黑金与排行榜同款）：kicker + `🏅 深海成就` + `✕` 关闭；meta「已解锁 N / 16」；`.ach-scroll` 自身滚动（`max-height:min(60vh,470px)`）；卡片网格 `repeat(auto-fill, minmax(210px,1fr))`（桌面 2–3 列 / 手机 1 列）：图标 + 名称 + 说明 + 右侧 `✓ 已解锁` 或进度 `cur/goal`（未解锁置灰）；`✕` / 点遮罩 / Esc 关闭。
+- **入口只在开始页与结算面板**：`#btn-ach-start`（与 `🏆 排行榜` 同一行 `.cover-row`，文案 `🏅 成就 n/16`）与 `#btn-ach-over`（结算面板 `.over-btns` 内）；**游戏内 `#hud` 不放任何成就按钮**（`GP-005` 断言 `#hud button` 中含「成就」的为 0）。
+- 调试：`__evo.ach.state()/defs()/progress()/open()/close()/check()/save()/banner()`。
+- 文案自检（`GP-004`）：任务池文本 + 16 个成就名称/说明不含下一形态名（除 apex 允许的 3 个世界掠食者）与 `→` / `下一形态` / `解锁能力` / `路线` / `？？？`。
+
+### 3) 测试与验收
+- 新增 `tests/suite.json` 用例 **GP-004**（每日任务）/ **GP-005**（成就），category `goals`，`runner: probe`，`select: {probe: gp_goals, section: gp_daily|gp_ach}`，`fast: true`；`tests/probes.py::gp_goals`（同一组共用一次执行，约 88s；每个设备全新 browser profile，`?lb=http://127.0.0.1:59987/...` 关闭排行榜网络噪声）；`tests/run_tests.py::_gp_daily_eval/_gp_ach_eval` 判定（断言口径见 suite.json `expectation`）。
+- **GP-004**：桌面 + 手机：今日 3 任务 = `plan(today)` 前 3 个（12 池 / 奖励 300~800 / 同日稳定 / 同池置换 / 跨日不同）、刷新后不变；桌面全量：把存档 date 改成 2020-01-01 后刷新 → 重置为今日 3 个新任务（doneCount/kinds/zones 清空）；`setSlots([evolve2,eat15,combo5])` 真实 `evolve()`×2 → 第 2 次 `✓ 完成`、+500 分、+1 经验（xp=1、stage 2、分 +900）、toast 文案、HUD `✓ 完成` 行与 `✓1` 计数、localStorage 立即落盘；等 2.9s → 槽位自动补 `list[3]`（serial=4，不重复）；真实 `eatFish` 连吞 5 条 → 连击 ×5 → `combo5` 完成（+350）且 `eat15` 5/15、doneCount=2；按 W + `dash()`×3 → `dash300` 累计 ≥3m；`evolve()`×9 后传送到 5 个海域中心 → `zones3` 完成 + 成就 `zones5`；刷新后 doneCount/zones/kinds 仍在、完成槽已补位且 3 个任务互不重复。桌面 + 手机：spawn 大白鲨 → 追猎（`predInfo.chasing`）→ 开隐蔽并沿远离方向拉开 → 追丢 SEARCH 2.5s 结束 → 甩掉 2 次 → `dodge2`+`sneak2` 完成（第 2 次 +1150 分 / +2 经验、toast `+700 分 · +1 经验`、HUD 两行 `✓ 完成`）。
+- **GP-005**：桌面 + 手机：开始页 `🏅 成就 0/16` 可见在视口内、点开面板 16 项 / `已解锁 0 / 16` / 面板在视口内 / 不横向滚动、Esc 关闭、初始不写 `fish_evo.ach.v1`、`#hud` 内无成就按钮、开局今日任务桌面展开 / 手机折叠、强制显示 `#hud-me`/`#lock-info` 后 HUD 全部块（含 `#daily`）0 重叠 / 0 出屏 / `scrollW ≤ vw`。桌面全量：`eatFish` 吃 10 条同种虾 → `#ach-banner`「大快朵颐」显示 + localStorage 记录 eat10 + 2.4s 后自动收起；形态 5 → `stage5` + `clean3`（cleanCur≥3），`bite()` 一次 → cleanCur=0 / cleanBest 保留；吃 10 种不同鱼（含先前虾共 11 种）→ `sp10`；吃虎鲸 → `apex`；设 5000 分再吃 1 条 → `score1000`+`score5000`；`dash()`×100 → `dash100`；把 `stats.dodges` 置 9 后真实甩掉 1 次掠食者 → `dodge10`；`evolve()` 到形态 20 → `stage15`+`stage20`；一局内到过 5 区 → `zones5`；共 13 项（未解锁 `eat100`/`sp20`/`sp34`）。`showOver()` → 结算面板 `🏅 成就 13/16` 按钮 → 面板 16 项 / 13 项高亮 / `已解锁 13 / 16` / 未解锁进度 `22/100`、`12/20`、`12/34` / 视口内 / 无横向滚动；`✕` 与点遮罩均可关闭；刷新后 13 项成就 + eaten=22 / dashes≥100 / dodges≥10 / maxStage=20 / scoreBest≥5000 / sp=12 / flags.apex=zones5=1 全部保留、按钮 13/16。手机：开始页 + 结算面板 16 项 1 列、无横向滚动、在视口内；今日任务默认折叠（0 行可见）→ 点标题展开 3 行并记住 `fold=0`；折叠/展开两种状态 HUD 均 0 重叠 / 0 出屏 / `scrollW ≤ vw`；`evolve()`×5 → 横幅「无伤三连 / 站稳脚跟 / 千分猎手」依次弹出（首条在 390×844 视口内）并自动收起、解锁 3 项、面板 `已解锁 3 / 16`；零 console/page 报错。
+- `python3 tests/run_tests.py --fast`：**36/36 PASS**（1069.0s；零 console/page 报错；新增 goals 2 条：GP-004 + GP-005 共用 `probe:gp_goals` 约 88s；其余 34 条同基线：f1 40s / j1 15s / s2 6s / WORLD-008·010·011 不变）；`tests/report.json` / `tests/report.md` 与归档 `tests/report_fast.{md,json}` 已更新。静态 16/16（`STATIC-008` terser 逐字节一致、`STATIC-012` index 锚点/无剧透）。
+- 实拍（`tools/gp2_shots.py`，自起静态服务）：`shots2/gp2_desktop_tasks.png`（1280×800：游戏内今日任务 3 行 6/15 · 214/600 · 3/5 + 成就横幅「无伤三连」，HUD 0 重叠）；`shots2/gp2_mobile_ach.png`（390×844：结算面板 → 成就面板，4/16 已解锁、1 列、`cw=sw=330`、`scrollW=390`、面板在视口内）；`shots2/gp2_report.json`（rect/重叠/文案/零报错）。两设备 `b.errs=[]`、`console=[]`。
+- 文件：`index.html`（`#daily` / `#ach` / `#ach-banner` / 按钮 / CSS）、`main.js`（GP 模块 + 9 处事件钩子 + `__evo.daily/ach`）、`min/main.js`（terser 重压，其余 min 未变）、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tools/gp2_shots.py`、`tests/report*.{md,json}`、`README.md`；截图与 `gp2_report.json` 数据在 `shots2/`（gitignore）。
+
+### 4) 诚实评价与限制
+- 每日任务奖励的 +1 经验延迟到下一帧入账（约 16–80ms）：为的是不改变 `eatFish`/`evolve` 单次调用内的 xp 语义（保护既有 f1 断言与既有数值口径）；玩家感知上仍是即时（同帧后续帧内生效，需要时触发进化）。
+- 「符合日期 seed」用的是**本地日期**（设备时区）；跨时区旅行或跨零点时会按新的一天重置（预期行为）。
+- 每日任务池 12 个 / 日，全部完成（3 初始 + 9 次补位）后槽位保持 `✓ 完成` 到次日；`setSlots()` 是测试/调试用（会把当日进度重置为指定 3 个），正常游玩不会调用。
+- 成就的「吞食 34 种」按鱼种 kind 去重（同一 kind 只算 1 种），只统计玩家用 `eatFish` 吞下的（不含被掠食者/道具事件）；「无伤三连」只被**实际掉血**清零（护盾挡下不算受伤），新开一局也会重置当前连击（`cleanBest` 永久保留）。
+- 手机展开今日任务时面板会盖住顶部的 `toast` 瞬态提示（`#hud` 的层叠上下文低于 `#toast`）；默认折叠、折叠时不与任何 HUD 块重叠，展开态在 390×844 / 360×640 / 844×390（默认折叠）均已实测 0 重叠 / 0 溢出。
+- 成就横幅与 `toast` 可同时出现（位置错开：桌面 24% vs 12%；手机 `--tl-b+44` vs `--tl-b+8`）；同帧解锁多条会依次各显示 2.4s（队列无上限，最多 16 条）。
+- 未做：任务/成就的云端同步（仅 localStorage）、任务刷新（换一批）按钮、Steam 式通知中心；不改既有数值/掉率/碰撞/模型。
+
+## v7.3 / mrg2：合并 A 组（gp1）与 B 组（gp2 每日任务 + 成就）进 main
+
+- 合并 `fish/gp2`（aac07ec / 3c98fd2，基于 v7.0）进 `fish/mrg2`（main = v7.2 + rls1 + st1 + lb1 + gp1）。冲突：`README.md`、`index.html`（3）、`main.js`（4）、`min/main.js`（terser 重压）、`tests/{README.md,probes.py,run_tests.py,suite.json}`、`tests/report*`（合并后重跑归档）。
+- `main.js`：`resetPlayer` 保留 gp2 的本局清零（`gpRun/gpDashAcc/cleanCur/accAlive`），但**不再引用**已被 rls1 删除的 `zoneSeen`；`dash()` 保留 gp1 的活力气泡分支（`vital`：不耗体力 + 冷却 0.9s）并追加 gp2 的 `gpOnDash()`；`showOver` 同时调 `lbOnGameOver()` 与 `gpOnGameOver()`；初始化依次 `lbInit(); gpInit();`。自动并入的 gp1 道具/事件/眩晕/`#gp-buffs`/`__evo.gp` 与 gp2 的 `gpOnEat/gpOnEvolve/gpOnHurt/gpOnDodge/gpOnDash/gpTick`（都在 `eatFish`/`evolve`/`bitePlayer`/掠食者追击结束/`dash`/主循环上）共存；`ZONE_STAGE` 保持全 0，`st1` 的 `lbPlayPing` 与 `lb1` 的排行榜/登录未动。
+- `index.html`：加入 `#daily` 任务条、`#ach` 面板、`#ach-banner`、`#btn-ach-start` / `#btn-ach-over`（`.cover-row` 与 `.over-btns`）及对应 CSS/媒体查询；保留 rls1 无游戏内 `#btn-lb`（仅开始页/结算入口）、gp1 的 `#gp-buffs`、st1 的 `#cover-plays`；删除 gp2 分支里已无意义的 `#btn-lb` 矮横屏定位规则（该按钮已不存在）。
+- `tests/`：`suite.json` 合并为 **80 条**（GP-001..003 + GP-004/005，LB-001..004、PL-001 均在）；`probes.py` 同时注册 `gp1` 与 `gp_goals`，`run_tests.py` 同时保留 `_lb_plays_eval` 与 `_gp_daily_eval/_gp_ach_eval` 及对应 section；`tests/README.md` 目录与计数同步。
+- 稳定性小修（不改判定口径）：`LB_OFFLINE_JS` 在设 2,468 分前清鱼并冻结刷鱼/掠食者/拾取/事件计时（与 f1/gp 探针的「静默」约定一致，避免 160ms 内误吞鱼把 2,468 变 2,488）；`GP_EVENTS_JS` 宝箱碰触循环 30→70 次（≤2.8s）并保持朝宝箱，避免高负载下 1.2s 内没跑到触发帧。
+- 结果：`python3 tests/run_tests.py --fast` → **41/41 PASS**（1502.3s；零 console/page 报错；WORLD-011 801s 为最长项），归档 `tests/report_fast.{md,json}`；`--only GP-001..GP-005` 5/5 PASS，`--only UI-003,UI-005,STATIC-008,STATIC-012` 4/4 PASS。
+- 实拍（`tools/mrg2_shots.py`，自起静态服务 + mock API，零 console/CDP 报错）：`shots2/mrg2_start_{desktop,mobile}.png`（开始页：人次行「🌊 已游玩 12,480 人次 · 3,421 位探索者 · 今日 56」+ 🏆/🏅 入口）、`shots2/mrg2_game_{desktop,mobile}.png`（游戏内：今日任务 6/15 · 214/600 · 3/5 三行 + A 组道具行 🦑/🧲 秒数 + 成就横幅「无伤三连」，HUD 0 重叠）、`shots2/mrg2_ach_{desktop,mobile}.png`（结算 → 成就面板 16 项 3/16，`cw=sw`，面板在视口内）；数据 `shots2/mrg2_report.json`（截图与数据均 gitignore）。

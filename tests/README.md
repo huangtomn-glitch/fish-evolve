@@ -96,14 +96,15 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           75 条用例定义（--fast 36 条；含 v6.7 的 LB-001/002/003 与 v7.1 的 PL-001/LB-004）
+  suite.json           80 条用例定义（--fast 41 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003 与 B 组 GP-004/GP-005）
   lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
   plays_api_check.py   PL-001：游玩人次 API 验收（本机 8790 + 公网 funnel，幂等/匿名/跨日/损坏/并发/限流/隔离，测试后恢复 fish_stats.json）
   lb_mock.py           LB-002/LB-003/LB-004 与截图用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142）
-  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui）
-  report.md / report.json   最近一次运行报告（入库；v7.1 起 --fast 36 条全 PASS，旧 --all 全量归档见 report_all.*）
+  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval 判定）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals）
+  ../tools/gp2_shots.py  GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
+  report.md / report.json   最近一次运行报告（入库；合并后 --fast 41 条全 PASS，旧 --all 全量归档见 report_all.*）
   report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
-  report_fast.*             本次 --fast 实跑存档（27 条：PASS 27 / FAIL 0 / KNOWN_FAIL 0）
+  report_fast.*             --fast 实跑存档（41 条：PASS 41 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..003 与 GP-004/GP-005）
   artifacts/                运行产物（gitignore）
 ```

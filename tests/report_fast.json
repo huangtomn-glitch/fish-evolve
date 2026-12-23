@@ -1,22 +1,22 @@
 {
  "meta": {
-  "when": "2026-12-23 14:15:15",
-  "duration_s": 1039.2,
-  "commit": "324da38",
-  "branch": "fish/st1",
+  "when": "2026-12-23 15:57:34",
+  "duration_s": 1502.3,
+  "commit": "b54275c",
+  "branch": "fish/mrg2",
   "args": [
    "--fast"
   ],
   "selection": "--fast",
-  "base": "http://127.0.0.1:54543/index.html",
+  "base": "http://127.0.0.1:54608/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261223-135756"
+  "artifacts": "tests/artifacts/run-20261223-153231"
  },
  "summary": {
-  "total": 36,
-  "pass": 36,
+  "total": 41,
+  "pass": 41,
   "fail": 0,
   "skip": 0,
   "known_fail": 0,
@@ -97,9 +97,23 @@
     "SKIP": 0,
     "KNOWN_FAIL": 0,
     "total": 1
+   },
+   "gameplay": {
+    "PASS": 3,
+    "FAIL": 0,
+    "SKIP": 0,
+    "KNOWN_FAIL": 0,
+    "total": 3
+   },
+   "goals": {
+    "PASS": 2,
+    "FAIL": 0,
+    "SKIP": 0,
+    "KNOWN_FAIL": 0,
+    "total": 2
    }
   },
-  "duration_s": 1039.2
+  "duration_s": 1502.3
  },
  "cases": [
   {
@@ -109,7 +123,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.36,
+   "duration_s": 0.34,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -193,7 +207,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.35,
+   "duration_s": 0.34,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -207,7 +221,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 1.33,
+   "duration_s": 1.36,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -267,8 +281,8 @@
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag/xp-next/xp-hint 锚点在；无 btn-codex/#codex/#chain/#start-chain/解锁能力；？？？仅用于 xp-next",
-   "evidence": "script 7 个均存在; 锚点 11 个; 无图鉴/路线/解锁能力剧透; ？？？仅下一形态"
+   "expectation": "所有本地 script src 存在；labels/toast/hud-tl/btn-stealth/btn-dash/mm-wrap/move-pad/zone-lock/hidden-tag/xp-next/xp-hint/btn-lb-start/btn-lb-over 锚点在；无 btn-codex/#codex/#chain/#start-chain/解锁能力/游戏内 #btn-lb；？？？仅用于 xp-next",
+   "evidence": "script 7 个均存在; 锚点 13 个; 无图鉴/路线/解锁能力剧透; ？？？仅下一形态"
   },
   {
    "id": "STATIC-013",
@@ -319,7 +333,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.81,
+   "duration_s": 0.8,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -333,12 +347,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1_regression.py 桌面 1280×800 ?q=high 的 A_boot 全部子项 PASS",
-   "evidence": "7/7 子项; ✔ 启动等待 1.61s; ✔ __glbReady=34 failed=0 base=assets/fish_m/ lite=True; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 'reef_rock_b': 'ok', 'reef_rock_c': 'ok', 'reef_rock_d': 'ok', 'reef_rock_e': 'ok', 'reef_rock_f': 'ok', 'reef_rock_g': 'ok'}; ✔ zones=5; ✔ audit ok=20/20 presetOk=20/20 mismatches=[] uiNextHidden=True uiNoCodex=True noUnlockSpoiler=True; ✔ 不剧透: nextNameLeak=False routeLeak=[] dom={'btnCodex': False, 'codex': False, 'chain': False, 'startChain': False}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "7/7 子项; ✔ 启动等待 1.64s; ✔ __glbReady=34 failed=0 base=assets/fish_m/ lite=True; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 'reef_rock_b': 'ok', 'reef_rock_c': 'ok', 'reef_rock_d': 'ok', 'reef_rock_e': 'ok', 'reef_rock_f': 'ok', 'reef_rock_g': 'ok'}; ✔ zones=5; ✔ audit ok=20/20 presetOk=20/20 mismatches=[] uiNextHidden=True uiNoCodex=True noUnlockSpoiler=True; ✔ 不剧透: nextNameLeak=False routeLeak=[] dom={'btnCodex': False, 'codex': False, 'chain': False, 'startChain': False}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "BOOT-002",
@@ -347,7 +361,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -361,7 +375,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -375,7 +389,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -389,12 +403,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 D_eat_bite_jaw 桌面全 PASS",
-   "evidence": "7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.077 → max 0.864 → min 0.078（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.032 → max 0.799; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.071 → max 0.847 → min 0.073（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.025 → max 0.872; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "WORLD-001",
@@ -403,26 +417,26 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 E_stealth 桌面全 PASS",
-   "evidence": "13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1; ✔ 开阔 detectR low/mid/high=6/7.2/7.2 m; ✔ 海藻 detectR=3/4/5 m; ✔ 珊瑚 detectR=3.86/5.14/6.43 m; ✔ 体力 drain: {'dStamina': 8.33, 'dT': 0.833, 'rate': 10, 'stillOn': True}; ✔ HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m; ✔ 被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}; ✔ 啃咬自动解除: {'on2': True, 'on': False}; ✔ 关闭恢复 detectK=1: {'on': False, 'detectK': 1}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low=0.536, coral/mid=0.714, coral/high=0.893, open/low=0.833, open/mid=1, open/high=1; ✔ 开阔 detectR low/mid/high=6/7.2/7.2 m; ✔ 海藻 detectR=3/4/5 m; ✔ 珊瑚 detectR=3.86/5.14/6.43 m; ✔ 体力 drain: {'dStamina': 8.5, 'dT': 0.85, 'rate': 10, 'stillOn': True}; ✔ HUD: 🫥 隐蔽中 · 体力 -10/s · 约 10s · 开阔水域 ×0.9 · 被察觉约 6.0m; ✔ 被咬自动解除: {'on': False, 'hp': 78, 'hp0': 100, 'btnOn': False, 'detectK': 1}; ✔ 啃咬自动解除: {'on2': True, 'on': False}; ✔ 关闭恢复 detectK=1: {'on': False, 'detectK': 1}; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "WORLD-002",
-   "title": "f1 桌面海域解锁：软边界/提示/5 区解锁/stage10 进岩廊",
+   "title": "f1 桌面海域开放（rls1）：5 区初始全开/无软边界/无 zone-lock 提示/无🔒/stage1 可进海藻森林与岩廊",
    "category": "world",
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "f1 F_zone_unlock 桌面全 PASS",
-   "evidence": "8/8 子项; ✔ stage1 放入海藻森林 → dist=51.5 r=50 inside=False; ✔ 提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林; ✔ unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None; ✔ 向圆心游 1.4s 仍被挡: pushDist=53.42 pushInside=False pushAlive=True pushLockShow=True; ✔ stage10 深海岩廊: stage=10 dist=6.15 r=60 inside=True; ✔ cur=🌊 当前海域：深海岩廊 lockShow=False zoneAt=深海岩廊; ✔ 5 区解锁: [('沉船沙地', True, 1), ('海藻森林', True, 4), ('珊瑚花园', True, 7), ('深海岩廊', True, 10), ('核心珊瑚礁', True, 1)]; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "expectation": "f1 F_zone_unlock 桌面全 PASS（5 区 need=0 初始 unlocked、stage1 可进海藻森林/深海岩廊、无 #zone-lock 显示与🔒）",
+   "evidence": "10/10 子项; ✔ stage1 初始 5 区全部开放: allUnlocked=True needAll0=True stageMap=[('沉船沙地', 0), ('海藻森林', 0), ('珊瑚花园', 0), ('深海岩廊', 0), ('核心珊瑚礁', 0)]; ✔ 初始无 #zone-lock 提示: show=False text=''; ✔ stage1 放入海藻森林 → 可进入(无软边界): dist=43.66 r=50 inside=True nearLocked=None; ✔ 无锁定提示/无🔒: lockShow=False text=''; ✔ unlocked=True alive=True cur=🌊 当前海域：海藻森林 zoneAt=海藻森林; ✔ 向海藻森林圆心游 1.4s 仍可进: pushDist=45.36 pushInside=True pushAlive=True pushLockShow=False; ✔ stage1 深海岩廊(旧需 stage9): stage=1 dist=3.53 r=60 inside=True zoneAt=深海岩廊; ✔ cur=🌊 当前海域：深海岩廊 lockShow=False hudLockEmoji=False; ✔ 5 区全解锁(needForm=1): [('沉船沙地', True, 1), ('海藻森林', True, 1), ('珊瑚花园', True, 1), ('深海岩廊', True, 1), ('核心珊瑚礁', True, 1)]; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "AI-001",
@@ -431,12 +445,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "f1 G_npc_eco 桌面全 PASS",
-   "evidence": "5/5 子项; ✔ npcEat=1 (游戏内 10.12s / 墙钟 18.6s) kinds={'octopus>eel': 1}; ✔ badTargets=0 npcHunts=4 npcFlee=21; ✔ 玩家未被误吞: alive=True state=player stage=0 fishN=15; ✔ npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
+   "evidence": "5/5 子项; ✔ npcEat=2 (游戏内 10.08s / 墙钟 17.9s) kinds={'angel>sardine': 1, 'parrot>clown': 1}; ✔ badTargets=0 npcHunts=14 npcFlee=15; ✔ 玩家未被误吞: alive=True state=player stage=0 fishN=14; ✔ npcEat(player.f) 拒绝: ret=False badDelta=1 stateAfter=player; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[] warnings=2"
   },
   {
    "id": "UI-001",
@@ -445,7 +459,7 @@
    "severity": "medium",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 41.78,
+   "duration_s": 41.71,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -459,12 +473,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 14.75,
+   "duration_s": 14.35,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "j1_check 桌面：每种鱼 headPx>=100 且 rearPx=0；near/eat/bite/npcEat uJaw 达标；零报错",
-   "evidence": "stills 6 种仅头端差分; near.max=0.97; eat=0.97→0.049; afterEat=0.006; bite.predMax=0.837; npcEat.max=0.855; indep=True; checks 6/6"
+   "evidence": "stills 6 种仅头端差分; near.max=0.97; eat=0.97→0.055; afterEat=0.053; bite.predMax=0.922; npcEat.max=0.87; indep=True; checks 6/6"
   },
   {
    "id": "ASSET-001",
@@ -473,7 +487,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 6.31,
+   "duration_s": 5.93,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -487,12 +501,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 212.22,
+   "duration_s": 212.11,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石/硬质珊瑚视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05 且鼻/尾端点<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；v6.1：硬质珊瑚入碰撞与审计——glb brain/table/staghorn 22/10 实例、flora branch/brain/table/tube ≥0.6m 145/72 实例按世界顶点轮廓多层圆柱；审计桌面 262 块、手机 128 块 bad=0；硬质珊瑚 7 类样本 stage0/14/20（手机 0/14）直游+dash（含斜向俯冲）maxPen<=0.01、鼻/尾端点<=0.01 且至少 5 类贴到轮廓；原地转身（stage14/20）鼻/尾端点=0；手机同验；零报错",
-   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=1m；s14 stage14 len=9.08m rb=4.18 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.26m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 20 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.96m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0 鼻尾端点=0 子步=19；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.01；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT'] 位移=2.72m 最近=7.79m/9.47m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.96m，glb 礁石 8/8；fps=16.7"
+   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=1m；s14 stage14 len=9.08m rb=4.18 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.26m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 20 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.96m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0 鼻尾端点=0 子步=19；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.01；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT'] 位移=1.88m 最近=8.03m/9.47m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.96m，glb 礁石 8/8；fps=21"
   },
   {
    "id": "WORLD-009",
@@ -501,12 +515,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 54.12,
+   "duration_s": 55.7,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "沙面基准 env.seabedY 与渲染沙地网格射线误差<=0.005m；zones glb 珊瑚 + flora 全部 InstancedMesh（branch/brain/table/tube/fan/anemone/soft/kelp + 前景环带）世界包围盒底 - 沙面 >0.05m 的悬浮实例=0（桌面>=660 / 手机>=300）；桌面 5 区×4 阶段共 20 点、手机 10 点随机按键（含升降/转向/冲刺/r7 咬合）fuzz：中心球(0.46L,H/2)+渲染鼻尾(±0.5L+lunge 偏移+着色器头拉伸)对 zones.solids 穿透事件=0；真实渲染石头/硬珊瑚三角网格（37 万三角）点内判定 fuzz 事件=0；r7 lunge 贴石定点最大穿透<=0.02m；零报错",
-   "evidence": "desktop: 沙面基准误差=0m; 贴地 670 实例悬浮=0; fuzz 20 点/223 帧事件=0 maxPen=0.002；视觉网格 fuzz 10 点/423276 三角事件=0；lunge maxTip=0.002 maxBody=0；mobile: 沙面基准误差=0m; 贴地 312 实例悬浮=0; fuzz 10 点/83 帧事件=0 maxPen=0.002；视觉网格 fuzz 10 点/201354 三角事件=0；lunge maxTip=0.002 maxBody=0"
+   "evidence": "desktop: 沙面基准误差=0m; 贴地 670 实例悬浮=0; fuzz 20 点/179 帧事件=0 maxPen=0.002；视觉网格 fuzz 10 点/423276 三角事件=0；lunge maxTip=0.002 maxBody=0；mobile: 沙面基准误差=0m; 贴地 312 实例悬浮=0; fuzz 10 点/80 帧事件=0 maxPen=0.002；视觉网格 fuzz 10 点/201354 三角事件=0；lunge maxTip=0.002 maxBody=0"
   },
   {
    "id": "WORLD-010",
@@ -515,7 +529,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 131.55,
+   "duration_s": 132.3,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -529,12 +543,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 501.04,
+   "duration_s": 800.98,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "以真实渲染 Mesh 三角为唯一真相（不看 solids）：硬网格注册 桌面>=1000 块/>=38 万三角、手机>=500 块/>=18 万三角，含 rock/hcor/wreck/far/crystal/envcoral 六类；真实玩家操作（KeyboardEvent + PointerEvent 拖拽，P.x/y/z 零赋值/零传送）实游到 5 区各石头/沉船/硬珊瑚附近点：桌面阶段 0/10/20（>=10 点）、手机阶段 0/20（>=5 点），到点率 >=50%，每点 holdMs 随机按键/冲刺/右键拖拽并逐帧监视；命中=0：鱼体 12 采样点（真实 root 矩阵：中心/鼻尾 ±0.5L/背腹 ±0.5H/侧向 ±0.3L/斜向 4 点/背前 1 点）既不在任一硬网格内（3 向奇偶 >=2 票）也无本帧穿面/贴面(<=0.012m)；相机不在网格内、距任一硬三角 >=0.2m、不低于真实沙面 0.2m；相机→玩家中心视线不被硬三角或沙脊遮挡（首个交点 >= 距离-0.08m）；零页面/探针报错",
-   "evidence": "desktop: 硬网格 1195 块/476147 三角 {'envcoral': 774, 'far': 38, 'crystal': 120, 'rock': 95, 'hcor': 167, 'wreck': 1}；实游 12 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 10, 20]，到点 9/12，4267 帧/51096 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=1.055 相机=1.3703 离沙=2.5268；mobile: 硬网格 595 块/237715 三角 {'envcoral': 372, 'far': 20, 'crystal': 74, 'rock': 46, 'hcor': 82, 'wreck': 1}；实游 7 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 20]，到点 4/7，2373 帧/28404 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=1.432 相机=2.5201 离沙=3.4799"
+   "evidence": "desktop: 硬网格 1195 块/476147 三角 {'envcoral': 774, 'far': 38, 'crystal': 120, 'rock': 95, 'hcor': 167, 'wreck': 1}；实游 15 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 10, 20]，到点 6/15，7244 帧/86820 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=0.9232 相机=1.0183 离沙=3.0883；mobile: 硬网格 595 块/237715 三角 {'envcoral': 372, 'far': 20, 'crystal': 74, 'rock': 46, 'hcor': 82, 'wreck': 1}；实游 10 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 20]，到点 5/10，3943 帧/47244 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=1.4848 相机=2.3703 离沙=4.3004"
   },
   {
    "id": "LB-001",
@@ -543,7 +557,7 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.17,
+   "duration_s": 0.18,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -557,12 +571,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 72.93,
+   "duration_s": 75.77,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "首次打开开始页弹「深海登记」卡（在视口内、无横向溢出）；空名被拒（不关/不写 localStorage）；<b>深海测试员#2026</b>+零宽字符清洗为 深海测试员#2026 且 id 为 uuid；点「进入深海」存 fish_evo.player.v1、卡关闭；刷新后不再弹、昵称仍在；点开始→HUD #hud-me 显示昵称、#btn-lb 可见、HUD 全块 0 重叠、scrollW≤vw；点 #hud-me 弹改名卡（保存昵称/Esc 关闭）；结算面板显示得分 4,321/最高 4,321/🏆 榜位 #6·共7人，mock 恰收到 1 次 POST（id/name/score 4321/stage 2/fish 鞍斑蝴蝶鱼/stageName 阶段1 · 小型鱼/len 2.05/bestCombo 5）且浏览器发过 CORS OPTIONS 预检；排行榜 7 行（表头 名次|昵称|得分|阶段|鱼名|体长|连击，me 行高亮在 index 5，首行 深海旅人#0412 24,680，状态 已连接/共 7 人，面板在视口内、0 重叠、scrollW≤vw）；体长榜首行=星砂拾贝人#8899(4.2m)、me index 6；切回得分榜；刷新后仍已连接；✕/Esc 关闭、游戏内 🏆 按钮可重开；零 console/page 报错",
-   "evidence": "desktop: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→HUD 昵称/按钮→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/Esc/游戏内重开；HUD 重叠=0、scrollW≤vw；mobile: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→HUD 昵称/按钮→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/Esc/游戏内重开；HUD 重叠=0、scrollW≤vw"
+   "expectation": "首次打开开始页弹「深海登记」卡（在视口内、无横向溢出）；空名被拒（不关/不写 localStorage）；<b>深海测试员#2026</b>+零宽字符清洗为 深海测试员#2026 且 id 为 uuid；点「进入深海」存 fish_evo.player.v1、卡关闭；刷新后不再弹、昵称仍在；开始页 #btn-lb-start 可打开排行榜（面板在视口内、0 重叠）并关闭；点开始→HUD #hud-me 显示昵称、游戏内无 #btn-lb（DOM 计数 0）、HUD 全块 0 重叠、scrollW≤vw；点 #hud-me 弹改名卡（保存昵称/Esc 关闭）；结算面板显示得分 4,321/最高 4,321/🏆 榜位 #6·共7人，mock 恰收到 1 次 POST（id/name/score 4321/stage 2/fish 鞍斑蝴蝶鱼/stageName 阶段1 · 小型鱼/len 2.05/bestCombo 5）且浏览器发过 CORS OPTIONS 预检；结算面板 #btn-lb-over 打开排行榜 7 行（表头 名次|昵称|得分|阶段|鱼名|体长|连击，me 行高亮在 index 5，首行 深海旅人#0412 24,680，状态 已连接/共 7 人，面板在视口内、0 重叠、scrollW≤vw）；体长榜首行=星砂拾贝人#8899(4.2m)、me index 6；切回得分榜；刷新后仍已连接；✕ 关闭、结算面板入口可重开、Esc 关闭；零 console/page 报错",
+   "evidence": "desktop: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→开始页排行榜可开→HUD 昵称(游戏内无 #btn-lb)→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/结算入口重开/Esc；HUD 重叠=0、scrollW≤vw；mobile: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→开始页排行榜可开→HUD 昵称(游戏内无 #btn-lb)→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/结算入口重开/Esc；HUD 重叠=0、scrollW≤vw"
   },
   {
    "id": "LB-003",
@@ -571,12 +585,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 72.93,
+   "duration_s": 75.77,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "?lb=http://127.0.0.1:59987/...（无监听）→ 登记卡照常出现并保存 离线测试员#404；开局成功、不阻塞；HUD 昵称胶囊显示「离线」(off 样式)、0 重叠、scrollW≤vw；模拟死亡（2,468 分）→ 结算显示 📴 离线·成绩已保存到本机·历史最高 2,468、hist=1、lastSubmit=null、state.status=offline；游戏内 🏆 按钮打开面板 → 状态含「离线」、本机榜 1 行=离线测试员#404 2,468（me 高亮 index 0）、体长榜可切、面板在视口内、0 重叠、scrollW≤vw；开始页/排行榜人次行隐藏、零 console/page 报错",
-   "evidence": "mobile: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」→结算「离线·已存本机·历史最高 2,468」→本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错；desktop: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」→结算「离线·已存本机·历史最高 2,468」→本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错"
+   "evidence": "mobile: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」(游戏内无 #btn-lb)→结算「离线·已存本机·历史最高 2,468」→结算入口开本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错；desktop: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」(游戏内无 #btn-lb)→结算「离线·已存本机·历史最高 2,468」→结算入口开本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错"
   },
   {
    "id": "LB-004",
@@ -585,7 +599,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 72.93,
+   "duration_s": 75.77,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -599,13 +613,83 @@
    "severity": "high",
    "mode": "auto",
    "status": "PASS",
-   "duration_s": 0.18,
+   "duration_s": 0.21,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "GET 200+CORS(*) 且 plays/today/players/days 为整数；OPTIONS 204（Allow-Methods 含 POST、Allow-Headers 含 Content-Type）；POST 新 id → counted=true 且 plays/today/players 各 +1；GET 与 POST 一致；同 id 同日再 POST（第 2、3 次）counted=false 数字不变；不同 id 累加；无 id 匿名 POST 每次计 1 且不新增 players；非法 id（'x'/数字）与非法 JSON 400；跨日写昨日记录后 POST 同 id → counted=true、today 3→4、plays 5→6、players 仍 1、days 仍 2；写入损坏文件 → GET 归零并留档 fish_stats.json.broken、重建后可继续计数；10 线程并发 POST 10 个 id → 全 200 且各计 1 次、文件仍为合法 JSON（plays/players/daily/updated 4 字段）、10 个 id 都在、无残留 .fish_stats.*.tmp；同 IP 10s 内第 11 次 POST 429 + Retry-After ≥1；排行榜 GET 正常且 fish_leaderboard.json 字节未变；公网 GET 200+CORS、POST counted=true plays+1、GET 读回一致；结束时 fish_stats.json 恢复测试前原状并复核（GET 与服务前快照一致）",
-   "evidence": "21/21 子项通过；公网写入/读回=True；同 id 同日幂等：counted=false，plays/today/players 不变: status=200 counted=False plays=1 today=1 players=1；跨日：同 id 昨日已玩 → 今日再计一次（today 3→4、plays 5→6、players 仍 1、days 仍 2）: GET before={'ok': True, 'plays': 5, 'today': 3, 'players': 1, 'days': 2, 'ts': 1798006515} POST after={'ok': T；文件损坏：留档 fish_stats.json.broken 并从零重建（GET 归零、不报错）: status=200 body={'ok': True, 'plays': 0, 'today': 0, 'players': 0, 'days': 0, 'ts': 1798006515} broken=True；损坏重建后继续计数（POST → plays 1 / players 1）: status=200 body={'ok': True, 'plays': 1, 'today': 1, 'players': 1, 'days': 1, 'ts': 1798006515, 'counted': Tru；并发 10 写：全部 200 且各计 1 次、文件仍为合法 JSON（4 字段）、10 个 id 都在、无残留 tmp: 200=10/10 counted=10 dur=0.01s delta_plays=10 parsed=True tmp_left=[]；限流：同 IP 10s 内 ≤10 次（第 11 次 429 + Retry-After）: codes=[200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 429] retry-after=10；与排行榜隔离：排行榜 GET 正常且 fish_leaderboard.json 未被本测试改动: status=200 lb_total=1 lb_file_unchanged=True；公网 POST 写入（counted=true、plays+1）: status=200 counted=True before=12 after=13 err=None；清理测试数据：fish_stats.json 恢复测试前原状并复核: expect={'plays': 0, 'players': 0, 'today': 0, 'days': 0} got={'plays': 0, 'players': 0, 'today': 0, 'days': 0}"
+   "evidence": "21/21 子项通过；公网写入/读回=True；同 id 同日幂等：counted=false，plays/today/players 不变: status=200 counted=False plays=2 today=2 players=2；跨日：同 id 昨日已玩 → 今日再计一次（today 3→4、plays 5→6、players 仍 1、days 仍 2）: GET before={'ok': True, 'plays': 5, 'today': 3, 'players': 1, 'days': 2, 'ts': 1798012495} POST after={'ok': T；文件损坏：留档 fish_stats.json.broken 并从零重建（GET 归零、不报错）: status=200 body={'ok': True, 'plays': 0, 'today': 0, 'players': 0, 'days': 0, 'ts': 1798012495} broken=True；损坏重建后继续计数（POST → plays 1 / players 1）: status=200 body={'ok': True, 'plays': 1, 'today': 1, 'players': 1, 'days': 1, 'ts': 1798012495, 'counted': Tru；并发 10 写：全部 200 且各计 1 次、文件仍为合法 JSON（4 字段）、10 个 id 都在、无残留 tmp: 200=10/10 counted=10 dur=0.01s delta_plays=10 parsed=True tmp_left=[]；限流：同 IP 10s 内 ≤10 次（第 11 次 429 + Retry-After）: codes=[200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 429] retry-after=10；与排行榜隔离：排行榜 GET 正常且 fish_leaderboard.json 未被本测试改动: status=200 lb_total=1 lb_file_unchanged=True；公网 POST 写入（counted=true、plays+1）: status=200 counted=True before=12 after=13 err=None；清理测试数据：fish_stats.json 恢复测试前原状并复核: expect={'plays': 1, 'players': 1, 'today': 1, 'days': 1} got={'plays': 1, 'players': 1, 'today': 1, 'days': 1}"
+  },
+  {
+   "id": "GP-001",
+   "title": "A 组新道具（桌面 1280×800 / 手机 390×844）：墨汁隐身（探测×0.25/半透明/不耗体力/不与隐蔽叠加/到期恢复）、磁力珠（12m 吸引可吃小鱼+连吞连击）、活力气泡（冲刺不耗体力+冷却0.9s）、巨力珠（可吞 1.45× 体长）；HUD 小图标行 ≤4 带秒数；活跃上限 桌面8/手机5（池化）",
+   "category": "gameplay",
+   "severity": "high",
+   "mode": "browser",
+   "status": "PASS",
+   "duration_s": 74.23,
+   "retried": false,
+   "known_fail": false,
+   "known_fail_reason": "",
+   "expectation": "四种新道具拾取后计时生效并逐帧递减；墨汁：predSenseRange×0.25、玩家材质 opacity≤0.3、体力不降、开隐蔽后 senseK 仍 0.25（不叠加）、到期 opacity/senseK 还原且 HUD 图标消失；磁力珠：7m 可吃小鱼被吸近 >1m 且不逃、连吞 ≥2 条 combo≥2；活力气泡：8 体力平时不能冲刺，气泡下可冲刺且 stamina 不变、dashCd=0.9，到期恢复 1.8/耗 25；巨力珠：preyThr/len 0.92→1.45、1.3× 鱼变可吃；#gp-buffs 4 个带秒数图标位于 hud-tl 内、无横向溢出；spawnPickup 连发不超上限（≤12，桌面 8 / 手机 5）；零报错",
+   "evidence": "desktop: 墨汁 3.38s 探测×0.25 半透明 opacity=0.3 体力Δ3.2 隐蔽叠加保持0.25→到期 opacity=1/senseK=1；磁力 5.88s 吸引 1.55m 连吞 2 条 combo×2；活力 冲刺耗体0/cd=0.9（平时 1.8）；巨力 thrK 0.92→1.45 吞 1.3×=True；HUD 4 图标计时=True 上限 8；mobile: 墨汁 3.33s 探测×0.25 半透明 opacity=0.3 体力Δ3.8 隐蔽叠加保持0.25→到期 opacity=1/senseK=1；磁力 5.83s 吸引 2.17m 连吞 3 条 combo×3；活力 冲刺耗体0/cd=0.9（平时 1.8）；巨力 thrK 0.92→1.45 吞 1.3×=True；HUD 4 图标计时=True 上限 5"
+  },
+  {
+   "id": "GP-002",
+   "title": "A 组动态事件（桌面+手机）：每 35–70s 一个/持续 12–20s/同时至多 1 个；预警（2s，掠食者潮 6s「⚠ 掠食者潮来了」）→生效；鱼群风暴 30–50 条（手机 20–34）可吃小鱼绕圈；掠食者潮 3 只 20–30m；洋流推力+顺流×1.38/逆流×0.62+HUD 箭头；宝箱贴沙静态重物碰触开启 +分数 +1 经验",
+   "category": "gameplay",
+   "severity": "high",
+   "mode": "browser",
+   "status": "PASS",
+   "duration_s": 74.23,
+   "retried": false,
+   "known_fail": false,
+   "known_fail_reason": "",
+   "expectation": "consts：gap=[35,70] dur=[12,20] warnLead=2 tideLead=6 4 类型；nextT→0 进入 warn（lead=2/潮 6，toast 显示预警文案）；schedule→active；风暴：桌面 30–50/手机 20–34 条全部可吃、半径 4.5–11m、逐帧 _storm.a 增长且鱼位移动 >0.2m、到期 _storm 清除且 nextT 回到 35–70；掠食者潮：made=3、现存 ≥2 只都在 16–34m 且均比玩家大、toast 含「掠食者潮」；强制切事件后仅当前一个生效；洋流：单位向量、curFactor 顺 1.38/逆 0.62/侧 1、静置漂移沿流向 >0.2m、#cur-arrow.show 且有 rotate 角度/秒数；宝箱：贴沙(±0.5m)、r=1.45、碰触开启 opened、+400–1200 分、+1 以上经验、玩家被推到 1.45m 外、盖子翻起 lid<-0.3、到期 active=false；零报错",
+   "evidence": "desktop: 预警 phase=warn type=storm lead=2；风暴 34 条（可吃=True）dA=0.93 移到 0.62m；潮 3 只 dists=[27, 27.8, 21.1]；洋流 顺/逆×1.38/0.62 漂移 1.39m 箭头=True rot=rotate(0deg)；宝箱 zone=核心珊瑚礁 贴沙Δ0.12 开启 +664分 +1经验 盖=-1.14 结束后 active=False；mobile: 预警 phase=warn type=storm lead=2；风暴 29 条（可吃=True）dA=0.77 移到 4.64m；潮 3 只 dists=[21.6, 25.4, 21.6]；洋流 顺/逆×1.38/0.62 漂移 1.31m 箭头=True rot=rotate(0deg)；宝箱 zone=核心珊瑚礁 贴沙Δ0.12 开启 +720分 +1经验 盖=-1.14 结束后 active=False"
+  },
+  {
+   "id": "GP-003",
+   "title": "A 组冲刺撞击（桌面+手机）：冲刺中撞到比玩家大且 ≤2.2× 的掠食者 → 眩晕 1.8s（停追/僵住/不反击）可被巨力珠/狂暴吞；小鱼 / >2.2× / 礁石柱不触发",
+   "category": "gameplay",
+   "severity": "high",
+   "mode": "browser",
+   "status": "PASS",
+   "duration_s": 74.23,
+   "retried": false,
+   "known_fail": false,
+   "known_fail_reason": "",
+   "expectation": "1.5× 掠食者贴身 + E.dash() → gp.stun() 出现（stunT∈[1.0,1.8]、chasing=false）；约 1s 后仍眩晕：baseSpeed=0、speed<0.5、AI=IDLE、counterT=0；到期恢复（restT>0、alive）；0.5× 小猎物被冲刺撞到不眩晕且被吃（eaten≥1）；2.5× 大掠食者 stunN=0；冲刺撞最近礁石柱：stun=0、alive、与柱面间隙≥-0.05m、solids/covers 数不变；零报错",
+   "evidence": "desktop: 1.5× 掠食者 dash 撞击 → 眩晕 1.75s（停追=True 速度 0 AI=IDLE 反击=0）→ 到期恢复 rest=0.45；小鱼 stun=0 被吃=1；2.5× stunN=0；撞礁石柱 stun=0 间隙=0.24；mobile: 1.5× 掠食者 dash 撞击 → 眩晕 1.75s（停追=True 速度 0.01 AI=IDLE 反击=0）→ 到期恢复 rest=0.5；小鱼 stun=0 被吃=1；2.5× stunN=0；撞礁石柱 stun=0 间隙=0.01"
+  },
+  {
+   "id": "GP-004",
+   "title": "每日任务（桌面 1280×800 / 手机 390×844）：按本地日期 seed 抽 3 个（同日稳定、刷新不变）→真实吃鱼/冲刺距离/换海域/隐蔽甩掉掠食者推进进度→完成即 +300~800 分与 +1 经验（toast / ✓ 完成 / 计数）→2.6s 自动补当日池下一个→跨日（旧日期存档）重置 3 个→localStorage 持久化；文案不剧透",
+   "category": "goals",
+   "severity": "high",
+   "mode": "browser",
+   "status": "PASS",
+   "duration_s": 84.7,
+   "retried": false,
+   "known_fail": false,
+   "known_fail_reason": "",
+   "expectation": "全新 profile：date==本地今日、slots=plan(today) 前 3 个（12 任务池，奖励 300~800）、serial=3、prog=0；plan 同日稳定/同池置换/跨日不同；HUD 右上「今日任务」3 行（0/目标），桌面默认展开、手机默认折叠（▸/aria=false），scrollW≤vw；任务/成就文案不含下一形态名（顶级掠食者三项世界掠食者除外）与「→ / 下一形态 / 解锁能力 / 路线 / ？？？」；开始页 #btn-ach-start 可见、#hud 内无成就按钮；刷新后 slots 不变。桌面：存档改为 2020-01-01 后刷新→重置为今日 3 个新任务（doneCount=0/kinds/zones 清空）；开局 setSlots[evolve2,eat15,combo5]：1 次进化→prog 1；第 2 次→✓ 完成、+500 分 +1 经验（xp=1、stage 2、分 +900）、toast「✅ 今日任务完成：完成 2 次进化 · +500 分 · +1 经验」、HUD 行「✓ 完成」/计数 ✓1、已落盘；等 2.9s→槽位自动补为 list[3]（serial=4）；连吞 5 条（真实 eatFish）→连击 ×5→combo5 完成（+350 分）且 eat15 进度 5/15、doneCount=2；3 次真实冲刺（按 W + dash）→dash300 进度 ≥3m；进化 9 次后传送到 5 个海域中心→zones3 完成、成就 zones5 解锁；localStorage slots/zones 落盘、刷新后 doneCount=2 且 zones≥5。桌面+手机：spawn 大白鲨→追猎→开隐蔽并拉开→2.5s SEARCH 结束→甩掉 2 次→dodge2/sneak2 均完成（第二次 +1150 分 +2 经验、toast +700 分 +1 经验、HUD 两行 ✓ 完成）；零 console/page 报错",
+   "evidence": "desktop: 今日 3 任务 ['evolve2', 'dash600', 'sneak2']（同日 plan 稳定/跨日变化）；刷新稳定；甩掉掠食者×2 → dodge2+sneak2 完成 (+1150 分 / +2 经验)；mobile: 今日 3 任务 ['evolve2', 'dash600', 'sneak2']（同日 plan 稳定/跨日变化）；刷新稳定；甩掉掠食者×2 → dodge2+sneak2 完成 (+1150 分 / +2 经验)；desktop 全量：跨日重置(旧 2020-01-01 → 今日 3 新任务)；2 次进化→完成 +500 分 +1 经验 xp=1 分=900；2.9s 后自动补位 dash300；5 连吞→combo5 完成并 +350 分/吃鱼 5/15；3 次冲刺→11.4m；遍历 5 区→zones3 完成 + 成就 zones5；刷新后 doneCount=1 zones=5 slots=['dash300', 'kinds3', 'dodge2']（完成槽自动补位且不重复）"
+  },
+  {
+   "id": "GP-005",
+   "title": "成就（桌面全量 / 手机面板·HUD·横幅）：16 个长期目标真实触发（吃 10 条 / 形态 5·10·15·20 / 单局 1000·5000 / 10 种鱼 / 无伤三连·受伤清零 / 甩掉 10 次 / 冲刺 100 / 顶级掠食者 / 踏遍五海）→横幅 + 存档→开始页与结算面板入口（游戏内无按钮）→面板已解锁/未解锁进度→刷新持久化",
+   "category": "goals",
+   "severity": "high",
+   "mode": "browser",
+   "status": "PASS",
+   "duration_s": 84.7,
+   "retried": false,
+   "known_fail": false,
+   "known_fail_reason": "",
+   "expectation": "全新 profile：开始页「🏅 成就 0/16」可见且在视口内；点开面板 16 项 /「已解锁 0 / 16」/ 面板在视口内 / 不横向滚动；Esc 关闭；#hud 内无成就按钮；初始不写 fish_evo.ach.v1；开局今日任务桌面展开、手机折叠，强制显示 #hud-me/#lock-info 后 HUD 全部块 0 重叠、0 出屏、scrollW≤vw。桌面全量：吃 10 条同种虾（真实 eatFish）→#ach-banner「成就解锁 大快朵颐」显示、state 与 localStorage 记录 eat10，2.9s 后横幅自动收起且队列清空；进化到形态 5→stage5 且无伤三连 clean3 解锁（cleanCur≥3），被咬一次→cleanCur=0、cleanBest 保留；吃 10 种不同鱼→sp10；吃虎鲸→apex；设 5000 分再吃 1 条→score1000+score5000；冲刺 100 次→dash100；把 dodges 置 9 后真实甩掉 1 次掠食者→dodge10；进化到形态 20→stage15+stage20；一局内到过 5 区→zones5；共 13 项（未解锁 eat100/sp20/sp34）。E.showOver→结算面板有「🏅 成就 13/16」按钮→点开面板 16 项 / 13 项高亮 /「已解锁 13 / 16」/ 未解锁进度 22/100、11/20、11/34 / 面板视口内 / 无横向滚动；✕ 与点遮罩都能关闭；刷新后 13 项成就、eaten=22、dashes≥100、dodges≥10、maxStage=20、scoreBest≥5000、sp=11、flags.apex/zones5=1 全在，按钮 13/16。手机：开始页/结算面板 16 项 1 列、无横向滚动、视口内；今日任务默认折叠（0 行可见）→点标题展开 3 行并记住 fold=0，折叠/展开两种状态 HUD 均 0 重叠 / 0 出屏 / scrollW≤vw；5 次进化→横幅「站稳脚跟」在 390×844 视口内并自动收起、解锁 stage5+clean3、面板「已解锁 2 / 16」；零 console/page 报错",
+   "evidence": "desktop: 开始页「🏅 成就 0/16」→ 面板 16 项 / 已解锁 0 / 16 / 视口内 / 无横向滚动；Esc 关闭；开局今日任务 展开、HUD 10 块 0 重叠；#hud 内无成就按钮；mobile: 开始页「🏅 成就 0/16」→ 面板 16 项 / 已解锁 0 / 16 / 视口内 / 无横向滚动；Esc 关闭；开局今日任务 折叠、HUD 10 块 0 重叠；#hud 内无成就按钮；desktop 全量：吃 10 条→「大快朵颐」横幅 2.4s 后自动收起；形态 5→stage5+clean3，被咬→cleanCur 归零；10 种鱼→sp10；虎鲸→apex；5000 分→score1000+score5000；冲刺 100→dash100；真实甩掉第 10 次→dodge10；形态 20→stage15/20；五区→zones5；结算→成就面板 13/16（未解锁 eat100 22/100、sp20 12/20、sp34 12/34），✕/点遮罩关闭；刷新后 13 项 + 计数全部保留；mobile: 开始页/结算面板 16 项、1 列、无横向滚动；今日任务默认折叠(0 行) → 点标题展开 3 行，折叠/展开 HUD 均 10/10 块 0 重叠、0 溢出；5 次进化→横幅「无伤三连 / 站稳脚跟 / 千分猎手」依次弹出（首条在视口内）并自动收起；面板 3/16"
   }
  ],
- "suite_total": 75
+ "suite_total": 80
 }

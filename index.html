@@ -595,6 +595,84 @@
     .btn-main.over-lb, .over-lb { padding: 10px 16px; }
   }
   @media (max-width: 380px) { #hud-me { max-width: calc(44vw - 20px); } }
+  /* ---------- v7.0 B（fish/gp2）：每日任务 HUD（右上，可折叠）+ 成就横幅 / 成就面板 ---------- */
+  /* 今日任务：右上、昵称胶囊下方；桌面让开 lock-info（top+88，高 ~30）→ top+126；≤560 竖屏挂到昵称胶囊下方（+80），默认折叠 */
+  #daily { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 126px);
+    width: 218px; padding: 5px 8px 7px; border-radius: 14px; z-index: 12; pointer-events: none; }
+  #daily-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 1px 1px 0; background: none; border: 0; cursor: pointer;
+    color: #ffe9b8; font-family: var(--font); font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; text-align: left; pointer-events: auto; }
+  #daily-head .dl-ic { font-size: 11px; line-height: 1; }
+  #daily-head .dl-ttl { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #daily-count { flex: 0 0 auto; color: #ffd166; font-variant-numeric: tabular-nums; }
+  #daily-fold { flex: 0 0 auto; opacity: 0.7; font-size: 9px; }
+  #daily-list { display: flex; flex-direction: column; gap: 5px; margin-top: 5px; }
+  #daily.folded #daily-list { display: none; }
+  .dl-row { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-bottom: 4px; }
+  .dl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; letter-spacing: 0.2px; color: rgba(222, 244, 255, 0.92); }
+  .dl-num { flex: 0 0 auto; font-size: 9.5px; font-weight: 800; color: #9ff3ff; font-variant-numeric: tabular-nums; }
+  .dl-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: rgba(160, 220, 240, 0.16); overflow: hidden; }
+  .dl-bar b { display: block; height: 100%; width: 0%; border-radius: 2px; background: linear-gradient(90deg, #22b8ff, #8ff0ff); transition: width 0.25s ease; }
+  .dl-row.on .dl-name { color: #9ff0c0; text-decoration: line-through; text-decoration-color: rgba(120, 240, 170, 0.45); }
+  .dl-row.on .dl-num { color: #8ff0b0; }
+  .dl-row.on .dl-bar b { background: linear-gradient(90deg, #42d392, #b8ffd9); }
+
+  /* 成就解锁横幅：居中、短时（2.4s），桌面 24% / 手机挂在状态卡叠列下（--tl-b + 44） */
+  #ach-banner { position: fixed; left: 50%; top: 24%; transform: translate(-50%, -6px); z-index: 23; display: inline-flex; align-items: center; gap: 7px;
+    max-width: 92vw; padding: 7px 16px; border-radius: 999px; opacity: 0; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: linear-gradient(180deg, rgba(78, 60, 14, 0.88), rgba(30, 20, 4, 0.92)); border: 1px solid rgba(255, 214, 120, 0.72);
+    box-shadow: 0 12px 30px rgba(0, 8, 16, 0.5), 0 0 26px rgba(255, 190, 70, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    color: #fff3cf; font-family: var(--font); font-size: 13px; font-weight: 800; letter-spacing: 0.8px;
+    transition: opacity 0.25s ease, transform 0.25s ease; }
+  #ach-banner.show { opacity: 1; transform: translate(-50%, 0); }
+  #ach-banner .ab-ic { font-size: 15px; line-height: 1; }
+  #ach-banner .ab-k { font-size: 10px; letter-spacing: 2px; color: #ffd166; opacity: 0.95; }
+  #ach-banner b { color: #fff6dd; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 成就面板（开始页 / 结算面板入口；游戏内不放按钮） */
+  #ach { z-index: 48; }
+  .ach-panel { width: min(720px, 96vw); max-height: 92vh; display: flex; flex-direction: column; text-align: left; padding: 18px 18px 12px; }
+  .ach-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .ach-title { font-size: clamp(19px, 3.4vw, 26px); font-weight: 900; letter-spacing: 2px; margin: 2px 0 0; color: #ffe9bb;
+    text-shadow: 0 0 20px rgba(255, 196, 92, 0.35); white-space: nowrap; }
+  .ach-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 11.5px; color: rgba(200, 235, 250, 0.72); margin: 10px 0 8px; }
+  #ach-progress { color: #ffe0a0; font-weight: 800; }
+  .ach-scroll { overflow: auto; -webkit-overflow-scrolling: touch; border-radius: 14px; border: 1px solid rgba(170, 230, 255, 0.16); background: rgba(3, 16, 28, 0.54);
+    max-height: min(60vh, 470px); padding: 8px; overscroll-behavior: contain; }
+  .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .ach-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(170, 230, 255, 0.12);
+    background: rgba(8, 28, 46, 0.46); min-width: 0; }
+  .ach-item .ai-ic { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px;
+    background: rgba(120, 160, 190, 0.18); filter: grayscale(1) brightness(0.8); }
+  .ach-item .ai-tx { flex: 1 1 auto; min-width: 0; }
+  .ach-item .ai-name { display: block; font-size: 12.5px; font-weight: 800; color: rgba(220, 240, 252, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ach-item .ai-desc { display: block; font-size: 10.5px; color: rgba(190, 226, 245, 0.5); line-height: 1.35; }
+  .ach-item .ai-st { flex: 0 0 auto; font-size: 10px; font-weight: 800; color: rgba(190, 226, 245, 0.5); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ach-item.on { border-color: rgba(255, 214, 120, 0.42); background: linear-gradient(90deg, rgba(255, 209, 102, 0.14), rgba(8, 28, 46, 0.5)); }
+  .ach-item.on .ai-ic { filter: none; background: radial-gradient(circle at 34% 24%, #fff6d8 0%, #ffd166 46%, #ff9f2e 100%); box-shadow: 0 0 12px rgba(255, 190, 80, 0.4); }
+  .ach-item.on .ai-name { color: #fff1c9; }
+  .ach-item.on .ai-desc { color: rgba(255, 232, 190, 0.72); }
+  .ach-item.on .ai-st { color: #ffd166; }
+  .ach-foot { margin-top: 8px; text-align: center; font-size: 10.5px; letter-spacing: 1.2px; color: rgba(190, 226, 245, 0.42); }
+  .cover-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+  .ach-btn-n { font-size: 10px; font-weight: 800; opacity: 0.75; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 560px) {
+    #daily { top: calc(max(12px, env(safe-area-inset-top)) + 84px); width: min(218px, 42vw); padding: 4px 6px 5px; border-radius: 12px; }
+    #daily-head { font-size: 9.5px; gap: 3px; letter-spacing: 0.2px; }
+    #daily-list { gap: 4px; margin-top: 4px; }
+    .dl-name { font-size: 9px; }
+    .dl-num { font-size: 8.5px; }
+    #ach-banner { top: calc(var(--tl-b, 170px) + 44px); font-size: 12px; padding: 6px 12px; }
+    .ach-panel { padding: 14px 10px 8px; }
+    .ach-title { letter-spacing: 1px; }
+    .ach-scroll { max-height: 58vh; padding: 6px; }
+    .ach-grid { gap: 6px; }
+    .cover-row { gap: 8px; }
+  }
+  /* 矮横屏：今日任务移到状态卡右侧（btn-lb 下方），与竖屏右列不冲突 */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #daily { left: calc(min(252px, 42vw) + 24px); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); width: 200px; }
+  }
 </style>
 </head>
 <body>
@@ -657,6 +735,13 @@
   </div>
   <button id="hud-me" type="button" title="修改昵称（无需密码）"><span id="hud-av">鱼</span><span id="hud-nick">深海旅人</span><span id="hud-rank">未上榜</span></button>
   <!-- rls1：游戏内不再有排行榜入口（#btn-lb 已移除）；排行榜只在开始页 #btn-lb-start 与结算面板 #btn-lb-over 打开 -->
+  <!-- v7.0 B：今日任务（右上，3 行小进度，可折叠；不含下一形态/路线剧透） -->
+  <div id="daily" class="glass folded">
+    <button id="daily-head" type="button" aria-expanded="false" aria-controls="daily-list" title="今日任务（点此展开 / 收起）">
+      <span class="dl-ic" aria-hidden="true">📋</span><span class="dl-ttl">今日任务</span><span id="daily-count">✓0</span><span id="daily-fold" aria-hidden="true">▸</span>
+    </button>
+    <div id="daily-list"></div>
+  </div>
   <div id="lock-info"></div>
   <div id="hint"><span class="h-wide">▲▼前进后退 ↺↻转向 升降 · 拖动画面也可游 · 点鱼锁定追踪 · 点空白冲刺 · H 隐蔽 · 🎥 切视角</span><span class="h-narrow">拖动画面游 · 点鱼锁定 · 点空白冲刺 · H 隐蔽 · 🎥 视角</span></div>
   <div id="hidden-tag">🫥 隐蔽中 · 体力 -10/s</div>
@@ -673,6 +758,7 @@
 <div id="fx"></div>
 <div id="evolve" class="hidden"><div class="ev-k">进 化</div><div id="ev-name">蓝唐王鱼</div><div id="ev-sub">体型变大 · 速度提升</div></div>
 <div id="toast"></div>
+<div id="ach-banner" role="status" aria-live="polite"><span class="ab-ic" aria-hidden="true">🏅</span><span class="ab-k">成就解锁</span><b id="ach-banner-name"></b></div>
 
 <div id="start" class="overlay">
   <div class="cover-inner">
@@ -685,7 +771,10 @@
     <p class="cover-desc">从一条沙丁鱼开始 —— 吞下比你小的，躲开比你大的，一路进化向上。</p>
     <div class="cover-cta">
       <button id="btn-start" class="btn-main cta" disabled><span class="cta-t">正在潜入深海…</span><span class="cta-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h14M12 6l6 6-6 6"/></svg></span></button>
-      <button id="btn-lb-start" type="button" class="btn-ghost cover-lb">🏆 排行榜</button>
+      <div class="cover-row">
+        <button id="btn-lb-start" type="button" class="btn-ghost cover-lb">🏆 排行榜</button>
+        <button id="btn-ach-start" type="button" class="btn-ghost cover-lb">🏅 成就 <span class="ach-btn-n">0/16</span></button>
+      </div>
       <p class="cover-tips"><span><b>WASD</b> / 拖动画面 游动</span><i>·</i><span>点鱼 锁定追踪</span><i>·</i><span>点空白 冲刺</span><i>·</i><span><b>H</b> 隐蔽</span></p>
     </div>
   </div>
@@ -707,6 +796,7 @@
     <div class="over-btns">
       <button id="btn-again" class="btn-main">再 来 一 次</button>
       <button id="btn-lb-over" type="button" class="btn-ghost over-lb">🏆 排行榜</button>
+      <button id="btn-ach-over" type="button" class="btn-ghost over-lb">🏅 成就 <span class="ach-btn-n">0/16</span></button>
     </div>
   </div>
 </div>
@@ -755,6 +845,22 @@
     </div>
     <div id="lb-empty" class="lb-empty hidden">还没有人上榜 —— 来当第一名</div>
     <div class="lb-foot">成绩自动登记 · 无需密码 · 只显示前 50 名</div>
+  </div>
+</div>
+
+<!-- v7.0 B：成就面板（入口只在开始页 / 结算面板；游戏内不占屏、不放按钮） -->
+<div id="ach" class="overlay hidden">
+  <div class="panel ach-panel">
+    <div class="ach-head">
+      <div>
+        <div class="kicker">DEEP SEA · ACHIEVEMENTS</div>
+        <h2 class="ach-title">🏅 深海成就</h2>
+      </div>
+      <div class="lb-tools"><button id="ach-close" type="button" class="lb-mini" title="关闭（Esc）" aria-label="关闭">✕</button></div>
+    </div>
+    <div class="ach-meta"><span id="ach-progress">已解锁 0 / 16</span><span>达成即弹横幅 · 进度累计保存在本机</span></div>
+    <div class="ach-scroll"><div id="ach-grid" class="ach-grid"></div></div>
+    <div class="ach-foot">长期目标 · 与今日任务一起给每次下潜一个方向</div>
   </div>
 </div>
 
