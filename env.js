@@ -151,6 +151,64 @@ window.DSF = window.DSF || {};
     }
   }
 
+  // r8：多段弯曲细管（swept tube，buildEnvironment 作用域副本）—— 沿折线做平行移动标架、解析法线（含锥度斜率），可 inward 翻转 / 端面封口
+  function bSweep(B, pts, radii, sides, colFn, o) {
+    o = o || {};
+    const n = pts.length; if (n < 2) return;
+    const P = B.p, N = B.n, Cc = B.c, sgn = o.inward ? -1 : 1;
+    const T = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+      const l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+      T.push([tx / l, ty / l, tz / l]);
+    }
+    let R = Math.abs(T[0][0]) < 0.85 ? [1, 0, 0] : [0, 0, 1];
+    let d0 = R[0] * T[0][0] + R[1] * T[0][1] + R[2] * T[0][2];
+    R = [R[0] - T[0][0] * d0, R[1] - T[0][1] * d0, R[2] - T[0][2] * d0];
+    let rl = Math.sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]) || 1;
+    R = [R[0] / rl, R[1] / rl, R[2] / rl];
+    const rings = [];
+    for (let i = 0; i < n; i++) {
+      const t = T[i];
+      const dt = R[0] * t[0] + R[1] * t[1] + R[2] * t[2];
+      R = [R[0] - t[0] * dt, R[1] - t[1] * dt, R[2] - t[2] * dt];
+      rl = Math.sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]) || 1;
+      R = [R[0] / rl, R[1] / rl, R[2] / rl];
+      const Bv = [t[1] * R[2] - t[2] * R[1], t[2] * R[0] - t[0] * R[2], t[0] * R[1] - t[1] * R[0]];
+      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      const sx = pts[i1][0] - pts[i0][0], sy = pts[i1][1] - pts[i0][1], sz = pts[i1][2] - pts[i0][2];
+      const sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+      const slope = (radii[i1] - radii[i0]) / sl;
+      const ring = [];
+      for (let j = 0; j < sides; j++) {
+        const a = j / sides * TAU, ca = Math.cos(a), sa = Math.sin(a);
+        const rx = R[0] * ca + Bv[0] * sa, ry = R[1] * ca + Bv[1] * sa, rz = R[2] * ca + Bv[2] * sa;
+        let nx = rx - t[0] * slope, ny = ry - t[1] * slope, nz = rz - t[2] * slope;
+        const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        ring.push([pts[i][0] + rx * radii[i], pts[i][1] + ry * radii[i], pts[i][2] + rz * radii[i], nx / nl * sgn, ny / nl * sgn, nz / nl * sgn]);
+      }
+      rings.push(ring);
+    }
+    const cAt = (i) => (colFn ? colFn(i, n > 1 ? i / (n - 1) : 0) : C(0xffffff));
+    const put = (q, c) => { P.push(q[0], q[1], q[2]); N.push(q[3], q[4], q[5]); Cc.push(c.r, c.g, c.b); };
+    for (let i = 0; i < n - 1; i++) {
+      const A = rings[i], Bb = rings[i + 1], ca = cAt(i), cb = cAt(i + 1);
+      for (let j = 0; j < sides; j++) {
+        const j2 = (j + 1) % sides, a0 = A[j], a1 = A[j2], b0 = Bb[j], b1 = Bb[j2];
+        if (!o.inward) { put(a0, ca); put(a1, ca); put(b0, cb); put(a1, ca); put(b1, cb); put(b0, cb); }
+        else { put(a0, ca); put(b0, cb); put(a1, ca); put(a1, ca); put(b0, cb); put(b1, cb); }
+      }
+    }
+    if (o.capEnd) {
+      const ring = rings[n - 1], c = cAt(n - 1), t = T[n - 1], e = pts[n - 1], s = o.inward ? 1 : -1;
+      const ctr = [e[0], e[1], e[2], t[0] * s, t[1] * s, t[2] * s];
+      for (let j = 0; j < sides; j++) {
+        const a0 = ring[j], a1 = ring[(j + 1) % sides];
+        if (!o.inward) { put(a0, c); put(a1, c); put(ctr, c); } else { put(a0, c); put(ctr, c); put(a1, c); }
+      }
+    }
+  }
   // ============================================================ 主入口
   window.DSF.buildEnvironment = function (scene, renderer, opts) {
     const W = Math.max(24, (opts && opts.halfW) || 46);
@@ -607,27 +665,44 @@ window.DSF = window.DSF || {};
       return mergeParts(parts);
     }
 
-    // ---- 管状海绵（成簇长管 + 管口暗内壁 + 浅色唇缘）
+    // ---- 管状海绵（成簇细长 swept 管：微曲 + 渐放 + 厚唇开口 + 暗内壁）
     function tubeSpongeGeo(scale, seed, pal) {
       const B = makeBuilder();
-      // v11：v5.5 实拍里 7 棱粗管 + 青绿/嫩绿 → 像「堆叠的荧光绿方块柱」。
-      //     改 10 棱圆管、更细更矮、5~7 根一簇，高度/倾斜错开（不再排排站）
+      // r8：直圆柱硬棱 → 沿曲线扫掠的细管（6 段、12 棱、半径沿长渐变 + 中段微鼓 + 顶端外翻厚唇）
       const n = 5 + Math.floor(hash(seed, 10) * 3);
       for (let i = 0; i < n; i++) {
-        const h = (0.52 + hash(i, seed + 1) * 1.02) * scale;
-        const rr = (0.125 + hash(i, seed + 2) * 0.065) * scale;
-        const ang = i * 2.1 + seed, rad = (0.20 + hash(i, seed + 5) * 0.15) * scale;
+        const h = (0.44 + hash(i, seed + 1) * 0.9) * scale;
+        const rr = (0.095 + hash(i, seed + 2) * 0.05) * scale;
+        const ang = i * 2.1 + seed + hash(i, seed + 8) * 0.9, rad = (0.17 + hash(i, seed + 5) * 0.18) * scale;
         const bx = Math.cos(ang) * rad, bz = Math.sin(ang) * rad;
-        const tx = bx + (hash(i, seed + 3) - 0.5) * 0.46 * h + (hash(i, seed + 7) - 0.5) * 0.16 * scale;
-        const tz = bz + (hash(i, seed + 4) - 0.5) * 0.46 * h;
+        const leanA = hash(i, seed + 3) * TAU, lean = (0.20 + hash(i, seed + 4) * 0.48) * h;
+        const wobA = leanA + 1.3 + hash(i, seed + 9) * 0.9, wob = (0.10 + hash(i, seed + 7) * 0.14) * h;
         const cBot = pal.dark.clone().multiplyScalar(0.85);
-        const cTop = pal.mid.clone().lerp(pal.tip, hash(i, seed + 6) * 0.6);
-        addTubeGeo(B, bx, 0, bz, tx, h, tz, rr * 0.62, rr * 1.04, 10, cBot, cTop, {});
-        // 管口唇缘
-        const lipH = Math.max(0.04, rr * 0.26);
-        addTubeGeo(B, tx, h - 0.04, tz, tx, h + lipH, tz, rr * 1.06, rr * 0.94, 10, pal.pale.clone().lerp(pal.tip, 0.4), pal.tip, {});
-        // 内壁（反向绕序，暗）
-        addTubeGeo(B, tx, h + lipH * 0.5, tz, tx, Math.max(0.08, h - rr * 1.6), tz, rr * 0.88, rr * 0.66, 10, C(0x140b11), C(0x1e1218), { inward: true });
+        const cTop = pal.mid.clone().lerp(pal.tip, hash(i, seed + 6) * 0.55);
+        const pts = [], radii = [], NS = 5;
+        for (let q = 0; q <= NS; q++) {
+          const t = q / NS, bend = Math.pow(t, 1.7), wv = Math.sin(t * 3.1 + i * 1.7) * wob * t;
+          pts.push([
+            bx + Math.cos(leanA) * lean * bend + Math.cos(wobA) * wv,
+            -0.12 * scale + (h + 0.12 * scale) * t,
+            bz + Math.sin(leanA) * lean * bend + Math.sin(wobA) * wv,
+          ]);
+          radii.push(rr * (0.58 + 0.50 * t) * (1 + 0.10 * Math.sin(t * Math.PI + i)));
+        }
+        bSweep(B, pts, radii, 12, (q, t) => cBot.clone().lerp(cTop, Math.pow(t, 1.2)), {});
+        const e = pts[NS], pv = pts[NS - 1];
+        let dx = e[0] - pv[0], dy = e[1] - pv[1], dz = e[2] - pv[2];
+        const dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+        const rT = radii[NS], at = (off, r) => [e[0] + dx * off, e[1] + dy * off, e[2] + dz * off];
+        // 厚唇：外翻 → 顶缘 → 内翻
+        bSweep(B, [at(-0.03 * scale, rT * 1.0), at(0.012 * scale, rT * 1.17), at(0.034 * scale, rT * 0.95)],
+          [rT * 1.0, rT * 1.17, rT * 0.95], 12,
+          (q, t) => pal.mid.clone().lerp(pal.pale, 0.35 + 0.65 * t), {});
+        // 内壁（反向，暗）+ 腔底
+        const dep = Math.min(h * 0.62, rr * 6.5);
+        bSweep(B, [at(0.02 * scale, rT * 0.86), at(-dep * 0.55, rT * 0.60), at(-dep, rT * 0.30)],
+          [rT * 0.86, rT * 0.60, rT * 0.30], 12,
+          (q, t) => C(0x140b11).lerp(C(0x1e1218), t), { inward: true, capEnd: true });
       }
       return finishBuilder(B);
     }
@@ -784,12 +859,12 @@ window.DSF = window.DSF || {};
 
     function addAnemone(x, y, z, sc, seed, pal) {
       coralParts.push({ geo: anemoneBaseGeo(sc, seed, pal), matrix: trs(x, y, z, 0, hash(seed, 1.1) * TAU, 0) });
-      const N = MOBILE ? 12 : 20;
+      const N = MOBILE ? 18 : 30;
       for (let i = 0; i < N; i++) {
         const a = i * 2.39996 + seed;
-        const rr = (0.06 + 0.22 * Math.sqrt((i + 0.5) / N)) * sc;
-        const tilt = 0.25 + hash(i, seed + 3) * 0.75;
-        const lenS = sc * (0.55 + hash(i, seed + 4) * 0.4);
+        const rr = (0.05 + 0.22 * Math.sqrt((i + 0.5) / N)) * sc;
+        const tilt = 0.22 + hash(i, seed + 3) * 0.78;
+        const lenS = sc * (0.46 + hash(i, seed + 4) * 0.34);
         const dir = V3(Math.cos(a) * tilt, 1, Math.sin(a) * tilt).normalize();
         const q = quatY(dir);
         q.multiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), hash(i, seed + 5) * TAU));
@@ -822,42 +897,41 @@ window.DSF = window.DSF || {};
     ];
     const _bladeC = new THREE.Color();
     function addBlade(buf, x, y, z, rotY, h, w, seed, cols, rows, cRoot, cMid, cTip, shade) {
+      // r8：直边矩形片 → 弯曲渐细多段叶（根窄→中段最宽→尾尖收尖；弧度 + 扭转 + 叶缘起伏 + 中脉高光）
       const base = buf.count;
       const cs = Math.cos(rotY), sn = Math.sin(rotY);
-      const nCols = 3;
+      const nCols = Math.max(4, cols) + 1;
       for (let i = 0; i <= rows; i++) {
         const t = i / rows;
-        let wf;
-        if (t < 0.10) wf = 0.16 + 0.50 * (t / 0.10);
-        else {
-          const u = (t - 0.10) / 0.90;
-          wf = 0.66 + 0.34 * Math.sin(Math.min(1, u * 2.6) * Math.PI * 0.5);
-          wf *= 1 - 0.88 * Math.pow(Math.max(0, (u - 0.70) / 0.30), 1.7);
-          wf *= 1 + 0.12 * Math.sin(u * 24 + seed * 3.1);
-        }
+        // 叶形宽度曲线：基部 0.62 → 中段 1.0 → 尾尖 0.03（有收放，非矩形）
+        let wf = 0.62 + 0.38 * Math.sin(Math.min(1, t / 0.20) * Math.PI * 0.5);
+        wf *= 1 - 0.97 * Math.pow(Math.max(0, (t - 0.48) / 0.52), 1.3);
+        wf *= 0.90 + 0.16 * Math.sin(t * 13.0 + seed * 2.3);
         const halfW = w * 0.5 * wf;
-        const tw = seed * 1.7 + t * 2.1 + Math.sin(t * 3.0 + seed) * 0.5;
-        const twc = Math.cos(tw), tws = Math.sin(tw);
-        const bendX = Math.sin(t * 2.7 + seed) * 0.10 * h * t;
-        const bendZ = Math.cos(t * 2.1 + seed * 1.5) * 0.06 * h * t;
+        const twist = seed * 1.7 + t * 2.5 + Math.sin(t * 3.6 + seed) * 0.8;
+        const twc = Math.cos(twist), tws = Math.sin(twist);
+        const bendX = Math.sin(t * 2.4 + seed) * 0.15 * h * Math.pow(t, 1.3) + 0.10 * h * t * t;
+        const bendZ = Math.cos(t * 1.9 + seed * 1.5) * 0.09 * h * Math.pow(t, 1.25);
         for (let j = 0; j < nCols; j++) {
-          const u = j - 1, edge = Math.abs(u);
-          const x0 = u * halfW;
-          const ruffle = edge * edge * 0.16 * w * Math.sin(t * 20 + seed * 2 + u * 1.5);
-          const z0 = (1 - edge) * 0.10 * w + ruffle;
+          const u = (j / (nCols - 1)) * 2 - 1, edge = Math.abs(u);
+          const x0 = u * halfW * (1 + 0.08 * Math.sin(t * 17 + seed * 2.0 + u * 1.3));
+          const cup = (1 - edge * edge) * 0.14 * w * (0.25 + 0.75 * t);
+          const ruffle = Math.sin(t * 22 + seed * 2.2 + (u > 0 ? 0 : 1.7)) * 0.26 * w * Math.pow(edge, 1.5) * (0.3 + 0.7 * t);
+          const z0 = cup + ruffle - 0.03 * w;
           const lx = x0 * twc - z0 * tws, lz = x0 * tws + z0 * twc;
           buf.pos.push(
             x + lx * cs - lz * sn + bendX,
-            y + t * h,
+            y + t * h + 0.012 * h * Math.sin(t * 11 + seed),
             z + lx * sn + lz * cs + bendZ
           );
-          // 根深尖浅渐变 + 每片色差 + 叶缘略亮
-          if (t < 0.45) _bladeC.copy(cRoot).lerp(cMid, t / 0.45);
-          else _bladeC.copy(cMid).lerp(cTip, (t - 0.45) / 0.55);
-          const m = (shade || 1) * (0.84 + 0.26 * noise2(t * 7 + seed * 3, u * 1.5 + seed)) + edge * 0.08;
+          if (t < 0.42) _bladeC.copy(cRoot).lerp(cMid, t / 0.42);
+          else _bladeC.copy(cMid).lerp(cTip, (t - 0.42) / 0.58);
+          const rib = 1 - edge * edge;
+          const m = (shade || 1) * (0.80 + 0.16 * rib + 0.14 * Math.pow(t, 1.4))
+            * (0.86 + 0.24 * noise2(t * 6 + seed * 3, u * 1.8 + seed)) * (1 - 0.10 * edge);
           buf.col.push(_bladeC.r * m, _bladeC.g * m, _bladeC.b * m);
           buf.ph.push(seed * 2.4);
-          buf.ak.push(t);
+          buf.ak.push(Math.pow(t, 1.35));
         }
         if (i < rows) for (let j = 0; j < nCols - 1; j++) {
           const a = base + i * nCols + j, b2 = a + 1, c = a + nCols, d = c + 1;
@@ -872,22 +946,25 @@ window.DSF = window.DSF || {};
         const x = cx + (hash(seedBase + k, 11) - 0.5) * 1.7;
         const z = cz + (hash(seedBase + k, 12) - 0.5) * 1.5;
         const h = (hMin + hash(seedBase + k, 13) * (hMax - hMin)) * 1.2;     // w5：高度 +20%
-        const w = (wMin + hash(seedBase + k, 14) * (wMax - wMin)) * 1.2;     // w5：宽度 +20%
-        const segs = h > 4 ? 12 : 7;
+        const w = (wMin + hash(seedBase + k, 14) * (wMax - wMin)) * 0.95;    // r8：宽度回落（叶片本身渐细）
+        const segs = h > 4 ? 13 : 9;
         const seed = seedBase * 1.3 + k * 2.7;
         const shade = 0.8 + hash(seedBase + k, 15) * 0.4;
-        if (dark) addBlade(fgKelpBuf, x, seabedY(x, z) - 0.4, z, hash(seed, 2) * 6.28, h, w, seed, 3, segs, KC.fgRoot, KC.fgMid, KC.fgTip, 1);
-        else addBlade(kelpBuf, x, seabedY(x, z) - 0.35, z, hash(seed, 2) * 6.28, h, w, seed, 3, segs, kp.r, kp.m, kp.t, shade);
+        if (dark) addBlade(fgKelpBuf, x, seabedY(x, z) - 0.4, z, hash(seed, 2) * 6.28, h, w, seed, 4, segs, KC.fgRoot, KC.fgMid, KC.fgTip, 1);
+        else addBlade(kelpBuf, x, seabedY(x, z) - 0.35, z, hash(seed, 2) * 6.28, h, w, seed, 4, segs, kp.r, kp.m, kp.t, shade);
       }
     }
     function addGrassTuft(cx, cz, n, hMin, hMax, seedBase) {
       const gp = GRASS_PALS[Math.floor(hash(seedBase, 26) * GRASS_PALS.length)];
-      for (let k = 0; k < n; k++) {
-        const x = cx + (hash(seedBase + k, 21) - 0.5) * 0.8;
-        const z = cz + (hash(seedBase + k, 22) - 0.5) * 0.7;
-        const h = (hMin + hash(seedBase + k, 23) * (hMax - hMin)) * 1.2;     // w5：高度 +20%
+      // r8：每簇 6~10 片、长短不齐、细长多段叶（根 0.06~0.10m → 尾尖）
+      const cnt = Math.max(6, Math.min(10, n));
+      for (let k = 0; k < cnt; k++) {
+        const x = cx + (hash(seedBase + k, 21) - 0.5) * 1.05;
+        const z = cz + (hash(seedBase + k, 22) - 0.5) * 0.95;
+        const hh = hMin + (0.35 + 0.65 * hash(seedBase + k, 23)) * (hMax - hMin);
+        const h = hh * 1.2;
         const seed = seedBase * 1.7 + k * 1.9;
-        addBlade(kelpBuf, x, seabedY(x, z) - 0.1, z, hash(seed, 2) * 6.28, h, (0.10 + hash(seedBase + k, 24) * 0.06) * 1.2, seed, 3, 5,
+        addBlade(kelpBuf, x, seabedY(x, z) - 0.1, z, hash(seed, 2) * 6.28, h, 0.105 + hash(seedBase + k, 24) * 0.055, seed, 4, 8,
           gp.r, gp.m, gp.t, 0.85 + hash(seedBase + k, 25) * 0.35);
       }
     }
@@ -918,7 +995,7 @@ window.DSF = window.DSF || {};
       }
       solids.push({ x, z, r: r * 1.05, top: top });   // 碰撞槽位保持不变（zones.js 顶替时按新活石实测包围盒原地更新 r/top）
       // 岩石根部海草/藻团
-      if (hash(i, 21) > 0.4) addGrassTuft(x + (hash(i, 22) - 0.5) * r * 2.0, z + r * 0.7, 4, 0.8, 1.7, i * 7 + 31);
+      if (hash(i, 21) > 0.4) addGrassTuft(x + (hash(i, 22) - 0.5) * r * 2.0, z + r * 0.7, 7, 0.55, 1.35, i * 7 + 31);
     }
 
     // 8 根前景掩体礁石塔（covers 语义：{x,z,r,top}，玩家躲其后）
@@ -960,8 +1037,8 @@ window.DSF = window.DSF || {};
       coralParts.push({ geo: branchCoralGeo(0.62 + hash(i, 16) * 0.25, seed + 6.6, PAL[(i + 2) % PAL.length]), matrix: trs(cx - r * 0.22, top + capR * 0.42, cz - 0.25, 0, hash(i, 17) * TAU, 0) });
       // 塔脚海带/海草
       addKelpCluster(cx + r * 0.95, cz + 0.2, 2, 3.6, 5.6, 0.46, 0.62, i * 5 + 71, false);
-      addGrassTuft(cx - r * 0.8, cz + 0.5, 5, 0.9, 1.8, i * 9 + 91);
-      addGrassTuft(cx + r * 0.75, cz - 0.3, 4, 0.8, 1.6, i * 9 + 97);
+      addGrassTuft(cx - r * 0.8, cz + 0.5, 8, 0.55, 1.4, i * 9 + 91);
+      addGrassTuft(cx + r * 0.75, cz - 0.3, 7, 0.5, 1.25, i * 9 + 97);
       covers.push({ x: cx, z: cz, r, top });
       solids.push({ x: cx, z: cz, r: r * 0.95, top });
     });
@@ -1066,7 +1143,7 @@ window.DSF = window.DSF || {};
     for (let i = 0; i < GRASS_N; i++) {
       const cx = -W + (i + 0.5) / GRASS_N * 2 * W + (hash(i, 81) - 0.5) * 5;
       const cz = -15 + hash(i, 82) * 12;
-      addGrassTuft(cx, cz, 3 + Math.floor(hash(i, 83) * 3), 0.9, 2.0, i * 11 + 7);
+      addGrassTuft(cx, cz, 6 + Math.floor(hash(i, 83) * 5), 0.55, 1.5, i * 11 + 7);
     }
 
     // ============================================================ 合并成网格
@@ -1103,17 +1180,18 @@ window.DSF = window.DSF || {};
 
     // 海葵触手（InstancedMesh + 摆动 + 实例色）
     const tentacleGeo = (() => {
+      // r8：3 段 5 棱粗触手 → 6 段 6 棱细长弯触手（更细、弯得更自然）
       const B = makeBuilder();
-      const segs = 3, sides = 5;
-      let px = 0, py = 0, pz = 0;
+      const segs = 6, sides = 6;
+      let px = 0, py = 0, pz = 0, th = 0;
       for (let s = 0; s < segs; s++) {
         const t0 = s / segs, t1 = (s + 1) / segs;
-        const bend = Math.pow(t1, 1.8) * 0.42;
-        let ex = bend, ey = t1, ez = 0;
+        th += 0.10 + 0.14 * t1;
+        let ex = Math.sin(th), ey = Math.cos(th), ez = Math.sin(t1 * 2.6) * 0.18;
         const l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l;
-        const len = 0.27;
-        const r0 = 0.055 * (1 - t0 * 0.50), r1 = 0.055 * (1 - t1 * 0.70);
-        const c0 = C(0xffffff).multiplyScalar(0.50 + 0.55 * t0), c1 = C(0xffffff).multiplyScalar(0.50 + 0.55 * t1);
+        const len = 0.25 / segs * 1.0;
+        const r0 = 0.050 * (1 - t0 * 0.62), r1 = 0.050 * (1 - t1 * 0.72);
+        const c0 = C(0xffffff).multiplyScalar(0.52 + 0.55 * t0), c1 = C(0xffffff).multiplyScalar(0.52 + 0.55 * t1);
         addTubeGeo(B, px, py, pz, px + ex * len, py + ey * len, pz + ez * len, r0, r1, sides, c0, c1, { cap: s === segs - 1, noSlope: false });
         px += ex * len; py += ey * len; pz += ez * len;
       }
@@ -1883,6 +1961,65 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     }
   }
 
+  // r8：多段弯曲细管（swept tube）—— 沿折线做平行移动标架、解析法线（含锥度斜率），可 inward 翻转 / 端面封口
+  function bSweep(B, pts, radii, sides, colFn, o) {
+    o = o || {};
+    const n = pts.length; if (n < 2) return;
+    const P = B.p, N = B.n, Cc = B.c, sgn = o.inward ? -1 : 1;
+    const T = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+      const l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+      T.push([tx / l, ty / l, tz / l]);
+    }
+    let R = Math.abs(T[0][0]) < 0.85 ? [1, 0, 0] : [0, 0, 1];
+    let d0 = R[0] * T[0][0] + R[1] * T[0][1] + R[2] * T[0][2];
+    R = [R[0] - T[0][0] * d0, R[1] - T[0][1] * d0, R[2] - T[0][2] * d0];
+    let rl = Math.sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]) || 1;
+    R = [R[0] / rl, R[1] / rl, R[2] / rl];
+    const rings = [];
+    for (let i = 0; i < n; i++) {
+      const t = T[i];
+      const dt = R[0] * t[0] + R[1] * t[1] + R[2] * t[2];
+      R = [R[0] - t[0] * dt, R[1] - t[1] * dt, R[2] - t[2] * dt];
+      rl = Math.sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]) || 1;
+      R = [R[0] / rl, R[1] / rl, R[2] / rl];
+      const Bv = [t[1] * R[2] - t[2] * R[1], t[2] * R[0] - t[0] * R[2], t[0] * R[1] - t[1] * R[0]];
+      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      const sx = pts[i1][0] - pts[i0][0], sy = pts[i1][1] - pts[i0][1], sz = pts[i1][2] - pts[i0][2];
+      const sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+      const slope = (radii[i1] - radii[i0]) / sl;
+      const ring = [];
+      for (let j = 0; j < sides; j++) {
+        const a = j / sides * TAU, ca = Math.cos(a), sa = Math.sin(a);
+        const rx = R[0] * ca + Bv[0] * sa, ry = R[1] * ca + Bv[1] * sa, rz = R[2] * ca + Bv[2] * sa;
+        let nx = rx - t[0] * slope, ny = ry - t[1] * slope, nz = rz - t[2] * slope;
+        const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        ring.push([pts[i][0] + rx * radii[i], pts[i][1] + ry * radii[i], pts[i][2] + rz * radii[i], nx / nl * sgn, ny / nl * sgn, nz / nl * sgn]);
+      }
+      rings.push(ring);
+    }
+    const cAt = (i) => (colFn ? colFn(i, n > 1 ? i / (n - 1) : 0) : C(0xffffff));
+    const put = (q, c) => { P.push(q[0], q[1], q[2]); N.push(q[3], q[4], q[5]); Cc.push(c.r, c.g, c.b); };
+    for (let i = 0; i < n - 1; i++) {
+      const A = rings[i], Bb = rings[i + 1], ca = cAt(i), cb = cAt(i + 1);
+      for (let j = 0; j < sides; j++) {
+        const j2 = (j + 1) % sides, a0 = A[j], a1 = A[j2], b0 = Bb[j], b1 = Bb[j2];
+        if (!o.inward) { put(a0, ca); put(a1, ca); put(b0, cb); put(a1, ca); put(b1, cb); put(b0, cb); }
+        else { put(a0, ca); put(b0, cb); put(a1, ca); put(a1, ca); put(b0, cb); put(b1, cb); }
+      }
+    }
+    if (o.capEnd) {
+      const ring = rings[n - 1], c = cAt(n - 1), t = T[n - 1], e = pts[n - 1], s = o.inward ? 1 : -1;
+      const ctr = [e[0], e[1], e[2], t[0] * s, t[1] * s, t[2] * s];
+      for (let j = 0; j < sides; j++) {
+        const a0 = ring[j], a1 = ring[(j + 1) % sides];
+        if (!o.inward) { put(a0, c); put(a1, c); put(ctr, c); } else { put(a0, c); put(ctr, c); put(a1, c); }
+      }
+    }
+  }
+
   // 带状叶片（海草/海带）：沿 +y 生长，弧形弯曲/下垂、扭转、叶缘波浪、中脉两侧明暗
   function ribbonGeo(o) {
     const rows = o.rows, cols = o.cols;
@@ -1904,7 +2041,7 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     }
     for (let r = 0; r <= rows; r++) {
       const v = r / rows;
-      const w = o.w * (v < 0.3 ? 0.58 + 0.42 * (v / 0.3) : 1 - (o.tipTaper === undefined ? 0.55 : o.tipTaper) * sstepL(0.4, 1, v));
+      const w = o.w * (v < 0.3 ? 0.52 + 0.48 * (v / 0.3) : 1 - (o.tipTaper === undefined ? 0.55 : o.tipTaper) * sstepL(0.4, 1, v)) * (1 + 0.17 * Math.sin(v * 7.2 + o.seed * 2.1)) * (1 - 0.25 * sstepL(0.82, 1, v));
       const tw = (o.twist || 0) * v;
       const ct = Math.cos(tw), st = Math.sin(tw);
       for (let cc = 0; cc <= cols; cc++) {
@@ -2126,24 +2263,42 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     return bFinish(B);
   }
 
-  // ---- 管状海绵：一簇中空长管（外倾 + 浅色唇缘 + 暗内壁） ----
+  // ---- 管状海绵：一簇细长 swept 管（微曲 + 中段微鼓 + 顶口外翻厚唇 + 暗内壁） ----
   function spongeGeo(scale, seed, pal) {
     const B = mkB();
-    // v11：5 棱粗管 → 9 棱细圆管；更矮、根数更多、高矮错落（去「方块柱」感）
+    // r8：直圆柱 9 棱 → 6 段 swept 管 12 棱；半径根细口阔、沿长微鼓
     const n = MOBILE ? 4 : 5;
     for (let i = 0; i < n; i++) {
-      const h = (0.52 + hash(i, seed + 1) * 0.98) * scale;
-      const rr = (0.115 + hash(i, seed + 2) * 0.06) * scale;
-      const ang = i * 2.1 + seed, rad = (0.18 + hash(i, seed + 5) * 0.14) * scale;
+      const h = (0.44 + hash(i, seed + 1) * 0.86) * scale;
+      const rr = (0.092 + hash(i, seed + 2) * 0.05) * scale;
+      const ang = i * 2.1 + seed + hash(i, seed + 8) * 0.9, rad = (0.16 + hash(i, seed + 5) * 0.2) * scale;
       const bxx = Math.cos(ang) * rad, bzz = Math.sin(ang) * rad;
-      const tx = bxx * 1.5 + (hash(i, seed + 3) - 0.5) * 0.46 * h;
-      const tz = bzz * 1.5 + (hash(i, seed + 4) - 0.5) * 0.46 * h;
+      const leanA = hash(i, seed + 3) * TAU, lean = (0.22 + hash(i, seed + 4) * 0.5) * h;
+      const wobA = leanA + 1.4 + hash(i, seed + 9) * 0.9, wob = (0.10 + hash(i, seed + 7) * 0.15) * h;
       const cBot = pal.dark.clone().multiplyScalar(0.82);
-      const cTop = pal.mid.clone().lerp(pal.tip, hash(i, seed + 6) * 0.55);
-      bTube(B, bxx, -0.12 * scale, bzz, tx, h, tz, rr * 0.55, rr, 9, cBot, cTop, {});
-      const lipH = Math.max(0.04, rr * 0.28);
-      bTube(B, tx, h - 0.04 * scale, tz, tx, h + lipH, tz, rr * 1.05, rr * 0.88, 9, pal.pale.clone().lerp(pal.tip, 0.4), pal.tip, {});
-      bTube(B, tx, h + lipH * 0.6, tz, tx, Math.max(0.05 * scale, h - rr * 2.2), tz, rr * 0.82, rr * 0.55, 9, C(0x140c12), C(0x1d1219), { inward: true });
+      const cTop = pal.mid.clone().lerp(pal.tip, hash(i, seed + 6) * 0.5);
+      const pts = [], radii = [], NS = 5;
+      for (let q = 0; q <= NS; q++) {
+        const t = q / NS, bend = Math.pow(t, 1.7), wv = Math.sin(t * 3.1 + i * 1.7) * wob * t;
+        pts.push([
+          bxx + Math.cos(leanA) * lean * bend + Math.cos(wobA) * wv,
+          -0.12 * scale + (h + 0.12 * scale) * t,
+          bzz + Math.sin(leanA) * lean * bend + Math.sin(wobA) * wv,
+        ]);
+        radii.push(rr * (0.58 + 0.50 * t) * (1 + 0.10 * Math.sin(t * Math.PI + i)));
+      }
+      bSweep(B, pts, radii, MOBILE ? 9 : 12, (q, t) => cBot.clone().lerp(cTop, Math.pow(t, 1.2)), {});
+      const e = pts[NS], pv = pts[NS - 1];
+      let dx = e[0] - pv[0], dy = e[1] - pv[1], dz = e[2] - pv[2];
+      const dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      const rT = radii[NS], at = (off, r) => [e[0] + dx * off, e[1] + dy * off, e[2] + dz * off];
+      bSweep(B, [at(-0.03 * scale, rT * 1.0), at(0.012 * scale, rT * 1.17), at(0.034 * scale, rT * 0.95)],
+        [rT * 1.0, rT * 1.17, rT * 0.95], MOBILE ? 9 : 12,
+        (q, t) => pal.mid.clone().lerp(pal.pale, 0.35 + 0.65 * t), {});
+      const dep = Math.min(h * 0.62, rr * 6.5);
+      bSweep(B, [at(0.02 * scale, rT * 0.86), at(-dep * 0.55, rT * 0.60), at(-dep, rT * 0.30)],
+        [rT * 0.86, rT * 0.60, rT * 0.30], MOBILE ? 9 : 12,
+        (q, t) => C(0x140c12).lerp(C(0x1d1219), t), { inward: true, capEnd: true });
     }
     return bFinish(B);
   }
@@ -2167,18 +2322,29 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     colBase.computeVertexNormals();
     parts.push({ geo: colBase, matrix: mat4(0, 0.16 * scale, 0) });
     const B = mkB();
-    const rings = [[MOBILE ? 7 : 9, 0.27, 0.62], [MOBILE ? 4 : 5, 0.13, 0.32]];
+    // r8：胖短触手 12 根 → 更多更细更短的弯曲 swept 触手（外圈 13~15 / 内圈 8~9，5 段自然下垂卷曲）
+    const rings = [[MOBILE ? 9 : 13, 0.27, 0.62], [MOBILE ? 5 : 8, 0.135, 0.30]];
     for (const rg of rings) {
       const cnt = rg[0], rr = rg[1], tilt = rg[2];
       for (let k = 0; k < cnt; k++) {
-        const a = k / cnt * TAU + hash(seed + k, 2.4) * 0.45 + rr * 9;
-        const bx = Math.cos(a) * rr * scale, bz = Math.sin(a) * rr * scale;
-        const len = scale * (0.42 + hash(seed + k * 1.3, 5.6) * 0.28);
-        const dx = Math.cos(a) * Math.sin(tilt) + (hash(seed + k, 7.1) - 0.5) * 0.16;
-        const dz = Math.sin(a) * Math.sin(tilt) + (hash(seed + k, 8.3) - 0.5) * 0.16;
-        const dy = Math.cos(tilt);
+        const a = k / cnt * TAU + hash(seed + k * 7, 2.4) * 0.5 + rr * 9;
+        const ca = Math.cos(a), sa = Math.sin(a), tAx = -sa, tAz = ca;
+        const len = scale * (0.26 + hash(seed + k * 1.3, 5.6) * 0.20);
+        const bend = 0.55 + hash(seed + k * 3.1, 6.2) * 0.55, tw = (hash(seed + k, 9.4) - 0.5) * 0.7;
+        const r0 = scale * (0.030 + hash(seed + k * 2.3, 4.8) * 0.012);
+        const NS = 4, pts = [], radii = [];
+        let px = ca * rr * scale, py = 0.32 * scale, pz = sa * rr * scale, th = tilt + (hash(seed + k, 7.1) - 0.5) * 0.2;
+        pts.push([px, py, pz]); radii.push(r0);
+        for (let q = 1; q <= NS; q++) {
+          th += bend / NS;
+          const ox = ca * Math.sin(th) + tAx * tw * q * 0.08, oz = sa * Math.sin(th) + tAz * tw * q * 0.08, oy = Math.cos(th);
+          const l = Math.hypot(ox, oy, oz) || 1;
+          px += ox / l * len / NS; py += oy / l * len / NS; pz += oz / l * len / NS;
+          pts.push([px, py, pz]);
+          radii.push(r0 * [1, 1.02, 0.86, 0.58, 0.24][q]);
+        }
         const c0 = pal.mid.clone().lerp(pal.tip, 0.35);
-        bTube(B, bx, 0.32 * scale, bz, bx + dx * len, 0.32 * scale + dy * len, bz + dz * len, 0.075 * scale, 0.03 * scale, 4, c0, pal.pale, { cap: false });
+        bSweep(B, pts, radii, MOBILE ? 4 : 5, (q, t) => c0.clone().lerp(pal.pale, Math.pow(t, 1.4)), {});
       }
     }
     parts.push({ geo: bFinish(B) });
@@ -2306,17 +2472,18 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
         const h = 3.4 + hash(i * 3 + k, 6.6) * 4.4;
         const w = 0.24 + hash(i * 5 + k, 4.4) * 0.18;
         const seed = i * 2.7 + k * 3.1 + 0.5;
+        // r8：宽叶 → 中脉 + 波浪缘的垂坠多段叶（深橄榄/褐黄，非矩形；宽有收放）
         const geo = ribbonGeo({
-          h: h, w: w, rows: MOBILE ? 6 : 9, cols: 4,
-          bend: 0.85 + hash(i + k, 9.9) * 0.80,
-          bendPow: 1.15 + hash(i * 2 + k, 5.5) * 0.35,
-          bendZ: (hash(i * 3 + k, 8.2) - 0.5) * 0.28,
-          wobble: 0.5,
-          twist: (hash(i * 3 + k, 8.8) - 0.5) * 2.8,
-          ruffle: 0.14, ruffleFreq: 8.5, waveZ: 0.2,
-          tipTaper: 0.5, sideShade: 0.28, midrib: 0.34,
+          h: h, w: w, rows: MOBILE ? 9 : 15, cols: 5,
+          bend: 0.95 + hash(i + k, 9.9) * 0.75,
+          bendPow: 1.10 + hash(i * 2 + k, 5.5) * 0.32,
+          bendZ: (hash(i * 3 + k, 8.2) - 0.5) * 0.36,
+          wobble: 0.62,
+          twist: (hash(i * 3 + k, 8.8) - 0.5) * 2.2,
+          ruffle: 0.24, ruffleFreq: 11, waveZ: 0.2,
+          tipTaper: 0.95, sideShade: 0.22, midrib: 0.46,
           seed: seed,
-          cRoot: C(0x1b2612), cMid: C(0x3a5826), cTip: C(0x70893c),
+          cRoot: C(0x1b2311), cMid: C(0x37431d), cTip: C(0x6a6f36),
         });
         const a = hash(i * 5 + k, 4.1) * TAU, rr = hash(i * 7 + k, 2.2) * 1.3;
         const bx = q.x + Math.cos(a) * rr, bz = q.z + Math.sin(a) * rr;
@@ -2480,14 +2647,14 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
       // v11：v5.5 实拍「荧光绿方块柱子」真因之一 —— 这里的海草 ribbon 被 baseSize 放大成 5~7m 高、1m 宽的平板，
       //     从侧面看就是竖着的绿色矩形柱。改为细窄叶片（高 ≤2m、宽 5~30cm）+ 每丛多几片，不再是「柱子」
       for (let k = 0; k < nb; k++) {
-        const h = size * (0.80 + hash(seed + k, 2.9) * 0.62);
-        const w = size * (0.17 + hash(seed + k, 3.3) * 0.09);
+        const h = size * (0.62 + hash(seed + k, 2.9) * 0.62);
+        const w = size * (0.14 + hash(seed + k, 3.3) * 0.08);
         const geo = ribbonGeo({
-          h: h, w: w, rows: MOBILE ? 4 : 6, cols: 3,
-          bend: 0.55 + hash(seed + k, 4.1) * 0.55, bendPow: 1.35,
-          twist: (hash(seed + k, 7.6) - 0.5) * 1.3,
-          ruffle: 0.15, ruffleFreq: 6.2, waveZ: 0.15,
-          tipTaper: 0.78, sideShade: 0.18, midrib: 0,
+          h: h, w: w, rows: MOBILE ? 7 : 11, cols: 4,
+          bend: 0.62 + hash(seed + k, 4.1) * 0.6, bendPow: 1.3,
+          twist: (hash(seed + k, 7.6) - 0.5) * 1.5,
+          ruffle: 0.22, ruffleFreq: 9.5, waveZ: 0.15,
+          tipTaper: 0.95, sideShade: 0.18, midrib: 0.2,
           seed: seed + k * 1.37,
           cRoot: gp[0].clone(), cMid: gp[1].clone(), cTip: gp[2].clone(),
         });
@@ -2540,7 +2707,7 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
           for (let k = 0; k < nt; k++) {
             const an = anchorOnRock(cx, cy, cz, rx, ry, rz, seed + k * 5.1 + 31.3);
             const gp = GRASS_PALS[Math.floor(hash(seed + k + nGrass, 17.4) * GRASS_PALS.length)];
-            addGrass(an, baseSize * (0.52 + hash(seed + k, 18.7) * 0.22), seed + k * 9.1 + 3.3, MOBILE ? 4 : 5, gp);
+            addGrass(an, baseSize * (0.52 + hash(seed + k, 18.7) * 0.22), seed + k * 9.1 + 3.3, MOBILE ? 6 : 8, gp);
           }
           nGrass++;
         }
