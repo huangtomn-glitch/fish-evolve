@@ -696,18 +696,18 @@ window.DSF = window.DSF || {};
   }
 
   // ============================================================ 海带叶片几何（3 种变体：高 1、宽≈0.2、UV 0..1）
-  const KELP_PAL = { root: C(0x3f5228), mid: C(0x87964a), tip: C(0xb2ab64) };
+  const KELP_PAL = { root: C(0x30401c), mid: C(0x67733a), tip: C(0x948d4a) };   // r8：暗黄绿/褐（去亮黄）
   const _kc1 = new THREE.Color();
   function makeKelpGeo(variant, seed) {
-    const rows = [14, 16, 18][variant], cols = 4, rnd = mulberry(seed), ph = rnd() * TAU;
+    const rows = [20, 22, 24][variant], cols = 6, rnd = mulberry(seed), ph = rnd() * TAU;   // r8：更多段/更细横向分段 → 弯曲渐细叶
     const center = (t) => {
       if (variant === 0) return [0.10 * Math.sin(t * 3.0 + ph) * t - 0.04 * t, t, 0.06 * Math.sin(t * 2.3 + ph) * t];
       if (variant === 1) { const b = 0.36 * t * t - 0.03 * t; return [b * Math.cos(ph * 0.2), t - 0.10 * t * t * t, b * Math.sin(ph * 0.2) * 0.6 + 0.04 * Math.sin(t * 2.0)]; }
       return [0.15 * Math.sin(t * 1.9 + ph) * t, t - 0.04 * t * t * t, 0.13 * t * t];
     };
     const twist = (t) => (variant === 0 ? 0.5 * Math.sin(t * 2.4 + ph) + 0.5 * t : variant === 1 ? 0.9 * t + 0.35 * Math.sin(t * 4.0) : 2.3 * t + 0.5 * Math.sin(t * 3.0));
-    const halfW = (t) => 0.1 * (0.30 + 0.88 * Math.sin(Math.PI * Math.pow(t, 0.82)));
-    const ruffleA = variant === 2 ? 0.036 : 0.015;
+    const halfW = (t) => 0.102 * (0.20 + 0.94 * Math.sin(Math.PI * Math.pow(t, 0.80))) * (1 + 0.14 * Math.sin(t * 14 + ph * 2)) * (1 - 0.44 * sstep(0.70, 1, t));
+    const ruffleA = variant === 2 ? 0.052 : 0.022;
     const pos = [], uv = [], col = [], sw = [], idx = [];
     for (let i = 0; i <= rows; i++) {
       const t = i / rows, c = center(t), tx = twist(t), hw = halfW(t);
@@ -719,13 +719,13 @@ window.DSF = window.DSF || {};
       const cm = t < 0.5 ? _kc1.copy(KELP_PAL.root).lerp(KELP_PAL.mid, t / 0.5) : _kc1.copy(KELP_PAL.mid).lerp(KELP_PAL.tip, (t - 0.5) / 0.5);
       for (let j = 0; j <= cols; j++) {
         const u = j / cols, s = (u - 0.5) * 2;
-        const rr = Math.sin(t * 21 + ph * 3 + (s > 0 ? 1.7 : 0)) * ruffleA * Math.pow(Math.abs(s), 1.4) * (0.4 + 0.6 * t);
+        const rr = Math.sin(t * 19 + ph * 3 + (s > 0 ? 1.7 : 0)) * ruffleA * Math.pow(Math.abs(s), 1.35) * (0.35 + 0.65 * t);
         const cup = 0.028 * (s * s - 0.35) * (0.35 + 0.65 * Math.sin(Math.PI * t));
         const lat = s * hw, off = rr + cup;
         pos.push(c[0] + A.x * lat + B.x * off, c[1] + A.y * lat + B.y * off + 0.006 * Math.sin(t * 17 + s * 1.5 + ph), c[2] + A.z * lat + B.z * off);
         uv.push(u, t);
-        const ribK = Math.max(0, 1 - Math.abs(s) * 3.2), k = 1.0 + 0.18 * ribK - 0.24 * Math.abs(s) * Math.abs(s) + (rnd() - 0.5) * 0.08;
-        col.push(clamp01(cm.r * k + 0.012 * ribK), clamp01(cm.g * k + 0.045 * ribK), clamp01(cm.b * k));
+        const edge = Math.abs(s), ribK = Math.max(0, 1 - edge * 3.2), k = 1.0 + 0.16 * ribK - 0.22 * edge * edge + (rnd() - 0.5) * 0.06;
+        col.push(clamp01(cm.r * k + 0.018 * ribK + 0.012 * edge), clamp01(cm.g * k + 0.034 * ribK), clamp01(cm.b * k + 0.006 * edge));
         sw.push(Math.pow(t, 1.6));
       }
     }
@@ -1105,27 +1105,35 @@ window.DSF = window.DSF || {};
     return gb.geo();
   }
 
-  // ---- 管状海绵（一簇中空斜长管：外壁 + 浅色唇缘 + 暗内壁 + 腔底）
+  // ---- 管状海绵（一簇细长 swept 管：微曲外壁 + 外翻厚唇 + 暗内壁 + 腔底）
   function makeTubeClusterGeo(variant, seed) {
     const gb = new GB(), rnd = mulberry(seed), pal = variant === 0 ? CORAL_PAL.tubeA : CORAL_PAL.tubeB;
-    const nT = variant === 0 ? 4 : 5, sides = variant === 0 ? 8 : 7;
-    addDome(gb, 0, 0, 0, 0.30, 0.13, 10, 2, (nx, ny, nz, v) => mixC(pal.dark, pal.mid, 0.06 + 0.22 * v, [0, 0, 0]), null);
+    // r8：8 棱直圆柱 → 13 棱、5 段弯曲路径（根细口阔、沿长微鼓、顶端外翻厚唇）
+    const nT = variant === 0 ? 5 : 6, sides = 16;
+    addDome(gb, 0, 0, 0, 0.27, 0.12, 14, 2, (nx, ny, nz, v) => mixC(pal.dark, pal.mid, 0.06 + 0.22 * v, [0, 0, 0]), null);
     for (let k = 0; k < nT; k++) {
-      const ang = k * (TAU / nT) + (rnd() - 0.5) * 0.5 + (variant ? 0.4 : 0), r0 = 0.055 + rnd() * 0.05;
-      const bx = Math.cos(ang) * r0, bz = Math.sin(ang) * r0, h = 0.5 + rnd() * 0.28 + (k === 0 ? 0.16 : 0);
-      const tiltA = 0.10 + rnd() * 0.17, tAng = ang + (rnd() - 0.5) * 0.6;
-      const tx = bx + Math.cos(tAng) * h * tiltA, tz = bz + Math.sin(tAng) * h * tiltA;
-      const rB = 0.060 + rnd() * 0.022, rT = rB * (1.26 + rnd() * 0.2);
-      const pB = V3(bx, 0.02, bz), pM = V3((bx + tx) * 0.5 + (rnd() - 0.5) * 0.05, h * 0.5, (bz + tz) * 0.5 + (rnd() - 0.5) * 0.05), pT = V3(tx, h, tz);
-      const tW = norm(pT.clone().sub(pM));
-      const colOut = (i, t) => mixC(pal.dark, pal.mid, clamp01(0.12 + 0.6 * t + 0.1 * Math.sin(i * 1.9 + k)), [0, 0, 0]);
-      addTube(gb, [pB, pM, pT], [rB, rB * 1.03, rT], sides, colOut, { vScale: 2.2, capStart: true });
-      // 管唇（外缘向上卷 → 内缘）
-      const lipA = pT.clone().addScaledVector(tW, -0.015), lipB = pT.clone().addScaledVector(tW, 0.018);
-      addTube(gb, [lipA, lipB], [rT * 1.03, rT * 0.88], sides, (i, t) => mixC(pal.mid, pal.lip, 0.35 + 0.65 * t, [0, 0, 0]), { vScale: 3.0 });
+      const ang = k * (TAU / nT) + (rnd() - 0.5) * 0.5 + (variant ? 0.4 : 0), r0 = 0.05 + rnd() * 0.05;
+      const bx = Math.cos(ang) * r0, bz = Math.sin(ang) * r0, h = 0.46 + rnd() * 0.28 + (k === 0 ? 0.16 : 0);
+      const leanA = ang + (rnd() - 0.5) * 0.8, lean = (0.16 + rnd() * 0.30) * h;
+      const wobA = leanA + 1.2 + rnd() * 0.8, wob = (0.04 + rnd() * 0.06) * h;
+      const rB = 0.045 + rnd() * 0.018, rT = rB * (1.32 + rnd() * 0.20);
+      const NS = 5, pts = [], radii = [];
+      for (let q = 0; q <= NS; q++) {
+        const t = q / NS, bend = Math.pow(t, 1.6), wv = Math.sin(t * 3.4 + k * 1.7) * wob * t;
+        pts.push(V3(bx + Math.cos(leanA) * lean * bend + Math.cos(wobA) * wv, 0.02 + h * t, bz + Math.sin(leanA) * lean * bend + Math.sin(wobA) * wv));
+        radii.push(rB * (0.92 + 0.42 * Math.pow(t, 1.4)) * (1 + 0.08 * Math.sin(t * Math.PI + k)));
+      }
+      radii[NS] = rT;
+      const colOut = (i, t) => mixC(pal.dark, pal.mid, clamp01(0.10 + 0.62 * t + 0.08 * Math.sin(i * 1.7 + k)), [0, 0, 0]);
+      addTube(gb, pts, radii, sides, colOut, { vScale: 2.2, capStart: true });
+      const e = pts[NS], pv = pts[NS - 1], tW = norm(e.clone().sub(pv));
+      const rEnd = radii[NS];
+      // 厚唇：外翻 → 顶缘
+      const lipA = e.clone().addScaledVector(tW, -0.03), lipB = e.clone().addScaledVector(tW, 0.011), lipC = e.clone().addScaledVector(tW, 0.032);
+      addTube(gb, [lipA, lipB, lipC], [rEnd, rEnd * 1.17, rEnd * 0.93], sides, (i, t) => mixC(pal.mid, pal.lip, 0.25 + 0.75 * t, [0, 0, 0]), { vScale: 3.2 });
       // 内壁（翻转，暗）+ 腔底
-      const iA = pT.clone().addScaledVector(tW, 0.016), iB = pT.clone().addScaledVector(tW, -0.11), iC = pT.clone().addScaledVector(tW, -0.26);
-      addTube(gb, [iA, iB, iC], [rT * 0.87, rT * 0.80, rT * 0.58], sides, (i, t) => mixC(pal.inner2, pal.inner, t, [0, 0, 0]), { flip: true, vScale: 1.6, capEnd: 'cone' });
+      const iA = lipC.clone().addScaledVector(tW, -0.004), iB = e.clone().addScaledVector(tW, -0.11), iC = e.clone().addScaledVector(tW, -0.28);
+      addTube(gb, [iA, iB, iC], [rEnd * 0.88, rEnd * 0.72, rEnd * 0.42], sides, (i, t) => mixC(pal.inner2, pal.inner, t, [0, 0, 0]), { flip: true, vScale: 1.6, capEnd: 'cone' });
     }
     let ymax = 0;
     for (let i = 1; i < gb.p.length; i += 3) ymax = Math.max(ymax, gb.p[i]);
@@ -1161,27 +1169,27 @@ window.DSF = window.DSF || {};
     const topR = rs[prof.length - 1];
     const dc = gb.v(0, colH + 0.025, 0, 0, 1, 0, 0.5, 0.7, pal.disc.r * 0.8, pal.disc.g * 0.8, pal.disc.b * 0.8, 0);
     for (let j = 0; j < S; j++) gb.t(dc, topR + j + 1, topR + j);
-    // 触手：内圈 6 根（近直立）+ 外圈 10 根（外展下垂）
+    // r8：触手更多更细更短、自然弯 —— 内圈 9 根（近直立）+ 外圈 16 根（外展下垂卷曲）；5 段 5 棱
     const ringsDef = [
-      { n: 6, rb: 0.105, tilt: 0.26, bend: 0.34, len: 0.36, sc: 1.0, sw: 0.8 },
-      { n: 10, rb: 0.225, tilt: 0.72, bend: 0.72, len: 0.44, sc: 0.92, sw: 1.0 },
+      { n: 9, rb: 0.085, tilt: 0.22, bend: 0.50, len: 0.27, sc: 0.72, sw: 0.8 },
+      { n: 16, rb: 0.205, tilt: 0.64, bend: 0.92, len: 0.34, sc: 0.62, sw: 1.0 },
     ];
     for (let rd = 0; rd < ringsDef.length; rd++) {
       const R = ringsDef[rd];
       for (let k = 0; k < R.n; k++) {
-        const a = (k / R.n) * TAU + rd * 0.5 + (rnd() - 0.5) * 0.3, ca = Math.cos(a), sa = Math.sin(a), tAx = -sa, tAz = ca;
+        const a = (k / R.n) * TAU + rd * 0.5 + (rnd() - 0.5) * 0.34, ca = Math.cos(a), sa = Math.sin(a), tAx = -sa, tAz = ca;
         const p0 = V3(ca * R.rb, colH + 0.005, sa * R.rb);
-        const len = R.len * (0.86 + rnd() * 0.28), tilt0 = R.tilt + (rnd() - 0.5) * 0.18, bend = R.bend * (0.8 + rnd() * 0.4), tw = (rnd() - 0.5) * 0.5;
-        const segs = 3, pts = [p0.clone()];
+        const len = R.len * (0.82 + rnd() * 0.34), tilt0 = R.tilt + (rnd() - 0.5) * 0.2, bend = R.bend * (0.75 + rnd() * 0.5), tw = (rnd() - 0.5) * 0.6;
+        const segs = 4, pts = [p0.clone()];
         let p = p0.clone(), th = tilt0;
         for (let i = 0; i < segs; i++) {
           th += bend / segs;
-          const d = norm(V3(ca * Math.sin(th) + tAx * tw * (i + 1) * 0.1, Math.cos(th), sa * Math.sin(th) + tAz * tw * (i + 1) * 0.1));
+          const d = norm(V3(ca * Math.sin(th) + tAx * tw * (i + 1) * 0.09, Math.cos(th), sa * Math.sin(th) + tAz * tw * (i + 1) * 0.09));
           p = p.clone().addScaledVector(d, len / segs); pts.push(p);
         }
-        const r0 = 0.052 * R.sc * (0.9 + rnd() * 0.2), radii = [r0, r0 * 1.12, r0 * 0.98, r0 * 0.56];
+        const r0 = 0.030 * R.sc * (0.85 + rnd() * 0.3), radii = [r0, r0 * 1.08, r0 * 0.95, r0 * 0.66, r0 * 0.28];
         const cA = mixC(pal.t0, pal.t1, rd ? 0.06 : 0.22, [0, 0, 0]), cB = mixC(pal.t0, pal.t1, 0.95, [0, 0, 0]);
-        addTube(gb, pts, radii, 4, (i, t) => mixC(cA, cB, Math.pow(t, 1.3), [0, 0, 0]), {
+        addTube(gb, pts, radii, 6, (i, t) => mixC(cA, cB, Math.pow(t, 1.3), [0, 0, 0]), {
           vScale: 1.6, capEnd: 'cone',
           sway: (i, t) => Math.pow(t, 1.6) * R.sw * (0.75 + 0.25 * R.sc),
         });

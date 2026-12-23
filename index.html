@@ -120,7 +120,7 @@
   #p-score b { font-variant-numeric: tabular-nums; }
   #p-score #eaten { font-size: 18px; font-weight: 900; background: linear-gradient(180deg, #ffffff 0%, #c9f4ff 58%, #8fe6ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 1px 2px rgba(0, 8, 16, 0.7)); }
   #p-score #score { font-weight: 800; color: #ffd166; text-shadow: 0 0 10px rgba(255, 190, 80, 0.35); }
-  #lock-info { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 46px); max-width: min(360px, 60vw);
+  #lock-info { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 88px); max-width: min(360px, 60vw);
     padding: 5px 12px; border-radius: 999px; font-size: 12px; letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: linear-gradient(180deg, rgba(40, 86, 112, 0.62), rgba(5, 22, 38, 0.76)); border: 1px solid rgba(170, 230, 255, 0.26); color: #d9f6ff; opacity: 0; transform: translateY(-4px);
     -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
@@ -260,7 +260,7 @@
       radial-gradient(66% 52% at 50% 46%, rgba(1, 12, 22, 0.64) 0%, rgba(1, 12, 22, 0.30) 58%, rgba(1, 12, 22, 0) 100%),
       radial-gradient(130% 90% at 50% 112%, rgba(1, 9, 16, 0.54) 0%, rgba(2, 14, 26, 0.15) 48%, rgba(2, 14, 26, 0) 72%),
       linear-gradient(180deg, rgba(2, 14, 26, 0.22) 0%, rgba(2, 12, 22, 0.04) 30%, rgba(1, 10, 18, 0.10) 62%, rgba(1, 8, 15, 0.46) 100%); }
-  /* v6.6：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
+  /* v6.9：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
      现在直接透出实时 3D 海底（更清晰），靠上面四层渐变压暗 + 标题重投影保证可读；隐藏时 .hidden(display:none) + main.js 再写 inline display:none。 */
   #start::before { content: ""; position: absolute; inset: -14% -18%; z-index: 0; pointer-events: none; filter: blur(5px);
     background:
@@ -449,6 +449,142 @@
     #start::before, #start::after, .ct-en, .cta, .cover-inner > *, #hud-tl, #hud-tr, #mm-wrap, #move-pad, #zoom-pad, #btn-dash, #btn-stealth,
     #btn-dash::after, #btn-stealth.on, #hpfill::before, #stfill::after, #xpfill::after, .cta::before { animation: none !important; }
   }
+
+  /* ---------- v6.9 排行榜 / 昵称登记（fish/lb1）：毛玻璃黑金，不碰玩法与现有 HUD 布局 ---------- */
+  /* 右上昵称胶囊：在得分胶囊正下方（top = 安全区 + 50px）；--max 与左上状态卡同宽口径，窄屏不会压到 hud-tl */
+  #hud-me { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 50px);
+    display: none; align-items: center; gap: 6px; height: 28px; padding: 2px 10px 2px 3px; border-radius: 999px; cursor: pointer;
+    max-width: min(240px, calc(100vw - min(300px, 62vw) - 42px));
+    border: 1px solid rgba(255, 218, 140, 0.30); color: #ffe9b8; font-family: var(--font); font-size: 11px; letter-spacing: 0.3px; text-align: left;
+    background: linear-gradient(180deg, rgba(52, 80, 98, 0.64), rgba(8, 24, 38, 0.80));
+    -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
+    box-shadow: 0 8px 20px rgba(0, 8, 16, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    transition: border-color 0.2s ease, transform 0.15s var(--ease); }
+  #hud-me.show { display: inline-flex; animation: hudUp 0.5s var(--ease) 0.08s backwards; }
+  #hud-me:hover { border-color: rgba(255, 226, 160, 0.62); }
+  #hud-me:active { transform: scale(0.95); }
+  #hud-av { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 900; color: #3a2300; background: radial-gradient(circle at 34% 24%, #fff6d8 0%, #ffd166 46%, #ff9f2e 100%);
+    box-shadow: 0 0 10px rgba(255, 190, 80, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+  #hud-nick { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  #hud-rank { flex: 0 0 auto; font-weight: 800; color: #ffd166; font-variant-numeric: tabular-nums; text-shadow: 0 0 8px rgba(255, 190, 80, 0.32); }
+  #hud-me.off { border-color: rgba(170, 210, 230, 0.22); }
+  #hud-me.off #hud-rank { color: rgba(210, 235, 250, 0.62); text-shadow: none; }
+  #hud-me.off #hud-av { filter: saturate(0.3) brightness(0.86); }
+
+  /* 游戏内「🏆 排行榜」：左下角方向键正上方（bottom 锚定 → 任何屏高都不会被状态卡下方的 toast/hint/隐蔽/锁区叠列压到） */
+  #btn-lb { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: 237px; display: inline-flex; align-items: center; gap: 5px;
+    height: 36px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid rgba(255, 218, 140, 0.34); cursor: pointer;
+    color: #ffe9b8; font-family: var(--font); font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    background: linear-gradient(158deg, rgba(64, 98, 118, 0.58) 0%, rgba(10, 34, 52, 0.74) 100%);
+    -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
+    box-shadow: 0 8px 20px rgba(0, 8, 16, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    transition: transform 0.15s var(--ease), border-color 0.2s ease, filter 0.2s ease; }
+  #btn-lb .ic { font-size: 14px; line-height: 1; }
+  #btn-lb:hover { border-color: rgba(255, 232, 170, 0.62); filter: brightness(1.08); }
+  #btn-lb:active { transform: scale(0.95); }
+
+  /* 次级按钮（开始页/结算面板/昵称卡） */
+  .btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 22px; border-radius: 999px; cursor: pointer;
+    font-family: var(--font); font-size: 14px; font-weight: 800; letter-spacing: 2px; color: #ffe9b8;
+    background: linear-gradient(158deg, rgba(52, 96, 122, 0.58) 0%, rgba(8, 30, 48, 0.74) 100%); border: 1px solid rgba(255, 218, 140, 0.38);
+    box-shadow: 0 10px 24px rgba(0, 8, 16, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    transition: transform 0.15s var(--ease), border-color 0.2s ease, filter 0.2s ease; }
+  .btn-ghost:hover { transform: translateY(-1px); border-color: rgba(255, 232, 170, 0.66); filter: brightness(1.06); }
+  .btn-ghost:active { transform: scale(0.96); }
+  .btn-ghost:focus-visible { outline: 2px solid #fff6d8; outline-offset: 3px; }
+  .btn-link { background: none; border: 0; color: rgba(200, 235, 250, 0.62); font-family: var(--font); font-size: 12px; letter-spacing: 1px; cursor: pointer; padding: 8px 4px;
+    text-decoration: underline; text-underline-offset: 3px; }
+  .btn-link:hover { color: #d9f6ff; }
+  .cover-lb { margin-top: 2px; padding: 9px 20px; font-size: 13px; letter-spacing: 1.6px; }
+
+  /* 结算面板：榜位行 + 按钮组 */
+  .o-rank { margin: -12px 0 16px; min-height: 18px; font-size: 12.5px; letter-spacing: 0.8px; color: #ffe0a0; }
+  .o-rank.offline { color: rgba(210, 235, 250, 0.74); }
+  .over-btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+  .over-lb { padding: 11px 18px; font-size: 13px; letter-spacing: 1.4px; }
+
+  /* 昵称登记卡（首次打开 / 改名） */
+  #name-card { z-index: 46; }
+  .name-panel { width: min(420px, 92vw); padding: 26px 22px 18px; text-align: center; }
+  .name-title { font-size: clamp(24px, 5vw, 32px); font-weight: 900; letter-spacing: 4px; margin: 6px 0 8px; color: #ffe9bb;
+    text-shadow: 0 0 22px rgba(255, 196, 92, 0.42), 0 2px 10px rgba(0, 8, 16, 0.7); }
+  .name-sub { font-size: 12.5px; line-height: 1.65; color: rgba(207, 236, 250, 0.76); margin-bottom: 14px; }
+  #name-input { width: 100%; height: 48px; border-radius: 14px; border: 1px solid rgba(170, 230, 255, 0.34); background: rgba(3, 18, 32, 0.72); color: #f2fbff;
+    font-family: var(--font); font-size: 17px; font-weight: 700; letter-spacing: 1px; text-align: center; padding: 0 12px; outline: none;
+    -webkit-user-select: text; user-select: text;
+    box-shadow: inset 0 2px 8px rgba(0, 8, 16, 0.5); transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+  #name-input::placeholder { color: rgba(190, 228, 246, 0.38); font-weight: 500; }
+  #name-input:focus { border-color: rgba(255, 214, 140, 0.72); box-shadow: inset 0 2px 8px rgba(0, 8, 16, 0.5), 0 0 0 3px rgba(255, 209, 102, 0.14); }
+  .name-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  #btn-name-rand { padding: 8px 14px; font-size: 12.5px; letter-spacing: 1px; }
+  .name-count { font-size: 11px; color: rgba(190, 228, 246, 0.55); font-variant-numeric: tabular-nums; }
+  .name-err { min-height: 18px; margin: 6px 0 2px; font-size: 12px; color: #ffb3ba; letter-spacing: 0.5px; }
+  #btn-name-ok { width: 100%; margin-top: 4px; padding: 13px 20px; font-size: 19px; letter-spacing: 0.3em; }
+  #btn-name-skip { margin-top: 6px; }
+  #btn-name-skip.hidden { display: none; }
+
+  /* 排行榜面板：毛玻璃黑金，表头吸顶、表格区自身可滚动（不撑破视口/不横向溢出页面） */
+  #lb { z-index: 50; }
+  .lb-panel { width: min(760px, 96vw); max-height: 92vh; display: flex; flex-direction: column; text-align: left; padding: 18px 18px 12px; }
+  .lb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .lb-title { font-size: clamp(19px, 3.4vw, 26px); font-weight: 900; letter-spacing: 2px; margin: 2px 0 0; color: #ffe9bb;
+    text-shadow: 0 0 20px rgba(255, 196, 92, 0.35); white-space: nowrap; }
+  .lb-tools { display: flex; gap: 8px; flex: 0 0 auto; }
+  .lb-mini { width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(170, 232, 255, 0.3); background: linear-gradient(158deg, rgba(60, 112, 142, 0.56), rgba(6, 28, 46, 0.72));
+    color: #d8f4ff; font-size: 15px; cursor: pointer; font-family: var(--font); line-height: 1;
+    transition: transform 0.14s var(--ease), border-color 0.2s ease, filter 0.2s ease; }
+  .lb-mini:hover { border-color: rgba(204, 244, 255, 0.56); filter: brightness(1.1); }
+  .lb-mini:active { transform: scale(0.92); }
+  .lb-mini.busy { opacity: 0.55; animation: ringSpin 1s linear infinite; }
+  .lb-tabs { display: flex; gap: 8px; margin: 12px 0 8px; }
+  .lb-tab { flex: 1 1 0; height: 36px; border-radius: 999px; border: 1px solid rgba(170, 232, 255, 0.24); background: rgba(6, 28, 46, 0.5); color: rgba(210, 240, 252, 0.72);
+    font-family: var(--font); font-size: 13.5px; font-weight: 800; letter-spacing: 2px; cursor: pointer; transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
+  .lb-tab:hover { border-color: rgba(204, 244, 255, 0.5); color: #eafcff; }
+  .lb-tab.on { color: #3a2300; border-color: rgba(255, 228, 160, 0.72); background: linear-gradient(180deg, #ffe9a8 0%, #ffcb5c 40%, #ffa726 100%);
+    box-shadow: 0 6px 18px rgba(255, 160, 20, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+  .lb-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 11.5px; color: rgba(200, 235, 250, 0.72); margin-bottom: 8px; }
+  #lb-status.offline { color: #ffcf9a; }
+  #lb-me { color: #ffe0a0; }
+  .lb-scroll { overflow: auto; -webkit-overflow-scrolling: touch; border-radius: 14px; border: 1px solid rgba(170, 230, 255, 0.16); background: rgba(3, 16, 28, 0.54);
+    max-height: min(52vh, 430px); overscroll-behavior: contain; }
+  .lb-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .lb-table th { position: sticky; top: 0; z-index: 1; background: rgba(8, 34, 54, 0.97); color: rgba(170, 232, 250, 0.8); font-weight: 700; font-size: 11px; letter-spacing: 1.2px;
+    text-align: left; padding: 8px 8px; white-space: nowrap; border-bottom: 1px solid rgba(170, 230, 255, 0.14); }
+  .lb-table td { padding: 7px 8px; border-bottom: 1px solid rgba(170, 230, 255, 0.07); white-space: nowrap; color: #e6f8ff; }
+  .lb-table tr:last-child td { border-bottom: 0; }
+  .lb-table td.rk { width: 46px; font-weight: 900; color: #ffd166; }
+  .lb-table td.name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  .lb-table td.sc { color: #ffd166; font-weight: 800; }
+  .lb-table td.st { color: rgba(190, 232, 250, 0.78); }
+  .lb-table td.len { color: #9ff3ff; }
+  .lb-table td.cb { color: rgba(255, 214, 140, 0.9); }
+  .lb-table tr.me td { background: linear-gradient(90deg, rgba(255, 209, 102, 0.17), rgba(255, 209, 102, 0.05)); color: #fff6de; }
+  .lb-table tr.me td:first-child { box-shadow: inset 3px 0 0 #ffd166; }
+  .lb-table tr.me td.name::after { content: "你"; font-size: 9px; font-weight: 800; color: #3a2300; background: #ffd166; border-radius: 999px; padding: 1px 4px; margin-left: 5px; vertical-align: 1px; }
+  .lb-empty { padding: 34px 12px; text-align: center; color: rgba(200, 235, 250, 0.6); font-size: 13px; }
+  .lb-foot { margin-top: 8px; text-align: center; font-size: 10.5px; letter-spacing: 1.2px; color: rgba(190, 226, 245, 0.42); }
+
+  @media (max-width: 560px) {
+    #hud-me { max-width: calc(50vw - 32px); top: calc(max(12px, env(safe-area-inset-top)) + 48px); height: 26px; font-size: 10px; gap: 4px; padding: 2px 8px 2px 2px; }
+    #hud-av { width: 20px; height: 20px; font-size: 10px; }
+    #btn-lb { height: 34px; padding: 0 12px 0 8px; font-size: 11px; }
+    .lb-panel { padding: 14px 10px 8px; }
+    .lb-title { letter-spacing: 1px; }
+    .lb-table { font-size: 11.5px; }
+    .lb-table th, .lb-table td { padding: 6px 6px; }
+    .lb-table td.name { max-width: 96px; }
+    .lb-table td.rk { width: 38px; }
+    .lb-scroll { max-height: 56vh; }
+    .lb-foot { font-size: 10px; letter-spacing: 0.6px; }
+    .name-panel { padding: 22px 16px 14px; }
+    .btn-main.over-lb, .over-lb { padding: 10px 16px; }
+  }
+  @media (max-width: 380px) { #hud-me { max-width: calc(44vw - 20px); } }
+  /* 矮横屏（手机横屏 844×390 等）：状态卡右侧顶部是空区 → 排行榜按钮移到状态卡右边，不挤左列（左列只剩 31px 空隙） */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #btn-lb { left: calc(min(252px, 42vw) + 24px); bottom: auto; top: max(12px, env(safe-area-inset-top)); }
+  }
 </style>
 </head>
 <body>
@@ -471,7 +607,7 @@
   window.addEventListener('unhandledrejection', function (ev) { var r = ev.reason; var msg = String((r && (r.message || r)) || ''); if (/Load failed|Failed to fetch|NetworkError|load failed|abort/i.test(msg)) return; window.__errShow('Promise错误: ' + (r && (r.stack || r.message) || r)); });
   setTimeout(function () { if (!window.__evo) window.__loadHint('正在生成海底世界…'); }, 1200);
   setTimeout(function () { if (!window.__evo) window.__loadHint('还在加载：网络或设备较慢时可能要 10 秒以上，请稍候…'); }, 9000);
-  // v6.6 启动性能打点（window.__perfT，只写不参与逻辑；README 有字段说明）：
+  // v6.9 启动性能打点（window.__perfT，只写不参与逻辑；README 有字段说明）：
   //   t0 首段内联脚本时刻 / startVisible 开始页首帧可见 / startClick 开始按钮可点 / gameStart 点击后可操作 / firstFish / glb10 / allFish / envAll / bytes
   window.__perfT = { t0: Math.round(performance.now()) };
   (function () {
@@ -494,7 +630,7 @@
 
 <div id="hud" class="hidden">
   <div id="hud-tl" class="glass">
-    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v6.6</span></div>
+    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v6.9</span></div>
     <div id="zone-cur">🌊 当前海域：<b>核心珊瑚礁</b></div>
     <div class="hpbar"><div id="hpfill"></div><span id="hptext">100</span></div>
     <div class="strow"><span class="st-lab">体力</span><div class="stbar"><div id="stfill"></div></div><span id="sttext">100</span></div>
@@ -508,6 +644,8 @@
     <div id="p-score" class="glass"><b id="eaten">0</b><span class="m-hide">条已吞下</span><span style="opacity:.45">·</span><span class="m-hide">得分</span><b id="score" style="font-size:14px">0</b></div>
     <button id="btn-sound" class="glass-btn" title="声音">🔊</button>
   </div>
+  <button id="hud-me" type="button" title="修改昵称（无需密码）"><span id="hud-av">鱼</span><span id="hud-nick">深海旅人</span><span id="hud-rank">未上榜</span></button>
+  <button id="btn-lb" type="button" title="排行榜（无需密码）"><span class="ic">🏆</span><span>排行榜</span></button>
   <div id="lock-info"></div>
   <div id="hint"><span class="h-wide">▲▼前进后退 ↺↻转向 升降 · 拖动画面也可游 · 点鱼锁定追踪 · 点空白冲刺 · H 隐蔽 · 🎥 切视角</span><span class="h-narrow">拖动画面游 · 点鱼锁定 · 点空白冲刺 · H 隐蔽 · 🎥 视角</span></div>
   <div id="hidden-tag">🫥 隐蔽中 · 体力 -10/s</div>
@@ -536,10 +674,11 @@
     <p class="cover-desc">从一条沙丁鱼开始 —— 吞下比你小的，躲开比你大的，一路进化向上。</p>
     <div class="cover-cta">
       <button id="btn-start" class="btn-main cta" disabled><span class="cta-t">正在潜入深海…</span><span class="cta-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h14M12 6l6 6-6 6"/></svg></span></button>
+      <button id="btn-lb-start" type="button" class="btn-ghost cover-lb">🏆 排行榜</button>
       <p class="cover-tips"><span><b>WASD</b> / 拖动画面 游动</span><i>·</i><span>点鱼 锁定追踪</span><i>·</i><span>点空白 冲刺</span><i>·</i><span><b>H</b> 隐蔽</span></p>
     </div>
   </div>
-  <div class="cover-ver">v6.6 · DEEP SEA</div>
+  <div class="cover-ver">v6.9 · DEEP SEA</div>
 </div>
 
 <div id="over" class="overlay hidden">
@@ -552,11 +691,61 @@
       <div><b id="o-score">0</b><span>得分</span></div>
       <div><b id="o-best">0</b><span>最高分</span></div>
     </div>
-    <button id="btn-again" class="btn-main">再 来 一 次</button>
+    <div id="o-rank" class="o-rank"></div>
+    <div class="over-btns">
+      <button id="btn-again" class="btn-main">再 来 一 次</button>
+      <button id="btn-lb-over" type="button" class="btn-ghost over-lb">🏆 排行榜</button>
+    </div>
   </div>
 </div>
 
-<!-- v6.6 启动优化：defer 不阻塞解析/首次绘制；全部走 min/ 压缩版（首屏 JS 原始 1.56MB → ~1.0MB，gzip 441KB → ~330KB） -->
+<!-- v6.9：无密码昵称登记卡（首次打开开始页弹出；右上昵称胶囊可再次打开改名） -->
+<div id="name-card" class="overlay hidden">
+  <div class="panel name-panel">
+    <div class="kicker" id="name-kicker">DEEP SEA · 登记昵称</div>
+    <h2 class="name-title" id="name-title">深海登记</h2>
+    <p class="name-sub">不用密码，只登记昵称和成绩。下次打开自动记住，可在游戏里点右上角昵称改名。</p>
+    <input id="name-input" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="深海旅人#1234" aria-label="昵称（1–16 个字符）" />
+    <div class="name-row">
+      <button id="btn-name-rand" type="button" class="btn-ghost">🎲 随机一个</button>
+      <span id="name-count" class="name-count">0 / 16</span>
+    </div>
+    <div id="name-err" class="name-err" role="alert"></div>
+    <button id="btn-name-ok" type="button" class="btn-main">进入深海</button>
+    <button id="btn-name-skip" type="button" class="btn-link">先随便看看（稍后再说）</button>
+  </div>
+</div>
+
+<!-- v6.9：排行榜面板（得分榜 / 体长榜；离线回退本机榜） -->
+<div id="lb" class="overlay hidden">
+  <div class="panel lb-panel">
+    <div class="lb-head">
+      <div class="lb-title-wrap">
+        <div class="kicker">DEEP SEA · RANKING</div>
+        <h2 class="lb-title">🏆 深海排行榜</h2>
+      </div>
+      <div class="lb-tools">
+        <button id="lb-refresh" type="button" class="lb-mini" title="刷新" aria-label="刷新">↻</button>
+        <button id="lb-close" type="button" class="lb-mini" title="关闭（Esc）" aria-label="关闭">✕</button>
+      </div>
+    </div>
+    <div class="lb-tabs" role="tablist">
+      <button id="lb-tab-score" type="button" class="lb-tab on" role="tab" aria-selected="true">得分榜</button>
+      <button id="lb-tab-len" type="button" class="lb-tab" role="tab" aria-selected="false">体长榜</button>
+    </div>
+    <div class="lb-meta"><span id="lb-status">加载中…</span><span id="lb-me"></span></div>
+    <div id="lb-scroll" class="lb-scroll">
+      <table id="lb-table" class="lb-table">
+        <thead><tr><th>名次</th><th>昵称</th><th>得分</th><th>阶段</th><th>鱼名</th><th>体长</th><th>连击</th></tr></thead>
+        <tbody id="lb-body"></tbody>
+      </table>
+    </div>
+    <div id="lb-empty" class="lb-empty hidden">还没有人上榜 —— 来当第一名</div>
+    <div class="lb-foot">成绩自动登记 · 无需密码 · 只显示前 50 名</div>
+  </div>
+</div>
+
+<!-- v6.9 启动优化：defer 不阻塞解析/首次绘制；全部走 min/ 压缩版（首屏 JS 原始 1.56MB → ~1.0MB，gzip 441KB → ~330KB） -->
 <script defer src="lib/three.min.js"></script>
 <script defer src="min/gltf_loader.js"></script>
 <script defer src="min/audio.js"></script>
@@ -570,7 +759,7 @@
 (function () {
   function load(src) { return new Promise(function (res) { var s = document.createElement('script'); s.src = src; s.async = false; s.onload = res; s.onerror = res; document.body.appendChild(s); }); }
   function go() { setTimeout(function () { load('min/flora.js').then(function () { return load('min/wreck.js'); }).then(function () { return load('min/zones.js'); }).then(function () { if (window.__buildZones) window.__buildZones(); }); }, 700); }
-  /* v6.6：核心脚本改为 defer 后必须等它们执行完（DOMContentLoaded）再加载扩展海域，否则慢网下 flora/wreck 会先于 three.min.js 执行 → THREE is not defined */
+  /* v6.9：核心脚本改为 defer 后必须等它们执行完（DOMContentLoaded）再加载扩展海域，否则慢网下 flora/wreck 会先于 three.min.js 执行 → THREE is not defined */
   if (document.readyState === 'complete' || document.readyState === 'interactive') go();
   else window.addEventListener('DOMContentLoaded', go, { once: true });
 })();

@@ -72,8 +72,9 @@ HUD_FORCE = r"""
   const t = $('toast'); t.textContent = '🫥 隐蔽：每秒 -10 体力 · 海藻/珊瑚礁更隐蔽 · 静止/低速最隐蔽，高速在开阔水域会暴露'; show(t);
   if (window.__auditHint) t.style.display = 'none';   // 真实游戏里 toast() 会收起 hint，二者不会同时显示
   const h = $('hint'); if (h) h.style.display = window.__auditHint ? '' : 'none';
+  { const hm = $('hud-me'); if (hm) { hm.classList.add('show'); $('hud-nick').textContent = '深海旅人#1234'; $('hud-rank').textContent = '#12'; } }
   const li = $('lock-info'); li.textContent = '🎯 龙胆石斑鱼 · 12.4m · 危险'; li.style.transition = 'none'; li.style.opacity = '1'; li.classList.add('show');
-  const ids = ['hud-tl', 'hud-tr', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
                'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap'];
   const out = {};
   for (const id of ids) {
@@ -1562,7 +1563,208 @@ async def c6_mesh(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "c6_mesh": c6_mesh}
+# --------------------------------------------------------------------------- v6.7 leaderboard UI (LB-002 登录/面板 · LB-003 离线回退)
+LB_API_OFFLINE = "http://127.0.0.1:59987/fish-evolve/api/leaderboard"   # 没人监听的端口：fetch 立刻连接失败
+
+LB_DIAG_FN = r"""
+  const __lbRects = (ids) => { const out = {}; for (const id of ids) { const e = document.getElementById(id); if (!e) continue;
+      const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+      if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05 || r.width < 2 || r.height < 2) continue;
+      out[id] = [+r.x.toFixed(1), +r.y.toFixed(1), +r.width.toFixed(1), +r.height.toFixed(1)]; } return out; };
+  const __lbOverlaps = (o) => { const k = Object.keys(o), res = [];
+    for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) {
+      const a = o[k[i]], b = o[k[j]], ea = document.getElementById(k[i]), eb = document.getElementById(k[j]);
+      if (ea.contains(eb) || eb.contains(ea)) continue;
+      const ox = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]), oy = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+      if (ox > 1 && oy > 1) res.push([k[i], k[j], +ox.toFixed(1), +oy.toFixed(1)]); }
+    return res; };
+  const __lbDiag = () => {
+    const $ = (id) => document.getElementById(id), rows = [...document.querySelectorAll('#lb-body tr')];
+    const panel = document.querySelector('.lb-panel').getBoundingClientRect(), sc = $('lb-scroll');
+    const me = rows.find((r) => r.classList.contains('me'));
+    const hud = __lbRects(['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+                           'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap']);
+    return { visible: !$('lb').classList.contains('hidden'),
+      tab: $('lb-tab-score').classList.contains('on') ? 'score' : ($('lb-tab-len').classList.contains('on') ? 'len' : '?'),
+      rows: rows.length, first: rows[0] ? rows[0].textContent : '', last: rows.length ? rows[rows.length - 1].textContent : '',
+      meRow: me ? me.textContent : '', meIndex: rows.indexOf(me), names: rows.map((r) => (r.children[1] ? r.children[1].textContent : '')),
+      status: $('lb-status').textContent, meInfo: $('lb-me').textContent,
+      panelInView: panel.x >= -0.5 && panel.y >= -0.5 && panel.right <= innerWidth + 0.5 && panel.bottom <= innerHeight + 0.5,
+      scroll: { cw: sc.clientWidth, sw: sc.scrollWidth, ch: sc.clientHeight, sh: sc.scrollHeight },
+      scrollW: document.documentElement.scrollWidth, vw: innerWidth, hud, overlaps: __lbOverlaps(hud),
+      thead: [...document.querySelectorAll('#lb-table thead th')].map((t) => t.textContent).join('|') };
+  };
+"""
+
+LB_STEP_A = r"""(async () => {
+  const $ = (id) => document.getElementById(id), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const card = $('name-card'), pr = card.querySelector('.panel').getBoundingClientRect();
+  out.card = { visible: !card.classList.contains('hidden'), title: $('name-title').textContent, ok: $('btn-name-ok').textContent,
+    kicker: $('name-kicker').textContent, skip: !$('btn-name-skip').classList.contains('hidden'), randomBtn: !!$('btn-name-rand'),
+    inView: pr.x >= -0.5 && pr.y >= -0.5 && pr.right <= innerWidth + 0.5 && pr.bottom <= innerHeight + 0.5,
+    scrollW: document.documentElement.scrollWidth, vw: innerWidth, startBehind: !$('start').classList.contains('hidden') };
+  // 空名 → 前端拒绝（卡片不关、不写 localStorage、有错误提示）
+  $('name-input').value = '   '; $('name-input').dispatchEvent(new Event('input', { bubbles: true }));
+  $('btn-name-ok').click(); await sleep(80);
+  out.empty = { err: $('name-err').textContent, still: !card.classList.contains('hidden'), saved: !!localStorage.getItem('fish_evo.player.v1') };
+  // 脏输入 <b>…</b>+零宽空格 → 清洗成纯文本再存
+  $('name-input').value = '  <b>深海测试员#2026</b>\u200b  '; $('name-input').dispatchEvent(new Event('input', { bubbles: true }));
+  out.count = $('name-count').textContent;
+  $('btn-name-ok').click(); await sleep(250);
+  const saved = JSON.parse(localStorage.getItem('fish_evo.player.v1') || 'null');
+  out.saved = { id: saved && saved.id, name: saved && saved.name, ls: !!saved };
+  out.hiddenAfter = card.classList.contains('hidden');
+  out.hudPill = { show: $('hud-me').classList.contains('show'), nick: $('hud-nick').textContent, rank: $('hud-rank').textContent };
+  return JSON.stringify(out);
+})()"""
+
+LB_STEP_B = LB_DIAG_FN + r"""(async () => {
+  const $ = (id) => document.getElementById(id), E = window.__evo, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const st0 = E.lb.state();
+  out.reload = { cardHidden: $('name-card').classList.contains('hidden'), name: st0.name, id: st0.id, hist: st0.hist, api: st0.api };
+  // 开始游戏（真实点按钮）
+  $('btn-start').click(); await sleep(3300);
+  out.started = E.game.started;
+  const hudIds = ['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'toast', 'hint'];
+  const hud = __lbRects(hudIds);
+  out.hud = { show: $('hud-me').classList.contains('show'), nick: $('hud-nick').textContent, rank: $('hud-rank').textContent,
+    btnLbVisible: getComputedStyle($('btn-lb')).display !== 'none', btnLbText: $('btn-lb').textContent.trim(),
+    rects: hud, overlaps: __lbOverlaps(hud), scrollW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight };
+  // 点右上角昵称胶囊 → 改名卡（Esc 关闭）
+  $('hud-me').click(); await sleep(180);
+  out.rename = { open: !$('name-card').classList.contains('hidden'), title: $('name-title').textContent, ok: $('btn-name-ok').textContent,
+    val: $('name-input').value, skipHidden: $('btn-name-skip').classList.contains('hidden') };
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(150);
+  out.rename.closedByEsc = $('name-card').classList.contains('hidden');
+  // 模拟结算：进化 2 次后设分 → showOver → 自动 POST
+  E.player.eaten = 12; E.player.bestCombo = 5; E.evolve(); E.evolve(); await sleep(320);
+  E.player.score = 4321; await sleep(160);
+  const rec = E.lb.record(); E.showOver(); await sleep(1100);
+  const op = document.querySelector('#over .panel').getBoundingClientRect();
+  out.over = { visible: !$('over').classList.contains('hidden'), score: $('o-score').textContent, best: $('o-best').textContent,
+    rank: $('o-rank').textContent, hist: E.lb.hist().length, hudRank: $('hud-rank').textContent, rec,
+    inView: op.x >= -0.5 && op.y >= -0.5 && op.right <= innerWidth + 0.5 && op.bottom <= innerHeight + 0.5,
+    scrollW: document.documentElement.scrollWidth, vw: innerWidth };
+  // 结算面板 → 排行榜
+  $('btn-lb-over').click(); await sleep(850);
+  out.board = __lbDiag();
+  $('lb-tab-len').click(); await sleep(260);
+  out.lenTab = __lbDiag();
+  $('lb-tab-score').click(); await sleep(200);
+  out.scoreTab = __lbDiag();
+  $('lb-refresh').click(); await sleep(800);
+  out.refresh = __lbDiag();
+  $('lb-close').click(); await sleep(150);
+  out.closedX = $('lb').classList.contains('hidden');
+  $('btn-lb').click(); await sleep(600);
+  out.reopen = !$('lb').classList.contains('hidden');
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(150);
+  out.closedEsc = $('lb').classList.contains('hidden');
+  out.state = E.lb.state();
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+LB_OFFLINE_JS = LB_DIAG_FN + r"""(async () => {
+  const $ = (id) => document.getElementById(id), E = window.__evo, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const card = $('name-card'), pr = card.querySelector('.panel').getBoundingClientRect();
+  out.card = { visible: !card.classList.contains('hidden'),
+    inView: pr.x >= -0.5 && pr.y >= -0.5 && pr.right <= innerWidth + 0.5 && pr.bottom <= innerHeight + 0.5 };
+  $('name-input').value = '离线测试员#404'; $('name-input').dispatchEvent(new Event('input', { bubbles: true }));
+  $('btn-name-ok').click(); await sleep(300);
+  const saved = JSON.parse(localStorage.getItem('fish_evo.player.v1') || 'null');
+  out.saved = { id: saved && saved.id, name: saved && saved.name };
+  out.hiddenAfter = card.classList.contains('hidden');
+  // 离线也要能开局（API 不可达不阻塞游玩）
+  $('btn-start').click(); await sleep(3300);
+  out.started = E.game.started;
+  const hud = __lbRects(['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'toast', 'hint']);
+  out.hud = { show: $('hud-me').classList.contains('show'), nick: $('hud-nick').textContent, rank: $('hud-rank').textContent,
+    off: $('hud-me').classList.contains('off'), rects: hud, overlaps: __lbOverlaps(hud), scrollW: document.documentElement.scrollWidth, vw: innerWidth };
+  E.player.eaten = 5; E.player.bestCombo = 3; E.evolve(); await sleep(320);
+  E.player.score = 2468; await sleep(160);
+  const rec = E.lb.record(); E.showOver(); await sleep(1300);
+  out.over = { visible: !$('over').classList.contains('hidden'), score: $('o-score').textContent, best: $('o-best').textContent,
+    rank: $('o-rank').textContent, offlineClass: $('o-rank').classList.contains('offline'), hist: E.lb.hist().length, rec,
+    inView: (() => { const r = document.querySelector('#over .panel').getBoundingClientRect(); return r.x >= -0.5 && r.y >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; })() };
+  out.afterOver = E.lb.state();
+  // 游戏内 🏆 排行榜 → 离线本机榜
+  $('btn-lb').click(); await sleep(800);
+  out.board = __lbDiag();
+  $('lb-tab-len').click(); await sleep(250);
+  out.lenTab = __lbDiag();
+  $('lb-close').click(); await sleep(120);
+  out.closedX = $('lb').classList.contains('hidden');
+  out.state = E.lb.state();
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+
+async def lb_ui(base_index, root_url):
+    """LB-002 / LB-003：mock 排行榜 API + 真实页面，验证首次登记→昵称→开局→结算 POST→排行榜（得分/体长/刷新/关闭/改名）
+    以及 API 不可达时的离线回退（本机榜 + “离线”标注 + 零报错）。桌面 1280×800 与手机 390×844 各跑一轮。"""
+    import urllib.parse
+    from lb_mock import LbMock
+
+    out = {"probe": "lb_ui", "login": {}, "offline": {}, "errors": []}
+    for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+        mock = LbMock(seed=True)
+        mock.start()
+        b = Browser(w, h, f"lb2-login-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            url = base_index + "?q=high&lb=" + urllib.parse.quote(mock.url, safe="")
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["a"] = await b.ev(LB_STEP_A)
+            # 刷新页面：已登记则不再弹卡（localStorage 记住）
+            await b.goto(url)
+            rec["boot2"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["getsBeforeB"] = sum(1 for m, p in mock.requests if m == "GET")
+            rec["b"] = await b.ev(LB_STEP_B)
+            rec["getsAfterB"] = sum(1 for m, p in mock.requests if m == "GET")
+            rec["getsWithId"] = sum(1 for m, p in mock.requests if m == "GET" and "id=" in p)
+            rec["options"] = sum(1 for m, p in mock.requests if m == "OPTIONS")
+            rec["posts"] = [p["body"] for p in mock.posts]
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+            mock.stop()
+        out["login"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"login/{dev}: {x}" for x in rec["errors"][:4]]
+
+    for dev, w, h in (("mobile", 390, 844), ("desktop", 1280, 800)):
+        b = Browser(w, h, f"lb3-offline-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            url = base_index + "?q=high&lb=" + urllib.parse.quote(LB_API_OFFLINE, safe="")
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["res"] = await b.ev(LB_OFFLINE_JS)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        out["offline"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"offline/{dev}: {x}" for x in rec["errors"][:4]]
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh}
 
 
 async def _run(name, base_index, root_url):

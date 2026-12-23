@@ -1041,3 +1041,157 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - `python3 tests/run_tests.py --fast --no-shots`：**30/30 PASS**（440.8s；零 console/page 报错；WORLD-008 217.1s + WORLD-010 105.5s，其余 29 项同基线）。
 - fps（同机 headless，`E.measureFps(2500)`×3）：基线 `[10.7, 9.8, 10.1]`，c5 `[10.2, 14.3, 16.0]`（中位无下降；≤10% 要求满足）。
 - 文件：`zones.js`、`main.js`、`min/{zones,main}.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/report*.{md,json}`、`tools/c5_every_rock.py`、`tools/c5_every_rock_js.js`、`tools/c5_shots.py`、`README.md`；数据（shots2 gitignore，本地落盘）：`shots2/c5_every_rock.md`（+`.json`）、`shots2/c5_cam_back_{desktop,mobile}.png`（+`c5_cam_back.json`）。
+
+## v6.7 / lb1：无密码昵称登录 + 排行榜 API + 排行榜面板（分支 fish/lb1）
+
+> 需求：「增加一个用户登录，和排行榜，不用密码，只是登记排名。」只加登记/榜单：不改玩法/数值/画面/碰撞/模型，不恢复图鉴、不剧透进化路线。游戏仍只发 GitHub Pages；榜单数据走本机 `duel_server.py` 新端点（与 `/api/*` 账号体系完全独立），存 `~/agent-lab/word-duel/server/data/fish_leaderboard.json`。
+
+### 1) 后端 `duel_server.py`：`/fish-evolve/api/leaderboard`（不在本仓库，改完已重启服务）
+- `GET` → `{ok, entries[≤50 按 score], byLen[≤50 按 len], total, ts}`；可选 `?id=<pid>` 返回 `you:{rank, entry}`（不在前 50 也给名次）。每条 9 字段：`id,name,score,stage,stageName,fish,len,bestCombo,ts`。
+- `POST` JSON `{id,name,score,stage,stageName?,fish,len,bestCombo?}` → `{ok, updated, renamed, entry, rank, total}`：
+  - 校验/清洗：`id` 6–64 位 `[A-Za-z0-9_-]`；`name` 去 HTML 标签 / 尖括号 / 控制符 / 零宽与方向控制符、压缩空白后 1–16 字（超长按码点截断 16；空/纯符号 400）；`score` 0..2e9 整数、`stage` 0..200、`len` 0..10000（2 位小数）、`bestCombo` 0..100000、`fish/stageName` ≤24 字纯文本；坏 id/score/JSON → 400。
+  - 去重：同 id 只有**更高分**才整体覆盖（分数/阶段/鱼种/体长/连击）；同分/低分一律不改成绩（`updated:false`），只允许同步改名（`renamed:true`，服务端把 `<测试>` 当标签剥掉）。文件按分数最多留 500 条。
+  - 限流：每 IP 10 秒内 ≤5 次 POST（第 6 次 `429 {ok:false}` + `Retry-After`），GET 不限；IP 取 `client_ip()`（`X-Forwarded-For` 仅回环/反代来源采信）。
+  - CORS：`Access-Control-Allow-Origin: *`、`Allow-Methods: GET, POST, OPTIONS`、`Allow-Headers: Content-Type`、`Max-Age: 86400`；新增 `do_OPTIONS` 只对排行榜端点回 204 预检（其它路径保持 501）。
+  - 存储/并发：`threading.Lock` 串行化「读-改-写」+ `tempfile.mkstemp` 同目录临时文件 + `fsync` + `os.replace` 原子替换（0o644）；读时逐条 `lb_norm` 再过滤坏 id；文件损坏则改名 `.broken` 留档并从空榜重建。
+  - 不改原有 `GAMES` / 静态白名单 / `/api/*` / `/ws`；`python3 -m py_compile` 通过后 `launchctl kickstart -k gui/$(id -u)/com.owl.word-duel-server` 重启，本机 `127.0.0.1:8790` 与公网 `https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard` 均实测 POST 写入 + GET 读回（测试数据已删，文件现为空榜）。备份 `server/duel_server.py.bak.lb1.*`。
+
+### 2) 前端：昵称登记 + 游戏内昵称/榜位（`index.html`、`main.js`、`min/main.js`）
+- 首次打开开始页弹「深海登记」轻量卡（`.overlay` 不改 iOS 安全的无 backdrop-filter 方案）：昵称 1–16 字（前端同样去标签/控制符/零宽、按码点截断）、「🎲 随机一个」（深海旅人#1234 风格，不含有剧透风险的鱼名）、「进入深海」；确认后 `localStorage['fish_evo.player.v1'] = {id: crypto.randomUUID(), name}`，之后不再弹；「先随便看看」可跳过（不写 localStorage、下次再问）；空名有红字提示且不关卡片。输入时 `lbKeyGuard` 屏蔽 W/A/S/D/H 等游戏按键。
+- 游戏内右上 `#hud-me` 昵称胶囊（金色首字头像 + 昵称 + `#榜位`/`离线`/`未上榜`），点击弹同一张卡改名（标题「改个名字」/按钮「保存昵称」；保存后把本机最高分再报一次，同分服务端只改名）；`#btn-lb`「🏆 排行榜」在左下方向键正上方（`bottom:237px` 锚定，不压状态卡下方 toast/hint/隐蔽/锁区叠列；手机横屏 844×390 移到状态卡右侧）；开始页 CTA 下方与结算面板各有「🏆 排行榜」按钮。
+- 结算 `showOver()`：把本局（score/stage/stageName/fish/len/bestCombo）写入 `localStorage['fish_evo.history.v1']`（最近 20 局），并自动 POST（AbortController 6s 超时，失败静默）；`#o-rank` 显示「🏆 榜位 #N · 共 M 人 · 历史最高 X」/「📴 离线 · 成绩已保存到本机 · 历史最高 X」/「👤 未登记昵称 · 成绩只保存在本机」。
+- `#lock-info` top 46→88px 给昵称胶囊让位；HUD 重叠矩阵把 `hud-me` / `btn-lb` 纳入审计（390×844、360×640、844×390、1280×800 全部 0 重叠）。
+- API 基址：默认公网 `https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard`；`?lb=<url>` 或 `window.__LB_API` 可覆盖（自动化用）；页面在 127.0.0.1/localhost 打开时默认同源 `/fish-evolve/api/leaderboard`。
+- 调试句柄：`__evo.showOver`、`__evo.lb`（`state/open/close/refresh/setName/nameOpen/submit/record/hist/localEntries/cache/randomName`）。
+
+### 3) 排行榜面板（`#lb`）
+- 毛玻璃黑金沿用现有设计：kicker + 标题 + `↻` 刷新 + `✕` 关闭；tabs「得分榜 / 体长榜」（在线用后端 `entries`/`byLen`；离线用本机历史 + 上次成功缓存 `fish_evo.lb.cache.v1` 并在前端按 len 排序）；meta 行「✅ 已连接 · 共 N 人上榜 / 📴 离线 · 仅显示本机记录（/ 上次缓存）」+「我：昵称 · 最好 X 分 · 第 N 名（离线：离线仅本机）」。
+- 表格列：名次（前三 🥇🥈🥉）/昵称/得分/阶段/鱼名/体长/连击；表头吸顶、`.lb-scroll` 自身滚动（`max-height:min(52vh,430px)`）；手机 390 宽表格在容器内横向滚动（`cw 330 / sw 424`），页面 `scrollWidth` 不溢出；自己那行 `.me` 金色渐变 + 左侧金条 + 「你」标；空榜提示；✕ / 点遮罩 / Esc 关闭；点「刷新」转圈后重拉；加载失败静默回退、不抛错。
+- 昵称/鱼名全部 `textContent` 渲染（不拼 innerHTML），前后端双侧清洗防 XSS。
+
+### 4) 测试与验收
+- 新增 `tests/lb_api_check.py`（**LB-001**，runner `lb_api`，纯 stdlib，`--json`）：GET+CORS、OPTIONS 预检 204、POST→GET 9 字段读回、同 id 更高分覆盖 / 低分不覆盖 / 同分不覆盖 / 低分改名、`<b>Hi</b>+控制符+零宽+<script>` → `Hi alert(1)`、纯符号 400、超长截 16 字、坏 id/score/JSON 400、10 线程并发全 200 且文件仍是合法 JSON、10 条都在、无残留 tmp、同 IP 第 6 次 429+Retry-After、公网 funnel GET+POST+`GET?id` 读回 rank、结束时清理 `lbtest-*` 并复核（20/20 子项）。
+- 新增 `tests/lb_mock.py`（内存 mock API：GET/POST/OPTIONS+CORS、同套排序/名次、6 条样例、记录 POST/OPTIONS）与 `tests/probes.py::lb_ui`（`--fast` 共用一次执行，50.4s）：
+  - **LB-002** `lb_login`（桌面 1280×800 + 手机 390×844）：首次打开弹登记卡（视口内/无溢出/背后是开始页）→ 空名被拒（不关/不写 localStorage）→ `<b>深海测试员#2026</b>+零宽` 清洗后存 uuid+昵称、卡关闭 → 刷新页面不再弹且记住昵称 → 点开始：`#hud-me` 显示昵称、`#btn-lb` 可见、HUD 全块 0 重叠、`scrollWidth≤vw` → 点 `#hud-me` 弹改名卡并被 Esc 关闭 → 模拟结算（stage 2 / 4,321 分 / 连击 5）：`#o-rank`「榜位 #6 · 共 7 人 · 历史最高 4,321」，mock 恰收到 1 次 POST（id/name/score/stage/stageName/fish/len/bestCombo 全对）且浏览器确实发过 CORS OPTIONS 预检 → 排行榜 7 行（表头 7 列、首行 深海旅人#0412 24,680、me 行高亮在 index 5、状态 已连接·共 7 人、面板在视口内、0 重叠）→ 体长榜首行=星砂拾贝人#8899(4.2m)、me index 6 → 切回得分榜 → 刷新仍已连接（GET `?id=` 计数增加）→ ✕/Esc 关闭、游戏内 🏆 按钮重开；零 console/page 报错。
+  - **LB-003** `lb_offline`（手机 + 桌面，`?lb=http://127.0.0.1:59987/...` 端口不通）：登记卡照常出现并保存「离线测试员#404」→ 仍能开局 → HUD 胶囊显示「离线」(off 样式)、0 重叠 → 结算 2,468 分显示「📴 离线 · 成绩已保存到本机 · 历史最高 2,468」、`hist=1`、`lastSubmit=null`、`status=offline` → 游戏内 🏆 打开面板：「📴 离线 · 仅显示本机记录」、本机榜 1 行（自己高亮 index 0、体长榜可切）、面板在视口内、0 重叠；零报错。
+- 新增 `tools/lb1_shots.py`：自起静态服务 + mock，桌面/手机各走完整流程并实拍 `shots2/lb1_login_desktop.png`、`shots2/lb1_login_mobile.png`、`shots2/lb1_board_desktop.png`、`shots2/lb1_board_mobile.png`（另出 `shots2/lb1_report.json`：文案/rect/重叠/行数/错误）。实拍时改名卡、体长榜、刷新、关闭、改名（会再 POST 一次同分请求）都走到；两设备 0 重叠、0 报错。
+- 真实链路抽查：本机页面（`?lb=` 显式指向公网 funnel）→ 浏览器 CORS 预检 + POST + GET 读回「真机联调#777」777 分，`#o-rank`「榜位 #1 · 共 1 人」、面板 1 行高亮自己、零报错；随后删掉该条（现榜为空）。
+- `python3 tests/run_tests.py --fast`：**33/33 PASS**（510.6s；零 console/page 报错；新增 leaderboard 3 条：LB-001 0.2s + LB-002/LB-003 50.4s，其余 30 条同基线）；`tests/report.json` / `tests/report.md` 已更新。`UI-005` HUD 重叠矩阵（非 fast）单独复跑 PASS（13 个可见块 0 重叠）。
+- 文件：`index.html`、`main.js`、`min/main.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/lb_api_check.py`、`tests/lb_mock.py`、`tools/lb1_shots.py`、`tests/README.md`、`tests/report.{md,json}`、`README.md`；服务端（不入本仓库）：`~/agent-lab/word-duel/server/duel_server.py`。数据文件 `~/agent-lab/word-duel/server/data/fish_leaderboard.json`（当前 `entries: []`）。截图在 `shots2/`（gitignore）。
+## v6.7 / ctrl1：大形/巨型鱼方向操控（分支 fish/ctrl1）
+
+> 背景：用户反馈「变成很大的鱼之后方向不好操作了」。先量化再调：`tools/ctrl1_probe.py` + `tools/ctrl1_probe_js.js` 在真实页面（headless Chrome + ANGLE Metal、`?q=high` 1280×800）用真实 `KeyboardEvent` / `PointerEvent` 驱动，按 `game.time` 计时。只改 `main.js`（玩家移动 / camFit / 相机跟随）与 `min/main.js`；不改鱼模型 / UI 布局 / 数值平衡（速度、体长、冲刺、隐蔽、锁敌数值与逻辑均未动）。
+
+### 1) 基线（v6.6）量化：根因 4 条
+1. **航向被速度方向每帧覆盖（主因）**：`updatePlayer` 末尾 `if (horiz > 0.7) player.yaw = atan2(-vz, vx)`；↺/↻ 只在下一帧给 `yaw += 2.4·dt` 的偏移，随即又被速度方向盖回 → 游动中的有效转向角速度只有 **0.40 rad/s**（且 ∝ dt，与体型无关）：stage 0/8/14/20/26 按住 ↺ 4s 都转不满 180°（实测转角 1.6–1.8 rad、直行 25–32m）；前进+↺ 5s 同样超时，运动学转弯半径 17.8–23.8m（11.1L→2.2L）。只有撞石被挡到速度 <0.7 时才能转。
+2. **只按 ↺ 会自动前进**：无法原地转向；贴石只按 ↺ 会顶着石走（基线 2s 位移 11.8–15.9m）。
+3. **松手 ▼ 会掉头**：▼ 把 yaw 覆盖成速度反方向（实测 yaw=±π、位移≈0）。
+4. **大个体相机**：stage 20 baseDist 44.69m（占屏 25.0%）；stage 14 翻车鲀（H≈1.3L）46m 夹紧后底边 0.995–1.002 贴/出屏；大个体相机跟随 180° 追上 0.88–0.93s。
+
+### 2) 改动（`main.js`）
+- **转向角速度随体型、有保底**：`ω(len)=5.8−3.0·sizeK`，`sizeK=clamp((len−2.5)/7,0,1)` → 1.6m 小鱼 5.76 rad/s、4.3m 4.98、9.1m 2.97、巨型保底 **2.79 rad/s**；一阶加速时间常数 τ=0.07→0.13s（≤0.25s）；松手立即停转（`turnV=0`，残余 0）。
+  > 说明：验收要求小鱼 180° ≤0.7s（⇒ω≥π/0.7≈4.5 rad/s），所以小鱼不是 ~2.5 而是 5.8 rad/s；巨型 2.79 ≥ 1.1 保底。旧代码实测满舵只有 0.40 rad/s，两种体型都是净提升。
+- **航向主导**：键盘方向控制（`keys.fw||keys.bk||turnIn`）期间不再用速度方向回写 yaw；鼠标/触摸/锁定/纯升降/松手滑行仍沿用「鱼头跟速度方向」旧行为（倒退滑行时不回写，避免松手后掉头）。
+- **只按 ↺/↻ = 原地转向**：只有按了 ▲/▼ 才给沿航向加速度（不再自动前进）；↺+Q/E 可原地转向同时升降。
+- **转向辅助（同时前进）**：`turnMag=|turnV|/ω`；推进中转向时前进速度上限 `×(1−0.22·turnMag)`（满舵 **−22%**，落在 15–25% 区间），并把水平速度方向以 `ω·(0.35+0.95·turnMag)` 抓向航向（满舵 **1.3ω**，直行 0.35ω 对齐）→ 尾扫切向；垂直速度不受影响。
+- **惯性/刹车收敛**：阻尼 `coasting ? 1.5+0.9·sizeK : 3.0+0.6·sizeK`（滑行 1.5→2.4/s、非滑行 3.0→3.6/s；小鱼数值不变）。
+- **相机 camFit**：`frac=0.25+0.06·bigK`（体长 5→10m；巨型 0.31）、`maxDist 46→42`（实测 42 时 stage 26 占屏 33.3%、stage 20 走到 36.92m/30.8%，正好落在 30–33%；若压到 38 则 stage 26 变 36.5% 超出目标、翻车鲀 50%）；被 maxDist 夹住时按实际距离重解注视点抬升（顶边优先 topY=0.68，放不下则底边停在下缘 3%：完整在屏、仍处于下 2/3）；高身型（H>0.8L，翻车鲀）保留 46m；跟随速率 `3.2→5.0/s`（仅大个体，小鱼 3.2 不变）。
+- 其他：`player.turnV` 新状态（`resetPlayer` 清零）；碰撞解算 `resolveEntitySolids` / 推出 / 子步 / `escapeSolids` 未改 —— yaw 不再被推离/滑行重置，贴石时转向输入持续有效。
+
+### 3) 基线 → 优化数据（同机同探针、真实按键；原始数据 `shots2/ctrl1_probe_{before,after}.json`）
+| stage | 鱼（体长） | 只按 ↺ 180°(s) | ↺ 有效 ω (rad/s) | 前进+↺ 180°(s) | 转弯半径 R/L（路径 / v÷ω） | 松手→20% (s) | 0.8s 速度比 | 滑行距离(m) | 贴石切向 2.5s 转角(rad) | 面朝石 w+↺ 2.5s 转角(rad) | 顶石后 w+↺ 2.2s 转角(rad) | 相机 dist(m) | 占屏高 | 顶边→底边 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | sardine（1.60m） | 超时 → 0.60 | 0.40 → 5.76 | 超时 → 0.60 | — → 0.57（0.57 / 0.61） | 0.57 → 0.58 | 0.09 → 0.10 | 1.78 → 1.79 | 0.97 → 14.51 | 2.38 → 14.41 | 2.46 → 12.58 | 7.07 → 7.07 | 0.25 → 0.25 | 0.68→0.93 ⇒ 0.68→0.93 |
+| 8 | parrot（4.31m） | 超时 → 0.70 | 0.40 → 4.98 | 超时 → 0.70 | — → 0.28（0.28 / 0.29） | 0.58 → 0.52 | 0.10 → 0.08 | 2.05 → 1.85 | 0.92 → 12.49 | 2.39 → 12.41 | 2.46 → 10.90 | 22.45 → 22.45 | 0.25 → 0.25 | 0.68→0.93 ⇒ 0.68→0.93 |
+| 14 | sunfish（9.08m） | 超时 → 1.20 | 0.40 → 2.97 | 超时 → 1.20 | — → 0.25（0.25 / 0.25） | 0.57 → 0.47 | 0.10 → 0.05 | 2.19 → 1.75 | 0.94 → 7.14 | 2.48 → 7.19 | 2.44 → 6.25 | 46.00 → 46.00 | 0.41 → 0.41 | 0.58→0.99 ⇒ 0.56→0.97 |
+| 20 | sardine（10.12m） | 超时 → 1.23 | 0.40 → 2.79 | 超时 → 1.25 | — → 0.25（0.25 / 0.25） | 0.57 → 0.47 | 0.09 → 0.05 | 2.34 → 1.88 | -0.02 → 6.79 | 2.08 → 6.74 | 2.15 → 5.91 | 44.69 → 36.92 | 0.25 → 0.31 | 0.68→0.93 ⇒ 0.67→0.98 |
+| 26 | snapper（10.84m） | 超时 → 1.27 | 0.40 → 2.79 | 超时 → 1.27 | — → 0.25（0.25 / 0.25） | 0.58 → 0.45 | 0.10 → 0.05 | 2.43 → 1.92 | -0.10 → 6.79 | 2.28 → 6.75 | 2.05 → 6.00 | 46.00 → 42.00 | 0.30 → 0.33 | 0.66→0.96 ⇒ 0.64→0.97 |
+
+- 补充（靠石 0.9m 净空、贴面最大礁石 r=4.1–5.2m）：面朝石 w+↺ 2.5s 优化后中心球最小净空 0–0.40m（≥0 即未穿入，基线 0–0.19m）、转角 6.7–14.5 rad；顶石 1.0s 再 w+↺ 2.2s 最大净空 1.9–5.4m 脱困、转角 5.9–12.6 rad（基线 2.0–2.5 rad）。5 阶段都不穿石（WORLD-008/009/010 全过）。
+- 基本键位（优化后，5 阶段范围）：▲ 0.7s 前进 3.9–4.8m；▼ 0.7s 后退 −3.8…−5.1m 且 yaw 不变（基线位移 ≈0 且掉头 ±π）；升/降 0.6s ±3.2–4.2m；↺+升 0.8s 上升 4.6–5.2m 同时转 2.0–4.5 rad；冲刺峰值 15.48/17.20/18.49/19.78/20.69 m/s（=2.15×speed，与基线完全一致）；隐蔽 on、锁敌前进 7.5–9.6m（与基线一致）。
+- 手机六键（390×844，`pointerdown/up` 长按）：6 键齐全；↺ 长按 180° 时间 **0.60s（stage 0）/ 1.27s（stage 20）**（基线 1.2s 只转 0.98/1.06 rad、无 180°）；▲+↺ 同按速度 5.63/7.24 = 0.78×speed；升/降/▼ 长按有效；松开 ↺ 后 ▲ 仍继续前进（dx 1.09/2.38m）；press 类与按键状态松开即清、无残留转动、零报错。
+- 相机跟随（原地掉头 180° 后 cam.yaw 追到 ±0.15 rad 的时间）：0.88/0.88/0.62/0.58/0.57s（基线 0.90/0.88/0.92/0.88/0.93s），小鱼不变、大个体快约 40%。
+
+### 4) 验收与文件
+- `python3 tests/run_tests.py --fast --no-shots`：**30/30 PASS**（443.0s；零 console/page 报错；WORLD-008 215.3s + WORLD-009 53.2s + WORLD-010 108.5s，其余 27 项同基线）。探针两次会话（桌面/手机）`errors=[]`、`window.__errs=[]`。
+- 截图（`shots2/`，gitignore 本地）：`ctrl1_big_turn.png`（2×2：stage 20/26 直行 vs 按住 w+↺ 1.65s 后）、`ctrl1_big_turn_s{20,26}_{before,after}.png`、`ctrl1_big_turn_base.png`（v6.6 基线同操作对照，yaw 几乎没变）、`ctrl1_big_turn_base_s{20,26}_{before,turn}.png`；数据 `shots2/ctrl1_probe_{before,after}.{json,md}`。
+- 文件：`main.js`、`min/main.js`、`tools/ctrl1_probe.py`、`tools/ctrl1_probe_js.js`、`README.md`、`tests/report*.{md,json}`。
+
+## v6.8 / cam1：跟随视角相机跟头（分支 fish/cam1）
+
+> 背景：用户反馈「小鱼原地转动了，视角怎么不动？」。`tools/cam1_probe.py` + `tools/cam1_probe_js.js` 在真实页面（headless Chrome + ANGLE Metal；桌面 1280×800 `?q=high`、手机 390×844 `?q=medium`）用真实 `KeyboardEvent` / `PointerEvent`（右键拖拽、双指触摸、`#move-pad` 六键）驱动，逐帧**解卷绕累加** yaw / cam.yaw / 相机几何 azimuth，按 `game.time` 计时。只改 `main.js` 的相机跟随（+ `min/main.js`）；不改玩法 / 模型 / UI 布局 / 碰撞。
+
+### 1) 原因（基线实测）
+- **小鱼跟随阻尼太慢**：旧的 `followK` 小鱼只有 3.2/s，而 ctrl1 后小鱼 ↺ 角速度 5.8 rad/s → 稳态滞后 ω/K≈1.5 rad（≈86°），按住 ↺ 1.0s 鱼转 5.61 rad、相机只转 4.10 rad（比例 **0.73**，贴 0.7 下限），画面里鱼一直在侧前方打转，看起来就是「视角不动 / 看不到前方」。
+- **`r/f` 俯仰键冻结方位跟随**：`r/f` 也写 `cam.manualT = T` → 调一下俯仰后 1.2s 内不跟方位。实测「按 r 后立刻按 ↺ 1.0s」：鱼转 5.80 rad、**ΔcamYaw=0（相机完全不动）** —— 与用户描述一致。
+- **拖拽保留太短**：松手 1.2s 就被拉回（2s 内漂移 0.85 rad，不满足「2s 内不被抢」）。
+- **手势按住不动**：只靠 pointermove 刷新 `manualT`，停住超过阈值后会被跟走。
+
+### 2) 改动（`main.js`）
+- **跟头阻尼**：`followK = 6.0 − 1.0·sizeK`（≤5m 6.0/s → ≥10m 5.0/s，大个体稍慢）；`cam.yaw += d·(1−e^(−dt·followK))`（指数阻尼、帧率无关，Euler `d·dt·K` 去掉）；目标 `cam.yaw = player.yaw − π/2`（鱼尾正后方、看向鱼头）→ ΔcamYaw 与 Δyaw **同向**，与拖拽方位约定一致（鱼右转 ↔ 右拖同向，不转反）。↺/↻ 原地转向、▲+↺ 游动转向、鼠标/触摸游动都走同一条跟随。
+- **自由视角保留 `CAM_FREE_HOLD = 2.0s`**：`camDrag`（右键/Shift 拖拽）或双指手势（`touches.size ≥ 2`）**进行中永不跟**（按住不动也不会被抢）；松手后 2s 内保持自由视角，之后按上面的阻尼**自动渐回**鱼尾后方；固定视角（🎥 固定 / orbit）不跟。
+- **`r/f` 只调俯仰**，不再写 `manualT`（俯仰不受跟随影响，之前会连带冻结方位 2s）。
+- **锁定目标**不做特殊分支：鱼头朝目标游，镜头在鱼尾后方自然看着目标（实测相机视线与「注视点→目标」夹角 0.04–0.06 rad，18m 目标 1.5s 追近到 9.5–12.6m）。
+
+### 3) 实测（真实按键 / 触摸；原始数据 `shots2/cam1_probe_{before,after}.json|md`）
+
+| stage | 测试（1.0s） | 基线 Δyaw / Δcam（Δcam/Δyaw） | 改后 Δyaw / Δcam（Δcam/Δyaw） | 基线 按住最大滞后 → 改后 (rad) | 基线 松手追平 → 改后 (s) |
+|---|---|---|---|---|---|
+| 0（1.6m） | 只按 ↺ | 5.61 / 4.10（73%） | 5.62 / 4.79（**85%**） | 1.50 → **0.83** | 0.78 → **0.37** |
+| 0 | 只按 ↻ | −5.69 / −4.14（73%） | −5.71 / −4.84（**85%**） | 1.51 → **0.83** | 0.77 → **0.35** |
+| 0 | ▲+↺ | 5.50 / 3.96（72%） | 5.52 / 4.64（**84%**） | 1.49 → **0.83** | 0.75 → **0.35** |
+| 20（10.12m） | 只按 ↺ | 2.59 / 2.22（86%） | 2.55 / 2.10（**83%**） | 0.42 → 0.49 | 0.27 → 0.32 |
+| 20 | 只按 ↻ | −2.50 / −2.12（85%） | −2.50 / −2.06（**82%**） | 0.43 → 0.48 | 0.25 → 0.28 |
+| 20 | ▲+↺ | 2.59 / 2.22（86%） | 2.50 / 2.05（**82%**） | 0.42 → 0.49 | 0.25 → 0.30 |
+
+- 全部 **同向**（ΔcamYaw 与 Δyaw 同号），几何 azimuth（由 `camera.position` 相对注视点反算）与 cam.yaw 一致；比例改后 0.80–0.86 都落在 0.7–1.1。stage 20 略慢 0.07 rad / 0.05s 是 5.0/s 指数阻尼 vs 旧 Euler 同 K 的差分差 + 跑间噪声，仍在验收内。
+- **拖拽自由视角**（真实右键 pointerdown/move/up，8×18px）：拖拽中 Δcam −0.86 = 期望 −0.86（不被抢）；松手 **2s 内漂移 0**（基线 0.85 rad，1.2s 起被拉回）；约 2.0s 起渐回、追平 lag 0.11。固定视角（orbit）按 ↺ 0.6s：ΔcamYaw = 0（不抢），切回跟随 0.70s 追平。
+- **按 r 调俯仰（+0.07）后立刻按 ↺ 1.0s**：基线 ΔcamYaw=0（0%）→ 改后 4.91 rad（86%，stage 0）/ 2.11 rad（80%，stage 20），同向。
+- **手机 390×844**（`#move-pad` pointer 长按）：stage 0 ↺ 85%、↻ 85%、▲+↺ 85%；stage 20 ↺ 81%、↻ 83%、▲+↺ 83%；六键各自生效（↺ +2.14 rad / ↻ −2.33 rad / ▲ dx +1.66m / ▼ −1.99m / 升 +1.77m / 降 −1.77m）；**双指拖拽** Δcam −0.81、2s 内漂移 0、2.45s 渐回。
+- **零报错**：桌面/手机两会话 `errors=[]`、`window.__errs=[]`；截图 `shots2/cam1_turn.png`（2×2：stage 0 / 20 直行 vs 按住 ↺ 1.0s 后；stage 0 Δyaw 5.60 / Δcam 4.77，stage 20 2.53 / 2.05，前后帧全幅差异显著）。
+
+### 4) 验收与文件
+- `python3 tests/run_tests.py --fast`：**33/33 PASS**（494.0s，0 FAIL / 0 KNOWN_FAIL / 0 SKIP；含 WORLD-008/009/010 与 lb1 三条；报告 `tests/report.{md,json}`）。
+- 文件：`main.js`、`min/main.js`、`tools/cam1_probe.py`、`tools/cam1_probe_js.js`、`README.md`、`tests/report*.{md,json}`（`shots2/` 为 gitignore 本地数据）。
+## r8：水下植物/软珊瑚去几何感（弯曲渐细海草、波浪缘海带、swept 管海绵/管珊瑚、多触手海葵；分支 fish/r8）
+
+> 反馈「你检查水草啥的，还是有几何图形」。只改程序化植物/软珊瑚几何与顶点色（`env.js` / `flora.js`），**不改玩法/碰撞/UI**；`flora` 的 tube 仍是硬质珊瑚（碰撞按世界顶点轮廓自动重算，WORLD-008/010 逐块审计覆盖不变）。`min/{env,flora}.js` 重压。
+
+### 1) 改了什么（前后参数）
+
+| 对象 | 位置 | 改前 | 改后 |
+|---|---|---|---|
+| 海草/海带叶片 | env.js `addBlade` | 3 列顶点直边片；海草 5 段、海带 7~12 段；宽曲线 根 16%→中段 66~100%→尖 12%；轻微弯（0.10h·t）+ 小起伏 | **5 列顶点**；海草 **8 段**、海带 **9~13 段**；宽曲线 根 62%→中段 100%→尖 **3%**，叠加宽有收放 ±16% + 叶缘波浪；弯 0.15h·t^1.3、扭 +0.8sin、叶缘 ruffle 26%w、中脉折起 14%w；顶点色 根暗→梢亮 + 中脉亮/叶缘暗横向渐变 |
+| 海草簇 | env.js `addGrassTuft` | 4~5 片/簇、h 0.96~2.4m、宽 0.12~0.19m | **6~10 片/簇**、h 0.66~1.8m 长短不齐（0.35~1.0 倍）、根宽 **0.059~0.104m**（峰值 0.094~0.17m，尾尖 3%）；4 套 GRASS_PALS 保留、亮度系数压 0.80（去荧光） |
+| glowWorld 海带 | env.js `ribbonGeo` + kelp 段 | 9 段 × 4 列（手机 6×4）；tipTaper 0.5、ruffle 0.14/freq 8.5、midrib 0.34；宽 0.24~0.42m；棕绿 `0x1b2612/0x3a5826/0x70893c` | **15 段 × 5 列**（手机 9×5）；tipTaper **0.95**（尾尖 5%）、宽收放 ±17%、ruffle **0.24/freq 11**、midrib **0.46**、twist ±1.1、垂坠 bend 0.95~1.7；深橄榄黄褐 `0x1b2311/0x37431d/0x6a6f36` |
+| 礁石海草（w5） | env.js `addGrass` | ribbon 6 段 × 3 列（手机 4×3）、4~5 片/丛、h 0.8~1.4×size、tipTaper 0.78 | ribbon **11 段 × 4 列**（手机 7×4）、**6~8 片/丛**、h 0.62~1.24×size、tipTaper **0.95**、ruffle 0.22/freq 9.5、midrib 0.2 |
+| Flora 海带 | flora.js `makeKelpGeo` | rows 14/16/18 × cols 4；根宽 30%→峰 118%；KELP_PAL `0x3f5228/0x87964a/0xb2ab64` | rows **20/22/24 × cols 6**；根 20%→峰 114%→梢再收 44%、缘波动 14%；ruffle ±50%；`0x30401c/0x67733a/0x948d4a`（暗黄绿褐）+ 中脉/叶缘横向渐变 |
+| 管珊瑚（flora tube） | flora.js `makeTubeClusterGeo` | 4~5 根、**8/7 棱直圆柱**、2 段、管径 0.060~0.082 | **5~6 根、16 棱、5 段 swept 弯管**（根 0.92→口 1.32 倍、中段微鼓 ±8%、倾斜+摆动）；3 环外翻厚唇（1.0/1.17/0.93）+ 3 段收锥内壁；4 色板保留、唇色 mid→lip |
+| 管海绵（env） | env.js `spongeGeo` / `tubeSpongeGeo`（新增 `bSweep`） | 9/10 棱 2 段直圆柱（半径 0.55~1.04） | **9/12 棱（手机/桌面）、5 段 swept 弯管**：根 0.58→口 1.08 + 中段微鼓；3 环厚唇 1.0/1.17/0.93；3 段内壁 + 腔底；管数不变（4~5 / 5~7） |
+| 海葵（flora） | flora.js `makeAnemoneGeo` | 16 根触手（6+10）、r 0.052、长 0.36/0.44、3 段 4 棱 | **25 根（9+16）**、r **0.030**、长 **0.27/0.34**、**4 段 6 棱**、弯 0.50/0.92、随机扭转 |
+| 海葵（env） | env.js `anemoneGeo` / `tentacleGeo` / `addAnemone` | 14 根（11 手机）22~33px 粗；实例触手 20（12 手机）、r 0.055、3 段 5 棱 | **21 根（14 手机）**、r **0.030~0.042**、长 0.26~0.46、4 段弯；实例触手 **30（18 手机）**、r 0.050、长 ×0.85、**6 段 6 棱弯触手** |
+
+### 2) 指标（`tools/r8_plants.py`，真实 index.html，零 console/page 报错）
+
+- **Flora 自检** `DSF.Flora.stats()`：`ok=true, bad=0`；总 tris 12,832 → **17,800**（+38.7%）；构建 186.2 → 182.0ms（桌面）/ 89 → 77.7ms（手机）。
+- **硬边占比**（共享边两面法线夹角 > 25.8° 的边占比，越低越圆润）：
+
+| 几何 | tris 前→后 | 硬边占比 前→后 | 翻面/退化 |
+|---|---|---|---|
+| kelp×3 | 112/128/144 → 240/264/288 | 0.047/0.017/0.134 → **0.048/0.043/0.087** | 0 / 0 |
+| tube×2 | 434/470 → **1670/1990** | 0.456/0.454 → **0.111/0.111** | 0 / 0 |
+| anemone×2 | 576/576 → 1478/1478 | 0.423/0.427 → 0.418/0.420（触手改 6 棱细触手，径向占比仍计；基座 16 扇区不变） | 0 / 0 |
+
+- **段数/列数**：env 海草 5→8 段、3→5 列；env 海带 7~12→9~13 段、3→5 列；glowWorld 海带 9→15 段、4→5 列；Flora 海带 14/16/18→20/22/24 段、4→6 列；管珊瑚 2→5 段、8/7→16 棱；管海绵 2→5 段、9/10→12 棱。
+- **叶宽分布**：海草根 0.059~0.104m → 峰值 0.094~0.17m → 尾尖 ~3%；glowWorld 海带 0.24~0.42m（尾尖 5%）；w5 海带 0.48~0.74m（尾尖 3%）；Flora 海带世界宽度 = w(=h×0.40) × 半宽×2（峰 0.23h、尖 0.05h）。
+- **fps**（同机 headless，`__evo.measureFps(2000)`×2）：桌面 before `[14.1, 15.7]` → after `[19.6, 14.6]`（中位 14.9→17.1）；手机 before `[14.3, 12.1]` → after `[14.4, 13.8]`（中位 13.2→14.1）→ **无下降**（≤10%）。
+- **三角面/调用**（`__evo.info`，开局视角）：桌面 372,730 → 518,020 tris（+39%，合并海带/海草网格分段×3）、calls 137→133；手机 160,257 → 218,681、calls 105→123（可见集/鱼群波动）。
+- **截图**（1280×800 ?q=high / 390×844 ?q=medium，冻结 rAF 同机位）：`shots2/r8_before.png` → `r8_after_desktop.png`（海藻森林）、`r8_after_mobile.png`；另 `*_grass.png`（海草床近景）、`*_garden.png`、`*_core.png`。主图 diff>24 像素 **26.4%**（手机 37.0%）、海草床 15.2%、核心礁 15.9%、花园 2.0%；平均亮度 97.2→96.8（手机 58.6→53.8）。
+- **测试**：`python3 tests/run_tests.py --fast` **30/30 PASS**（440.1s，零 console/page 报错；WORLD-008/009/010 均 PASS）。
+- **文件**：`env.js`、`flora.js`、`min/{env,flora}.js`、`tools/r8_plants.py`（新：固定机位实拍 + Flora 几何指标 + fps + 植物遮挡率）、`tests/report*.{md,json}`、`README.md`。
+
+### 3) 限制
+
+- **未新增 Blender 海草 glb**：需新接入 zones/flora 资源管线 + 手机 lite 资产 + 碰撞/贴地回归，成本高；本轮全部用程序化几何改造（现有 glb 珊瑚/海扇未动）。
+- 海草/海带仍是 DoubleSide 单面叶片（无厚度），靠多段弯曲 + 法线近似平滑；管珊瑚/海葵触手 6~16 棱，贴脸近看仍是低模，但已无直棱硬管。
+- env/glowWorld 的合并植被网格三角面 +39%（FPS 实测无下降，但低端 GPU 可能受益于后续按距离裁剪）；Flora 几何桌面/手机共用（未分档）。
