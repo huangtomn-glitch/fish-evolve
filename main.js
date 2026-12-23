@@ -3830,6 +3830,7 @@ window.DSF = window.DSF || {};
       }
     }
     gpDailyRefill(now);
+    if (game.started) gpDailyRender(false);   // 节流（220ms）补渲染：短时间连续 bump 后 HUD 不滞后
     if (DAILY.dirty) gpDailySave(false);
     if (ACH.dirty) gpAchSave(false);
   }

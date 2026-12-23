@@ -95,13 +95,14 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           72 条用例定义（--fast 33 条；含 v6.7 的 LB-001/002/003）
+  suite.json           75 条用例定义（--fast 36 条；含 v6.7 的 LB-001/002/003 与 v7.0 B 的 GP-004/GP-005）
   lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
   lb_mock.py           LB-002/LB-003 用例与截图用的内存 mock 排行榜 API（GET/POST/OPTIONS + CORS + 6 条样例）
-  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui）
+  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-004/GP-005 由 _gp_daily_eval / _gp_ach_eval 判定）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp_goals）
+  ../tools/gp2_shots.py  GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
   report.md / report.json   最近一次运行报告（入库；v6.7 起 --fast 33 条全 PASS，旧 --all 全量归档见 report_all.*）
   report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
-  report_fast.*             本次 --fast 实跑存档（27 条：PASS 27 / FAIL 0 / KNOWN_FAIL 0）
+  report_fast.*             --fast 实跑存档（36 条：PASS 36 / FAIL 0 / KNOWN_FAIL 0；含 GP-004/GP-005）
   artifacts/                运行产物（gitignore）
 ```
