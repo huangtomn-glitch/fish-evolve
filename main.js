@@ -2705,6 +2705,7 @@ window.DSF = window.DSF || {};
   // ---------- 开始 / 结束 ----------
   function startGame() {
     lbNameClose();                                             // v7.0：任何入口开局都收起昵称登记卡（自动/脚本直接 startGame 也不会留遮罩）
+    lbPlayPing();                                              // v7.1：真正开局 → 静默上报 1 次人次（未登录不发；失败不阻断）
     for (const f of fishSys.list.slice()) fishSys.remove(f);
     resetPlayer();
     for (const p of pickups.splice(0)) { scene.remove(p.sp); scene.remove(p.ring); }
@@ -3119,10 +3120,14 @@ window.DSF = window.DSF || {};
   //  · 昵称：首次打开开始页弹轻量登记卡（1–16 字，可随机），确认后 localStorage 存 {id: 随机 uuid, name}；
   //    以后不再弹；游戏内右上角昵称胶囊（#hud-me）点开可改名。
   //  · 成绩：结算时自动 POST（失败静默），同时在本机 history 里留一份；API 不可达也能正常玩，面板回退本机榜并注明“离线”。
-  //  · API：GET/POST https://…/fish-evolve/api/leaderboard（可用 ?lb=<url> 或 window.__LB_API 覆盖，测试用）。
+  //  · 人次（v7.1）：开局 startGame 时静默 POST /api/plays {id}（未登录不发；失败静默不阻断开局；同 id 同日后端幂等）；
+  //    开始页底部与排行榜面板头部显示「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」（千分位；离线隐藏，不报错）。
+  //  · API：GET/POST https://…/fish-evolve/api/leaderboard 与 …/api/plays（?lb=<url> 或 window.__LB_API 覆盖，测试用；
+  //    plays 默认由 leaderboard 地址推导同前缀 /plays，可用 ?plays=<url> 或 window.__PLAYS_API 单独覆盖）。
   //  · 不碰玩法/数值/碰撞；只读 player.score / stage / len / bestCombo。
   // ======================================================================
   const LB_API_DEFAULT = 'https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard';
+  const LB_PLAYS_DEFAULT = 'https://mac-mini.tail6d387b.ts.net/fish-evolve/api/plays';
   const LB_NAME_MAX = 16;
   const LB_KEYS = { player: 'fish_evo.player.v1', hist: 'fish_evo.history.v1', cache: 'fish_evo.lb.cache.v1' };
   const LB_RAND_A = ['深海', '珊瑚', '海藻', '月光', '潮汐', '珍珠', '微光', '海风', '星砂', '沉船', '浪花', '蓝调'];
@@ -3131,6 +3136,7 @@ window.DSF = window.DSF || {};
     id: '', name: '', api: '', tab: 'score', status: 'idle',     // status: idle | online | offline
     entries: [], byLen: [], total: 0, myRank: 0, myScore: 0, opened: false,
     nameMode: 'first', hist: [], lastSubmit: null, seq: 0, bound: false, fetchedAt: 0,
+    plays: null, playsApi: '', playsAt: 0,                           // plays: null=未加载/离线（不显示）
   };
 
   function lbApiBase() {
@@ -3143,6 +3149,15 @@ window.DSF = window.DSF || {};
   function lbUrl(extra) {
     if (!extra) return LB.api;
     return LB.api + (LB.api.indexOf('?') >= 0 ? '&' : '?') + extra;
+  }
+  function lbPlaysBase() {
+    const m = location.search.match(/[?&]plays=([^&]*)/);
+    if (m && m[1]) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+    if (window.__PLAYS_API) return String(window.__PLAYS_API);
+    const lb = LB.api || lbApiBase();
+    if (lb.slice(-12) === '/leaderboard') return lb.slice(0, -12) + '/plays';
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return location.origin + '/fish-evolve/api/plays';
+    return LB_PLAYS_DEFAULT;
   }
   function lbUuid() {
     try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* ignore */ }
@@ -3255,12 +3270,48 @@ window.DSF = window.DSF || {};
     const seq = ++LB.seq;
     const rb = $('lb-refresh');
     if (showBusy && rb) rb.classList.add('busy');
-    return lbFetch().then((ok) => {
+    return Promise.all([lbFetch(), lbFetchPlays()]).then((res) => {   // 刷新按钮同时刷新排行榜与人次
+      const ok = res[0];
       if (seq !== LB.seq) return ok;
       if (rb) rb.classList.remove('busy');
       lbSyncHud();
       if (LB.opened) lbRender();
       return ok;
+    });
+  }
+  // ---- v7.1 游玩人次：GET 拉统计 → 开始页底部 + 排行榜头部；POST 开局上报（同 id 同日由后端幂等） ----
+  function lbPlaysText(s) {
+    const f = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
+    return '🌊 已游玩 ' + f(s.plays) + ' 人次 · ' + f(s.players) + ' 位探索者 · 今日 ' + f(s.today);
+  }
+  function lbRenderPlays() {
+    const s = LB.plays;
+    for (let i = 0; i < 2; i++) {
+      const el = $(i ? 'lb-plays' : 'cover-plays'); if (!el) continue;
+      if (!s) { el.classList.add('hidden'); el.textContent = ''; continue; }
+      el.textContent = lbPlaysText(s);
+      el.classList.remove('hidden');
+    }
+  }
+  function lbSetPlays(j) {
+    if (!j || j.ok !== true || !Number.isFinite(Number(j.plays))) return false;
+    LB.plays = { plays: Number(j.plays) || 0, today: Number(j.today) || 0,
+                 players: Number(j.players) || 0, days: Number(j.days) || 0 };
+    LB.playsAt = Date.now();
+    lbRenderPlays();
+    return true;
+  }
+  function lbFetchPlays() {
+    return lbFetchJson('GET', LB.playsApi || LB_PLAYS_DEFAULT).then((j) => {
+      if (!lbSetPlays(j)) { LB.plays = null; lbRenderPlays(); return false; }   // 离线：隐藏整行，不报错
+      return true;
+    });
+  }
+  function lbPlayPing() {
+    if (!LB.id) return Promise.resolve(null);                        // 未登录：不上报
+    return lbFetchJson('POST', LB.playsApi || LB_PLAYS_DEFAULT, { id: LB.id }).then((r) => {
+      if (r && r.ok === true) { lbSetPlays(r); return r; }
+      return null;                                                   // 失败静默：不阻断开局
     });
   }
   function lbSyncHud() {
@@ -3344,6 +3395,7 @@ window.DSF = window.DSF || {};
   }
   function lbRender() {
     const body = $('lb-body'); if (!body) return;
+    lbRenderPlays();
     const offline = LB.status !== 'online';
     const tabLen = LB.tab === 'len';
     const key = tabLen ? 'len' : 'score';
@@ -3458,15 +3510,19 @@ window.DSF = window.DSF || {};
   }
   function lbInit() {
     LB.api = lbApiBase();
+    LB.playsApi = lbPlaysBase();
     lbLoadHist();
     const has = lbLoadPlayer();
     lbBind();
     lbSyncHud();
     if (has) lbRefresh(false);
-    else setTimeout(() => {                                     // 首次打开：开始页上弹轻量登记卡（若已开局则不弹）
-      const st = $('start');
-      if (!LB.id && st && !st.classList.contains('hidden')) lbNameOpen('first');
-    }, 420);
+    else {
+      lbFetchPlays();                                            // 开始页加载即拉人次（失败静默隐藏）
+      setTimeout(() => {                                         // 首次打开：开始页上弹轻量登记卡（若已开局则不弹）
+        const st = $('start');
+        if (!LB.id && st && !st.classList.contains('hidden')) lbNameOpen('first');
+      }, 420);
+    }
   }
 
   // ---------- 事件绑定 ----------
@@ -3642,6 +3698,8 @@ window.DSF = window.DSF || {};
       nameOpen: () => lbNameOpen('rename'), nameClose: () => lbNameClose(), nameSkip: () => lbNameSkip(),
       submit: (rec) => lbSubmit(rec || lbRecord()), record: () => lbRecord(), hist: () => LB.hist.slice(),
       localEntries: () => lbLocalEntries(), cache: () => lbLoadCache(), randomName: lbRandomName, cleanName: lbCleanName,
+      plays: () => (LB.plays ? Object.assign({ api: LB.playsApi }, LB.plays) : null), playsApi: () => LB.playsApi,
+      ping: () => lbPlayPing(), fetchPlays: () => lbFetchPlays(),
     },
   };
 })();

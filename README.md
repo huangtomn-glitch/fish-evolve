@@ -1289,3 +1289,33 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 合并 `main`（c983578）进 `fish/c6`：冲突在 `min/{env,main}.js`（已用 `sh tools/minify.sh` 重新生成）、`tests/probes.py`（保留 c6 的 `c6_mesh` 探针同时并入 LB 的 `lb_ui` 探针，`PROBES` 同时注册 `lb_ui` 与 `c6_mesh`）、`tests/report*.{md,json}`（测试后重新生成归档）；`env.js` 自动合并保留 r8 的 `addBlade`/`ribbonGeo`/`spongeGeo` 等几何升级。
 - 修 WORLD-008 的 77/80：`env.js` 的 8 根 cover 礁石塔把 `covers.push` / `solids.push`（cover 圆柱）与 `rockSlots.covers.push({... solid: solids.length-1})` 从 `pushHard` 之后提前到 `if/else` 之后、`addFan`/`pushHard` 之前 —— cover 槽位索引 < envcoral 索引，`rockSlots.covers[i].solid` 不再指向没有 `layers` 的 envcoral 柱。
 - 合并后复测：`WORLD-008` / `WORLD-010` / `WORLD-011` 全 PASS（单独跑 212s / 128s / 516s）；全量 `tests/run_tests.py --fast` **34/34 PASS**（1030.4s，零 console/page 报错；README 上节「31/31」为合并 main 前的 c6 口径）。报告归档 `tests/report_fast.{md,json}`。
+
+## v7.1 / st1：游玩人次统计（分支 fish/st1）
+
+> 需求：「增加游玩人次的统计」。只加统计：不改玩法/数值/画面/碰撞/模型/UI 布局（只加一行统计文字与接口）。后端 `duel_server.py` 新增 `/fish-evolve/api/plays`（数据 `server/data/fish_stats.json`，与排行榜文件/锁/限流桶/路由完全隔离）；前端开局时静默上报，开始页底部与排行榜面板头部显示「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」。
+
+### 1) 后端 `duel_server.py`：`/fish-evolve/api/plays`（不在本仓库，改完已重启服务）
+- `GET` → `{ok, plays, today, players, days, ts}`；`POST` JSON `{id?}` → 同字段 + `counted`（true=本次计 1 人次；false=同 id 同日幂等未计）。
+- 口径：`plays` = 累计游玩人次（开一局算 1，每计一次 +1）；`today` = 今日人次（服务器本地日期 `YYYY-MM-DD`）；`players` = 去重玩家数（按 id；匿名不新增）；`days` = 有记录（>0）的天数。
+- 幂等：同一 `id`（6–64 位 `[A-Za-z0-9_-]`）同一服务器本地日期只计一次（`players[id]` 存 lastTs，按本地日期比较，跨日自动可再计）；无 `id` 的匿名 POST 每次计 1；坏 id（非字符串/长度不符）400、坏 JSON 400、超大 body 413。
+- 存储：`server/data/fish_stats.json` = `{plays, players:{id:lastTs}, daily:{YYYY-MM-DD:n}, updated}`；`PL_LOCK` 串行化读-改-写 + `tempfile.mkstemp` 同目录临时文件 + `fsync` + `os.replace` 原子写（0o644）；读时逐字段规整（坏 id/坏日期丢弃、`plays ≥ Σdaily`）；文件损坏改名 `fish_stats.json.broken` 留档并从零重建。
+- 限流：每 IP 10 秒内 ≤10 次 POST（第 11 次 `429 {ok:false}` + `Retry-After`），GET 不限；独立 `TEMP_PL` 桶；IP 取 `client_ip()`。
+- CORS 同排行榜（`*` / `GET, POST, OPTIONS` / `Content-Type` / `Max-Age 86400`）；`do_OPTIONS` 只对 leaderboard+plays 回 204；`do_POST`/`do_GET` 只加 plays 分支，原路由/`/api/*`/`/ws`/静态白名单不动；`fish_leaderboard.json` / `LB_LOCK` / `TEMP_LB` 完全不受影响。
+- 实测（`launchctl kickstart -k gui/$(id -u)/com.owl.word-duel-server` 重启后）：本机 POST 新 id → `{ok:true, plays:1, today:1, players:1, days:1, counted:true}`；同 id 再 POST → `{plays:1, counted:false}`；匿名 POST → `plays:2, today:2, players:1`；公网 `GET https://mac-mini.tail6d387b.ts.net/fish-evolve/api/plays` 同值；公网 POST 同 id → `counted:false`；OPTIONS → 204；排行榜 GET 仍正常。测试后 `fish_stats.json` 已复位为 `{plays:0, players:{}, daily:{}, updated:0}`。
+
+### 2) 前端：开局上报 + 开始页/排行榜人次一行（`index.html`、`main.js`、`min/main.js`）
+- 开始页：`#cover-plays`（`.cover-plays` 绝对定位底部居中、11px 小字、`pointer-events:none`，不参与 `.cover-inner` 流式布局；竖屏手机 10px；矮横屏隐藏）；文字「🌊 已游玩 12,480 人次 · 3,421 位探索者 · 今日 56」（`toLocaleString('en-US')` 千分位）。
+- 排行榜面板：`#lb-plays` 放在标题区与 tabs 之间（`.lb-plays` 居中 11px / 手机 10.5px）；打开面板、点 `↻` 刷新时与榜单一起更新。
+- 拉取时机：开始页加载（`lbInit`：无玩家时直接 `lbFetchPlays()`，有玩家时走 `lbRefresh()` 同时拉榜+人次）、打开排行榜（`lbOpen → lbRefresh`）、点刷新（`lbRefresh = Promise.all([lbFetch(), lbFetchPlays()])`）。`?lb=` mock 地址会自动推导同前缀 `/plays`（`lbPlaysBase()`：`?plays=` > `window.__PLAYS_API` > `LB.api` 去尾 `/leaderboard` 换 `/plays` > 本机同源 `/fish-evolve/api/plays` > 公网默认）。
+- 上报：`startGame()` 第一行 `lbPlayPing()`（开始页 CTA 与结算「再来一次」都走 startGame）→ 有 `LB.id` 才 `POST {id: LB.id}`（未登录不发；6s 超时；失败静默不阻断开局）；每次开局 1 次 POST、不因 refresh 重计（后端同日同 id 幂等）；POST 成功后顺带用响应里的 `plays/today/players/days` 立即刷新文字。
+- 离线：GET 失败 → `LB.plays=null` → 开始页与排行榜的人次行都 `.hidden` 且清空文本，不抛错（fetch reject 都在 `lbFetchJson` 里被吞）。
+- 调试句柄：`__evo.lb.plays()` / `playsApi()` / `ping()` / `fetchPlays()`。
+
+### 3) 测试与验收
+- 新增 `tests/plays_api_check.py`（**PL-001**，runner `plays_api`，纯 stdlib，`--json`；21/21 子项 PASS）：GET+CORS+整数字段、OPTIONS 204、新 id 各 +1、GET 与 POST 一致、同 id 同日第 2/3 次幂等（counted=false 数字不变）、不同 id 累加、匿名每次计 1 且不新增 players、坏 id（'x'/数字）/坏 JSON 400、跨日（写昨日记录后 POST 同 id → counted=true、today 3→4、plays 5→6、players 仍 1、days 仍 2）、损坏文件留档 `.broken` 并从零重建、重建后继续计数、10 线程并发各计 1 次且文件仍合法 JSON/无残留 `.fish_stats.*.tmp`、同 IP 第 11 次 POST 429+Retry-After、排行榜 GET 正常且 `fish_leaderboard.json` 字节未变、公网 GET/POST/GET 读回一致、结束时 `fish_stats.json` 恢复原状并复核。
+- `tests/lb_mock.py` 增加 `/fish-evolve/api/plays`（样例 `plays=12,480 / today=56 / players=3,421 / days=142`，同 id 当天只计一次，记录 `play_posts` / `play_gets`）；`tests/probes.py::lb_ui` 增加 `plays` 段（桌面 1280×800 + 手机 390×844）并在离线流程补记 `playsCover/playsBoard`；`run_tests.py` 新增 `_lb_plays_eval`（section `lb_plays`）与 `group_plays_api`。
+- **LB-004**（`lb_plays`）：mock 下开始页加载即显示「🌊 已游玩 12,480 人次 · 3,421 位探索者 · 今日 56」（可见、在视口内、与 CTA/tips/版本号/开始按钮 0 重叠、scrollW≤vw）→ 登记「人次测试员#71」→ 点开始 → mock 恰收到 1 次 `POST /api/plays` 且 body 只有 `{id: uuid}` → 本地/页面数字变 12,481 / 3,422 / 57 → 模拟结算打开排行榜 → 头部同文（在面板内、与标题/tabs/meta 0 重叠、面板在视口内、7 行已连接 0 重叠）→ 刷新再 GET 1 次 → 关闭后点「再来一次」→ 再 POST 1 次（共 2 次，同 id）且数字仍 12,481（不重复计）→ 离线（`?lb=` 端口不通）：两处人次行均隐藏、仍能开局、零 console/page 报错。
+- 新增 `tools/st1_shots.py`：mock 下实拍开始页（带人次文字）`shots2/st1_start_desktop.png`（1280×800，rect `[497,771,285,15]`，0 重叠）与 `shots2/st1_start_mobile.png`（390×844，rect `[72,816,247,14]`，0 重叠），`shots2/st1_report.json` 记录文案/rect/滚动宽/错误（零报错）。截图不入库。
+- 公网真实链路（本地 st1 页面 `?lb=https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard` → 人次自动走公网 `/plays`）：开始页显示「🌊 已游玩 0 人次 · 0 位探索者 · 今日 0」→ 登记「真机人次#777」→ 点开始 → 状态 0→1/1/1，公网 GET 读回 `{plays:1,today:1,players:1,days:1}`，CORS 预检与请求均成功、零报错；随后统计文件复位为 0。
+- `python3 tests/run_tests.py --fast`：**36/36 PASS**（1039.2s；零 console/page 报错；新增 PL-001 0.2s + LB-004 与 LB-002/LB-003 共用 `lb_ui` 探针共 72.9s；其余 34 条同基线；WORLD-008 212.2s / WORLD-010 126.7s / WORLD-011 556s 全 PASS）。注：本轮排查时 WORLD-008 的随机子项（dash/掠食者鼻尾端点）与 LB-002 的浏览器会话各偶发失败过一次（单独复跑均 PASS，与本次改动无关，WORLD-008 干净 main 上亦通过），随后重跑全量得到 36/36。报告归档 `tests/report_fast.{md,json}`。
+- 文件：`index.html`、`main.js`、`min/main.js`、`tests/lb_mock.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/plays_api_check.py`、`tools/st1_shots.py`、`tests/README.md`、`tests/report*.{md,json}`、`README.md`；服务端（不入本仓库）：`~/agent-lab/word-duel/server/duel_server.py`（已重启）；数据文件 `~/agent-lab/word-duel/server/data/fish_stats.json`。

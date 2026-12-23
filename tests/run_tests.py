@@ -1057,6 +1057,8 @@ def _probe_eval(case, res):
         return _lb_login_eval(res)
     if sec == "lb_offline":
         return _lb_offline_eval(res)
+    if sec == "lb_plays":
+        return _lb_plays_eval(res)
     if sec == "shaft_black":
         s = res or {}
         n = s.get("black")
@@ -1802,6 +1804,99 @@ def _lb_offline_eval(res):
     return ok, trunc(ev, 1800)
 
 
+PLAYS_TEXT_0 = "🌊 已游玩 12,480 人次 · 3,421 位探索者 · 今日 56"
+PLAYS_TEXT_1 = "🌊 已游玩 12,481 人次 · 3,422 位探索者 · 今日 57"
+
+
+def _lb_plays_eval(res):
+    """LB-004：人次前端（开始页底部一行 → 开局 POST /plays {id} → 排行榜头部 → 刷新 → 再来一次 → 离线隐藏零报错）。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("plays") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"{dev} probe err={str(d.get('err'))[:140]}")
+            continue
+        a = d.get("a") or {}
+        b = d.get("b") or {}
+        if d.get("boot") is not True:
+            fails.append(f"{dev} boot timeout")
+        cov = a.get("cover") or {}
+        if not (cov.get("hidden") is False and cov.get("display") != "none" and cov.get("text") == PLAYS_TEXT_0
+                and cov.get("inView") is True and not cov.get("overlapCta") and not cov.get("overlapTips")
+                and not cov.get("overlapVer") and not cov.get("overlapStartBtn")
+                and cov.get("scrollW", 9999) <= cov.get("vw", 0)):
+            fails.append(f"{dev} 开始页人次行 {str(cov)[:260]}")
+        st0 = a.get("state0") or {}
+        if not (st0.get("plays") == 12480 and st0.get("today") == 56 and st0.get("players") == 3421 and st0.get("days") == 142):
+            fails.append(f"{dev} 初始人次状态 {st0}")
+        if not str(a.get("playsApi") or "").endswith("/fish-evolve/api/plays"):
+            fails.append(f"{dev} playsApi={a.get('playsApi')}")
+        rg = a.get("reg") or {}
+        if not (rg.get("cardHidden") is True and ID_RE.match(str(rg.get("id") or "")) and rg.get("name") == "人次测试员#71"
+                and (rg.get("cover") or {}).get("text") == PLAYS_TEXT_0 and rg.get("started") is False):
+            fails.append(f"{dev} 登记后开始页人次行 {str(rg)[:220]}")
+        ast = a.get("afterStart") or {}
+        st1 = ast.get("state") or {}
+        if not (ast.get("started") is True and ast.get("startHidden") is True
+                and st1.get("plays") == 12481 and st1.get("today") == 57 and st1.get("players") == 3422):
+            fails.append(f"{dev} 开局后人次 +1 {str(ast)[:200]}")
+        posts = d.get("playPosts") or []
+        if len(posts) != 2:
+            fails.append(f"{dev} mock 收到 POST /plays {len(posts)} 次（期望 2：开始 + 再来一次）")
+        else:
+            for i, p in enumerate(posts):
+                if not (isinstance(p, dict) and list(p.keys()) == ["id"] and p.get("id") == rg.get("id")):
+                    fails.append(f"{dev} POST /plays#{i + 1} body 不对 {str(p)[:160]}")
+        if (d.get("playGetsAtLoad") or 0) < 1:
+            fails.append(f"{dev} 开始页加载未 GET /plays（{d.get('playGetsAtLoad')}）")
+        bd = b.get("board") or {}
+        if not (bd.get("hidden") is False and bd.get("display") != "none" and bd.get("text") == PLAYS_TEXT_1
+                and bd.get("inPanel") is True and bd.get("panelInView") is True
+                and not bd.get("overlapHead") and not bd.get("overlapTabs") and not bd.get("overlapMeta")
+                and bd.get("scrollW", 9999) <= bd.get("vw", 0)):
+            fails.append(f"{dev} 排行榜头部人次行 {str(bd)[:260]}")
+        dg = b.get("diag") or {}
+        if not (dg.get("rows") == 7 and "已连接" in str(dg.get("status")) and not dg.get("overlaps")):
+            fails.append(f"{dev} 排行榜仍正常 {str(dg)[:200]}")
+        rf = b.get("afterRefresh") or {}
+        rp = rf.get("plays") or {}
+        if not (rp.get("text") == PLAYS_TEXT_1 and rf.get("rows") == 7 and b.get("closed") is True):
+            fails.append(f"{dev} 刷新人次 {str(rf)[:200]}")
+        if (d.get("playGetsAfterB") or 0) - (d.get("playGetsBeforeB") or 0) < 2:
+            fails.append(f"{dev} 打开排行榜+刷新应各 GET /plays 一次（{d.get('playGetsBeforeB')}→{d.get('playGetsAfterB')}）")
+        ag = b.get("again") or {}
+        st2 = ag.get("state") or {}
+        if not (ag.get("started") is True and ag.get("overHidden") is True and st2.get("plays") == 12481):
+            fails.append(f"{dev} 再来一次后人次不应重复计数 {str(ag)[:200]}")
+        mp = d.get("mockPlays") or {}
+        if not (mp.get("plays") == 12481 and mp.get("today") == 57 and mp.get("players") == 3422
+                and str(d.get("mockPlaysUrl") or "").endswith("/fish-evolve/api/plays")):
+            fails.append(f"{dev} mock 人次终值 {mp} url={d.get('mockPlaysUrl')}")
+        if b.get("errors") or d.get("errors") or a.get("errors"):
+            fails.append(f"{dev} 页面错误 {str((b.get('errors') or d.get('errors') or a.get('errors'))[:2])[:200]}")
+        evs.append(f"{dev}: 开始页「{PLAYS_TEXT_0}」→登记→开局 POST 1 次 {{{{id}}}}→数字 12,480→12,481/3,422/57→"
+                   f"排行榜头部同文→刷新再 GET→再来一次再 POST（同 id 不重计）→面板 7 行 0 重叠、scrollW≤vw")
+    for dev in ("mobile", "desktop"):
+        d = (res.get("offline") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"offline {dev} probe err={str(d.get('err'))[:140]}")
+            continue
+        x = d.get("res") or {}
+        pc = x.get("playsCover") or {}
+        pb = x.get("playsBoard") or {}
+        if not (pc.get("hidden") is True and pb.get("hidden") is True and x.get("started") is True):
+            fails.append(f"offline {dev} 人次行隐藏/仍能开局 cover={pc} board={pb}")
+        if x.get("errors") or d.get("errors"):
+            fails.append(f"offline {dev} 页面错误 {str((x.get('errors') or d.get('errors'))[:2])[:160]}")
+    if not any(f.startswith("offline") for f in fails):
+        evs.append("offline: 端点不通 → 开始页/排行榜人次行隐藏、仍能开局、零报错")
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2000)
+
+
 def group_lb_api(group, cases, ctx):
     """LB-001：排行榜 API 验收（tests/lb_api_check.py 子进程，本机 8790 全量 + 公网 funnel 写入/读回/清理）。"""
     t0 = time.time()
@@ -1836,6 +1931,40 @@ def group_lb_api(group, cases, ctx):
     return outs
 
 
+def group_plays_api(group, cases, ctx):
+    """PL-001：游玩人次 API 验收（tests/plays_api_check.py 子进程，本机 8790 + 公网 funnel + 测试后恢复统计文件）。"""
+    t0 = time.time()
+    env = dict(ctx.env)
+    r = run_cmd([PY, os.path.join(HERE, "plays_api_check.py"), "--json"], timeout=180, env=env)
+    rep = None
+    for line in reversed((r.get("out") or "").strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                rep = json.loads(line)
+                break
+            except Exception:
+                pass
+    dur = round(time.time() - t0, 2)
+    outs = {}
+    for c in cases:
+        if not rep:
+            outs[c["id"]] = {"ok": False, "evidence": f"plays_api_check 无 JSON 输出 rc={r.get('rc')}: {trunc(r.get('out'), 400)}", "dur": dur, "retried": False}
+            continue
+        checks = rep.get("checks") or []
+        bad = [x.get("name") for x in checks if not x.get("ok")]
+        ok = bool(rep.get("ok")) and not bad and not r.get("timeout")
+        ev = (f"{sum(1 for x in checks if x.get('ok'))}/{len(checks)} 子项通过；公网写入/读回={bool((rep.get('pub') or {}).get('checked'))}；"
+              + "；".join(f"{x['name']}: {str(x.get('detail'))[:110]}" for x in checks
+                         if any(k in str(x.get("name")) for k in ("幂等", "跨日", "并发", "限流", "公网 POST", "恢复", "损坏", "隔离"))))
+        if bad:
+            ev += " | FAIL: " + ", ".join(str(b) for b in bad)
+        if r.get("timeout"):
+            ev += " | 超时"
+        outs[c["id"]] = {"ok": ok, "evidence": trunc(ev, 2000), "dur": dur, "retried": False}
+    return outs
+
+
 GROUP_RUNNERS = {
     "f1": group_f1,
     "j1": group_j1,
@@ -1848,6 +1977,7 @@ GROUP_RUNNERS = {
     "r1fishm": group_r1fishm,
     "probe": group_probe,
     "lb_api": group_lb_api,
+    "plays_api": group_plays_api,
 }
 
 

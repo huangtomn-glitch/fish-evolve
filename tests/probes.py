@@ -1670,6 +1670,7 @@ LB_STEP_B = LB_DIAG_FN + r"""(async () => {
 LB_OFFLINE_JS = LB_DIAG_FN + r"""(async () => {
   const $ = (id) => document.getElementById(id), E = window.__evo, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = {};
+  out.playsCover = { text: $('cover-plays').textContent, hidden: $('cover-plays').classList.contains('hidden') };
   const card = $('name-card'), pr = card.querySelector('.panel').getBoundingClientRect();
   out.card = { visible: !card.classList.contains('hidden'),
     inView: pr.x >= -0.5 && pr.y >= -0.5 && pr.right <= innerWidth + 0.5 && pr.bottom <= innerHeight + 0.5 };
@@ -1694,6 +1695,7 @@ LB_OFFLINE_JS = LB_DIAG_FN + r"""(async () => {
   // 游戏内 🏆 排行榜 → 离线本机榜
   $('btn-lb').click(); await sleep(800);
   out.board = __lbDiag();
+  out.playsBoard = { text: $('lb-plays').textContent, hidden: $('lb-plays').classList.contains('hidden') };
   $('lb-tab-len').click(); await sleep(250);
   out.lenTab = __lbDiag();
   $('lb-close').click(); await sleep(120);
@@ -1704,13 +1706,83 @@ LB_OFFLINE_JS = LB_DIAG_FN + r"""(async () => {
 })()"""
 
 
+# --------------------------------------------------------------------------- v7.1 游玩人次（LB-004）
+LB_PLAYS_A = r"""(async () => {
+  const $ = (id) => document.getElementById(id), E = window.__evo, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const ov = (a, b) => { const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return (x > 1 && y > 1) ? [+x.toFixed(1), +y.toFixed(1)] : null; };
+  const cp = $('cover-plays');
+  const scanCover = () => { const r = cp.getBoundingClientRect(), ver = document.querySelector('.cover-ver');
+    return { text: cp.textContent, hidden: cp.classList.contains('hidden'), display: getComputedStyle(cp).display,
+      rect: [+r.x.toFixed(1), +r.y.toFixed(1), +r.width.toFixed(1), +r.height.toFixed(1)],
+      inView: r.x >= -0.5 && r.y >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5,
+      overlapCta: ov(r, document.querySelector('.cover-cta').getBoundingClientRect()),
+      overlapTips: ov(r, document.querySelector('.cover-tips').getBoundingClientRect()),
+      overlapVer: getComputedStyle(ver).display === 'none' ? null : ov(r, ver.getBoundingClientRect()),
+      overlapStartBtn: ov(r, $('btn-start').getBoundingClientRect()),
+      scrollW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight }; };
+  // ① 开始页加载后（登记卡背后）底部已显示人次一行
+  out.cover = scanCover();
+  out.state0 = E.lb.plays();
+  out.playsApi = E.lb.playsApi();
+  out.coverPlaysId = !!cp;
+  // ② 登记昵称（触发一次 lbRefresh：GET 榜 + GET 人次）
+  const card = $('name-card');
+  $('name-input').value = '人次测试员#71'; $('name-input').dispatchEvent(new Event('input', { bubbles: true }));
+  $('btn-name-ok').click(); await sleep(600);
+  const saved = JSON.parse(localStorage.getItem('fish_evo.player.v1') || 'null');
+  out.reg = { cardHidden: card.classList.contains('hidden'), id: saved && saved.id, name: saved && saved.name,
+    cover: scanCover(), state: E.lb.plays(), started: E.game.started };
+  // ③ 点开始（真实开局）→ 静默 POST 1 次人次；本地数字随之 +1（plays/today/players）
+  $('btn-start').click(); await sleep(1600);
+  out.afterStart = { started: E.game.started, state: E.lb.plays(), startHidden: $('start').classList.contains('hidden') };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+LB_PLAYS_B = LB_DIAG_FN + r"""(async () => {
+  const $ = (id) => document.getElementById(id), E = window.__evo, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const ov = (a, b) => { const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return (x > 1 && y > 1) ? [+x.toFixed(1), +y.toFixed(1)] : null; };
+  // 模拟结算 → 结算面板 → 排行榜（头部应显示同一行人次）
+  E.player.eaten = 6; E.player.bestCombo = 4; E.evolve(); await sleep(320);
+  E.player.score = 3210; await sleep(160);
+  E.showOver(); await sleep(1100);
+  $('btn-lb-over').click(); await sleep(1000);
+  const scanBoard = () => { const el = $('lb-plays'), r = el.getBoundingClientRect(), pn = document.querySelector('.lb-panel').getBoundingClientRect();
+    return { text: el.textContent, hidden: el.classList.contains('hidden'), display: getComputedStyle(el).display,
+      rect: [+r.x.toFixed(1), +r.y.toFixed(1), +r.width.toFixed(1), +r.height.toFixed(1)],
+      inPanel: r.x >= pn.x - 0.5 && r.y >= pn.y - 0.5 && r.right <= pn.right + 0.5 && r.bottom <= pn.bottom + 0.5,
+      overlapHead: ov(r, document.querySelector('.lb-head').getBoundingClientRect()),
+      overlapTabs: ov(r, document.querySelector('.lb-tabs').getBoundingClientRect()),
+      overlapMeta: ov(r, document.querySelector('.lb-meta').getBoundingClientRect()),
+      panelInView: pn.x >= -0.5 && pn.y >= -0.5 && pn.right <= innerWidth + 0.5 && pn.bottom <= innerHeight + 0.5,
+      scrollW: document.documentElement.scrollWidth, vw: innerWidth }; };
+  out.board = scanBoard();
+  out.diag = __lbDiag();
+  out.stateBoard = E.lb.plays();
+  // ④ 刷新按钮：同时刷新排行榜与人次（mock 端 play_gets 再 +1）
+  $('lb-refresh').click(); await sleep(1000);
+  out.afterRefresh = { plays: scanBoard(), state: E.lb.plays(), rows: document.querySelectorAll('#lb-body tr').length };
+  $('lb-close').click(); await sleep(200);
+  out.closed = $('lb').classList.contains('hidden');
+  // ⑤ 「再来一次」也是真正开始一局 → 再 POST 1 次（同 id：后端幂等，不重复计数）
+  $('btn-again').click(); await sleep(1600);
+  out.again = { started: E.game.started, overHidden: $('over').classList.contains('hidden'), state: E.lb.plays() };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+
 async def lb_ui(base_index, root_url):
-    """LB-002 / LB-003：mock 排行榜 API + 真实页面，验证首次登记→昵称→开局→结算 POST→排行榜（得分/体长/刷新/关闭/改名）
+    """LB-002 / LB-003 / LB-004：mock 排行榜 + 人次 API + 真实页面，验证首次登记→昵称→开局→结算 POST→排行榜（得分/体长/刷新/关闭/改名）
     以及 API 不可达时的离线回退（本机榜 + “离线”标注 + 零报错）。桌面 1280×800 与手机 390×844 各跑一轮。"""
     import urllib.parse
     from lb_mock import LbMock
 
-    out = {"probe": "lb_ui", "login": {}, "offline": {}, "errors": []}
+    out = {"probe": "lb_ui", "login": {}, "offline": {}, "plays": {}, "errors": []}
     for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
         mock = LbMock(seed=True)
         mock.start()
@@ -1761,6 +1833,36 @@ async def lb_ui(base_index, root_url):
         out["offline"][dev] = rec
         if rec.get("errors"):
             out["errors"] += [f"offline/{dev}: {x}" for x in rec["errors"][:4]]
+
+    # LB-004：游玩人次（开始页底部一行 + 开局 POST + 排行榜头部 + 刷新 + 再来一次）
+    for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+        mock = LbMock(seed=True)
+        mock.start()
+        b = Browser(w, h, f"lb4-plays-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            url = base_index + "?q=high&lb=" + urllib.parse.quote(mock.url, safe="")
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["playGetsAtLoad"] = mock.play_gets
+            rec["a"] = await b.ev(LB_PLAYS_A)
+            rec["playGetsBeforeB"] = mock.play_gets
+            rec["b"] = await b.ev(LB_PLAYS_B)
+            rec["playGetsAfterB"] = mock.play_gets
+            rec["playPosts"] = [p["body"] for p in mock.play_posts]
+            rec["mockPlays"] = dict(mock.plays)
+            rec["mockPlaysUrl"] = mock.plays_url
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+            mock.stop()
+        out["plays"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"plays/{dev}: {x}" for x in rec["errors"][:4]]
     return out
 
 

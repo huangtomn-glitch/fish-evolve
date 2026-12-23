@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""LB-002/LB-003 用的本地 mock 排行榜 API（纯标准库；仅测试与截图用，不参与线上）。
+"""LB-002/LB-003/LB-004 用的本地 mock 排行榜 + 游玩人次 API（纯标准库；仅测试与截图用，不参与线上）。
 
-行为与 duel_server 的 /fish-evolve/api/leaderboard 对齐（GET/POST/OPTIONS + CORS），数据在内存里：
-  GET  -> {ok, entries(按 score 前 50), byLen(按 len 前 50), total, ts, you?}
-  POST -> 按 id 去重只留更高分；返回 {ok, updated, entry, rank, total}
+行为与 duel_server 的 /fish-evolve/api/{leaderboard,plays} 对齐（GET/POST/OPTIONS + CORS），数据在内存里：
+  GET  leaderboard -> {ok, entries(按 score 前 50), byLen(按 len 前 50), total, ts, you?}
+  POST leaderboard -> 按 id 去重只留更高分；返回 {ok, updated, entry, rank, total}
+  GET  plays       -> {ok, plays, today, players, days, ts}（样例 12,480 / 56 / 3,421 / 142）
+  POST plays {id?} -> 同 id 当天只计一次（匿名每次计 1）；返回 {ok, plays, today, players, days, counted, ts}
 自带 6 条样例数据；记录收到的 POST（供前端探针断言）。可当脚本直接跑：
   python3 tests/lb_mock.py --port 8965 [--seed 0]
 """
@@ -16,6 +18,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 CORS = (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
         ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"))
 
+PLAYS_PATH = "/fish-evolve/api/plays"
+PLAYS_SEED = {"plays": 12480, "today": 56, "players": 3421, "days": 142}
+
 SAMPLE = [
     {"id": "sample-0001", "name": "深海旅人#0412", "score": 24680, "stage": 9, "stageName": "阶段2 · 中型鱼", "fish": "翱翔蓑鲉", "len": 3.94, "bestCombo": 9, "ts": 1797900001},
     {"id": "sample-0002", "name": "珊瑚游侠#7788", "score": 18240, "stage": 7, "stageName": "阶段2 · 中型鱼", "fish": "花斑拟鳞鲀", "len": 3.02, "bestCombo": 7, "ts": 1797900002},
@@ -27,7 +32,7 @@ SAMPLE = [
 
 
 class LbMock:
-    def __init__(self, seed=True, port=0):
+    def __init__(self, seed=True, port=0, plays_seed=None):
         self.entries = [dict(e) for e in SAMPLE] if seed else []
         self.posts = []
         self.lock = threading.Lock()
@@ -35,6 +40,16 @@ class LbMock:
         self.srv = None
         self.port = port
         self._t = None
+        # ---- 游玩人次（与排行榜完全独立的内存计数）----
+        if plays_seed is not None:
+            self.plays = dict(plays_seed)
+        elif seed:
+            self.plays = dict(PLAYS_SEED)
+        else:
+            self.plays = {"plays": 0, "today": 0, "players": 0, "days": 0}
+        self.play_ids = set()       # 当天已计过人次的 id
+        self.play_posts = []        # 收到的 POST /plays 请求体
+        self.play_gets = 0          # 收到的 GET /plays 次数
 
     # ---- 数据（与线上 API 同一套排序/名次口径）----
     def _sorted(self, key):
@@ -82,6 +97,35 @@ class LbMock:
             self.posts.append({"body": dict(body), "updated": updated})
             return 200, {"ok": True, "updated": updated, "entry": dict(cur), "rank": self._rank(cur), "total": len(self.entries)}
 
+    # ---- 游玩人次（与线上 API 同一口径：plays/today/players/days；同 id 同天只计一次）----
+    def get_plays(self):
+        with self.lock:
+            self.play_gets += 1
+            return dict({"ok": True}, **self.plays, ts=int(time.time()))
+
+    def post_plays(self, body):
+        pid = body.get("id")
+        if pid is None or pid == "":
+            pid = ""
+        elif not isinstance(pid, str) or len(pid) < 6 or len(pid) > 64:
+            return 400, {"ok": False, "error": "id 不合法"}
+        with self.lock:
+            self.play_posts.append({"body": dict(body)})
+            counted = False
+            if pid:
+                if pid not in self.play_ids:
+                    self.play_ids.add(pid)
+                    counted = True
+            else:
+                counted = True
+            if counted:
+                self.plays["plays"] += 1
+                self.plays["today"] += 1
+                if pid:
+                    self.plays["players"] += 1
+                self.plays["days"] = max(1, self.plays["days"])
+            return 200, dict({"ok": True}, **self.plays, counted=counted, ts=int(time.time()))
+
     # ---- HTTP ----
     def start(self):
         mock = self
@@ -113,6 +157,8 @@ class LbMock:
 
             def do_GET(self):
                 mock.requests.append(("GET", self.path))
+                if self.path.split("?")[0] == PLAYS_PATH:
+                    return self._send(200, mock.get_plays())
                 pid = ""
                 if "id=" in self.path:
                     pid = self.path.split("id=", 1)[1].split("&", 1)[0]
@@ -125,6 +171,9 @@ class LbMock:
                 except Exception:
                     return self._send(400, {"ok": False, "error": "bad json"})
                 mock.requests.append(("POST", self.path))
+                if self.path.split("?")[0] == PLAYS_PATH:
+                    code, data = mock.post_plays(body if isinstance(body, dict) else {})
+                    return self._send(code, data)
                 code, data = mock.post(body)
                 self._send(code, data)
 
@@ -138,6 +187,10 @@ class LbMock:
     @property
     def url(self):
         return f"http://127.0.0.1:{self.port}/fish-evolve/api/leaderboard"
+
+    @property
+    def plays_url(self):
+        return f"http://127.0.0.1:{self.port}{PLAYS_PATH}"
 
     def stop(self):
         if self.srv:
