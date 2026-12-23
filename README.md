@@ -1116,3 +1116,40 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - `python3 tests/run_tests.py --fast --no-shots`：**30/30 PASS**（443.0s；零 console/page 报错；WORLD-008 215.3s + WORLD-009 53.2s + WORLD-010 108.5s，其余 27 项同基线）。探针两次会话（桌面/手机）`errors=[]`、`window.__errs=[]`。
 - 截图（`shots2/`，gitignore 本地）：`ctrl1_big_turn.png`（2×2：stage 20/26 直行 vs 按住 w+↺ 1.65s 后）、`ctrl1_big_turn_s{20,26}_{before,after}.png`、`ctrl1_big_turn_base.png`（v6.6 基线同操作对照，yaw 几乎没变）、`ctrl1_big_turn_base_s{20,26}_{before,turn}.png`；数据 `shots2/ctrl1_probe_{before,after}.{json,md}`。
 - 文件：`main.js`、`min/main.js`、`tools/ctrl1_probe.py`、`tools/ctrl1_probe_js.js`、`README.md`、`tests/report*.{md,json}`。
+
+## v6.8 / cam1：跟随视角相机跟头（分支 fish/cam1）
+
+> 背景：用户反馈「小鱼原地转动了，视角怎么不动？」。`tools/cam1_probe.py` + `tools/cam1_probe_js.js` 在真实页面（headless Chrome + ANGLE Metal；桌面 1280×800 `?q=high`、手机 390×844 `?q=medium`）用真实 `KeyboardEvent` / `PointerEvent`（右键拖拽、双指触摸、`#move-pad` 六键）驱动，逐帧**解卷绕累加** yaw / cam.yaw / 相机几何 azimuth，按 `game.time` 计时。只改 `main.js` 的相机跟随（+ `min/main.js`）；不改玩法 / 模型 / UI 布局 / 碰撞。
+
+### 1) 原因（基线实测）
+- **小鱼跟随阻尼太慢**：旧的 `followK` 小鱼只有 3.2/s，而 ctrl1 后小鱼 ↺ 角速度 5.8 rad/s → 稳态滞后 ω/K≈1.5 rad（≈86°），按住 ↺ 1.0s 鱼转 5.61 rad、相机只转 4.10 rad（比例 **0.73**，贴 0.7 下限），画面里鱼一直在侧前方打转，看起来就是「视角不动 / 看不到前方」。
+- **`r/f` 俯仰键冻结方位跟随**：`r/f` 也写 `cam.manualT = T` → 调一下俯仰后 1.2s 内不跟方位。实测「按 r 后立刻按 ↺ 1.0s」：鱼转 5.80 rad、**ΔcamYaw=0（相机完全不动）** —— 与用户描述一致。
+- **拖拽保留太短**：松手 1.2s 就被拉回（2s 内漂移 0.85 rad，不满足「2s 内不被抢」）。
+- **手势按住不动**：只靠 pointermove 刷新 `manualT`，停住超过阈值后会被跟走。
+
+### 2) 改动（`main.js`）
+- **跟头阻尼**：`followK = 6.0 − 1.0·sizeK`（≤5m 6.0/s → ≥10m 5.0/s，大个体稍慢）；`cam.yaw += d·(1−e^(−dt·followK))`（指数阻尼、帧率无关，Euler `d·dt·K` 去掉）；目标 `cam.yaw = player.yaw − π/2`（鱼尾正后方、看向鱼头）→ ΔcamYaw 与 Δyaw **同向**，与拖拽方位约定一致（鱼右转 ↔ 右拖同向，不转反）。↺/↻ 原地转向、▲+↺ 游动转向、鼠标/触摸游动都走同一条跟随。
+- **自由视角保留 `CAM_FREE_HOLD = 2.0s`**：`camDrag`（右键/Shift 拖拽）或双指手势（`touches.size ≥ 2`）**进行中永不跟**（按住不动也不会被抢）；松手后 2s 内保持自由视角，之后按上面的阻尼**自动渐回**鱼尾后方；固定视角（🎥 固定 / orbit）不跟。
+- **`r/f` 只调俯仰**，不再写 `manualT`（俯仰不受跟随影响，之前会连带冻结方位 2s）。
+- **锁定目标**不做特殊分支：鱼头朝目标游，镜头在鱼尾后方自然看着目标（实测相机视线与「注视点→目标」夹角 0.04–0.06 rad，18m 目标 1.5s 追近到 9.5–12.6m）。
+
+### 3) 实测（真实按键 / 触摸；原始数据 `shots2/cam1_probe_{before,after}.json|md`）
+
+| stage | 测试（1.0s） | 基线 Δyaw / Δcam（Δcam/Δyaw） | 改后 Δyaw / Δcam（Δcam/Δyaw） | 基线 按住最大滞后 → 改后 (rad) | 基线 松手追平 → 改后 (s) |
+|---|---|---|---|---|---|
+| 0（1.6m） | 只按 ↺ | 5.61 / 4.10（73%） | 5.62 / 4.79（**85%**） | 1.50 → **0.83** | 0.78 → **0.37** |
+| 0 | 只按 ↻ | −5.69 / −4.14（73%） | −5.71 / −4.84（**85%**） | 1.51 → **0.83** | 0.77 → **0.35** |
+| 0 | ▲+↺ | 5.50 / 3.96（72%） | 5.52 / 4.64（**84%**） | 1.49 → **0.83** | 0.75 → **0.35** |
+| 20（10.12m） | 只按 ↺ | 2.59 / 2.22（86%） | 2.55 / 2.10（**83%**） | 0.42 → 0.49 | 0.27 → 0.32 |
+| 20 | 只按 ↻ | −2.50 / −2.12（85%） | −2.50 / −2.06（**82%**） | 0.43 → 0.48 | 0.25 → 0.28 |
+| 20 | ▲+↺ | 2.59 / 2.22（86%） | 2.50 / 2.05（**82%**） | 0.42 → 0.49 | 0.25 → 0.30 |
+
+- 全部 **同向**（ΔcamYaw 与 Δyaw 同号），几何 azimuth（由 `camera.position` 相对注视点反算）与 cam.yaw 一致；比例改后 0.80–0.86 都落在 0.7–1.1。stage 20 略慢 0.07 rad / 0.05s 是 5.0/s 指数阻尼 vs 旧 Euler 同 K 的差分差 + 跑间噪声，仍在验收内。
+- **拖拽自由视角**（真实右键 pointerdown/move/up，8×18px）：拖拽中 Δcam −0.86 = 期望 −0.86（不被抢）；松手 **2s 内漂移 0**（基线 0.85 rad，1.2s 起被拉回）；约 2.0s 起渐回、追平 lag 0.11。固定视角（orbit）按 ↺ 0.6s：ΔcamYaw = 0（不抢），切回跟随 0.70s 追平。
+- **按 r 调俯仰（+0.07）后立刻按 ↺ 1.0s**：基线 ΔcamYaw=0（0%）→ 改后 4.91 rad（86%，stage 0）/ 2.11 rad（80%，stage 20），同向。
+- **手机 390×844**（`#move-pad` pointer 长按）：stage 0 ↺ 85%、↻ 85%、▲+↺ 85%；stage 20 ↺ 81%、↻ 83%、▲+↺ 83%；六键各自生效（↺ +2.14 rad / ↻ −2.33 rad / ▲ dx +1.66m / ▼ −1.99m / 升 +1.77m / 降 −1.77m）；**双指拖拽** Δcam −0.81、2s 内漂移 0、2.45s 渐回。
+- **零报错**：桌面/手机两会话 `errors=[]`、`window.__errs=[]`；截图 `shots2/cam1_turn.png`（2×2：stage 0 / 20 直行 vs 按住 ↺ 1.0s 后；stage 0 Δyaw 5.60 / Δcam 4.77，stage 20 2.53 / 2.05，前后帧全幅差异显著）。
+
+### 4) 验收与文件
+- `python3 tests/run_tests.py --fast`：**33/33 PASS**（494.0s，0 FAIL / 0 KNOWN_FAIL / 0 SKIP；含 WORLD-008/009/010 与 lb1 三条；报告 `tests/report.{md,json}`）。
+- 文件：`main.js`、`min/main.js`、`tools/cam1_probe.py`、`tools/cam1_probe_js.js`、`README.md`、`tests/report*.{md,json}`（`shots2/` 为 gitignore 本地数据）。

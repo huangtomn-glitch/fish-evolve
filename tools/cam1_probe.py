@@ -201,10 +201,12 @@ async def run_shots(base, tag):
         for st in (0, 20):
             await b.ev("window.__cam1ShotsCfg = " + json.dumps({"stage": st}))
             r1 = await b.ev(shots_js_setup)
+            print("shots setup stage%d: %s" % (st, r1), flush=True)
             await asyncio.sleep(0.4)
             s1 = await b.call("Page.captureScreenshot", format="png")
             imgs.append(("stage%d before" % st, s1["data"]))
             r2 = await b.ev(shots_js_turn)
+            print("shots turn  stage%d: %s" % (st, r2), flush=True)
             await asyncio.sleep(0.25)
             s2 = await b.call("Page.captureScreenshot", format="png")
             imgs.append(("stage%d after ↺ 1.0s  %s" % (st, r2), s2["data"]))
@@ -244,6 +246,7 @@ def main():
     ap.add_argument("--desktop-only", action="store_true")
     ap.add_argument("--mobile-only", action="store_true")
     ap.add_argument("--shots", action="store_true")
+    ap.add_argument("--shots-only", action="store_true")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     out = a.out or os.path.join(ROOT, "shots2", "cam1_probe_%s.json" % a.tag)
@@ -254,8 +257,10 @@ def main():
     mstages = [int(x) for x in a.mobile_stages.split(",") if x.strip() != ""]
     data = {"tag": a.tag, "stages": [], "mobile": None, "sessions": []}
     try:
-        if a.shots:
+        if a.shots or a.shots_only:
             asyncio.run(run_shots(base, a.tag))
+        if a.shots_only:
+            return
         if not a.mobile_only:
             cfg = {"stages": stages, "mobile": False}
             print("desktop session start (stages=%s)..." % stages, flush=True)
