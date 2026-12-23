@@ -1289,3 +1289,59 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - 合并 `main`（c983578）进 `fish/c6`：冲突在 `min/{env,main}.js`（已用 `sh tools/minify.sh` 重新生成）、`tests/probes.py`（保留 c6 的 `c6_mesh` 探针同时并入 LB 的 `lb_ui` 探针，`PROBES` 同时注册 `lb_ui` 与 `c6_mesh`）、`tests/report*.{md,json}`（测试后重新生成归档）；`env.js` 自动合并保留 r8 的 `addBlade`/`ribbonGeo`/`spongeGeo` 等几何升级。
 - 修 WORLD-008 的 77/80：`env.js` 的 8 根 cover 礁石塔把 `covers.push` / `solids.push`（cover 圆柱）与 `rockSlots.covers.push({... solid: solids.length-1})` 从 `pushHard` 之后提前到 `if/else` 之后、`addFan`/`pushHard` 之前 —— cover 槽位索引 < envcoral 索引，`rockSlots.covers[i].solid` 不再指向没有 `layers` 的 envcoral 柱。
 - 合并后复测：`WORLD-008` / `WORLD-010` / `WORLD-011` 全 PASS（单独跑 212s / 128s / 516s）；全量 `tests/run_tests.py --fast` **34/34 PASS**（1030.4s，零 console/page 报错；README 上节「31/31」为合并 main 前的 c6 口径）。报告归档 `tests/report_fast.{md,json}`。
+
+
+## A 组（fish/gp1）：道具与动态事件 —— 只增不改地拓展每局变数
+
+> 一切既有数值/碰撞/模型不动：护盾 6s / 狂暴 6s / 珍珠 +40 保留；34 种鱼、5 海区、碰撞圆柱、刷鱼节奏、隐蔽/海域解锁、排行榜全部原样。以下都是**新增层**。
+
+### 1) 新道具（漂浮拾取，池化 sprite，活跃上限桌面 8 / 手机 5 ≤ 12）
+
+| 类型 | 图标/颜色 | 时长 | 效果（参数） |
+|---|---|---|---|
+| `ink` 墨汁隐身 | 🦑 紫 `#b08cff` | 3.5s | 掠食者探测距离 **×0.25**（`senseK`）；玩家鱼体全部材质 `opacity≤0.30` 半透明；**不耗体力**；**不与隐蔽叠加**（`senseK = min(隐蔽 detectK, 0.25)`，拾取时自动收起隐蔽）；到期/换体还原材质并 toast「🦑 墨汁隐身结束」 |
+| `magnet` 磁力珠 | 🧲 珊瑚红 `#ff6f61` | 6s | **12m** 内 `fl ≤ preyThr()` 的可吃小鱼不再逃/折返，以 `0.55×` 巡游速被 `steerLane(1.7 m/s)` 拉向玩家；贴嘴即吞 → 一次连吞多条（combo 自然累加） |
+| `vital` 活力气泡 | 🫧 薄荷绿 `#7dffb0` | 6s | 冲刺**不耗体力**（`stamina < 15` 也允许）+ 冷却 **1.8→0.9s**；到期恢复原规则 |
+| `power` 巨力珠 | 💪 橙 `#ff9f1c` | 5s | `preyThr = max(原阈值, len×1.45)`：可吞 **1.45× 体长**的鱼（弱化狂暴；狂暴 ×1.6 仍优先；两者**不叠加**） |
+
+- 自然刷新：`game.pickupT` 8–13s 一次（沿用旧节奏），`PICKUP_TYPES = shield, frenzy, pearl, ink, magnet, vital, power` 等概率；`spawnPickup()` 达到 `PICKUP_MAX`（桌面 8 / 手机 5）时拒绝生成；过期(18s)/拾取后 sprite 进 `pickupPool` 复用（不 dispose，稳态 0 新材质）。
+- 新道具走 `applyPickupEff(type)`：计时 + toast 提示 + HUD；墨汁额外调用 `applyInkVisual()/restoreInkVisual()`（只动玩家鱼自己的材质；`makePlayerFish()` 在墨汁中换体会重新套用）。
+- HUD：`#hud-tl` 内 `#gp-buffs` 小图标行（**≤4 个**，`🦑 3.3s` 样式，按类型配色，与 `#buffs` 的 🛡/⚡ 分开、不增加浮层 → 不影响 HUD 重叠矩阵）。
+
+### 2) 动态事件（与既有「鱼群迁徙 / 鲨鱼巡游」并存的第二层随机事件）
+
+- 节奏：`DYN_GAP=[35,70]` 秒一个、`DYN_DUR=[12,20]` 秒、**同时至多 1 个**；触发前 `DYN_WARN_LEAD=2s` 预警 toast（掠食者潮 `DYN_TIDE_LEAD=6s`：**「⚠ 掠食者潮来了」**）；`dyn.phase = idle → warn → active → idle`，结束时 `nextT = rand(35,70)`。
+- 兼容：既有自动化把 `game.eventT=1e9` 静默随机事件时，动态事件的**自动排程**一并暂停（`updateDynEvents` 里 `game.eventT > 1e8` 直接 return）；`__evo.gp.forceDyn/schedule` 仍可手动触发。
+
+| 事件 | 内容 | 参数 |
+|---|---|---|
+| 鱼群风暴 `storm` | 玩家附近（核心/最近可进海域内 8–13m）刷 **30–50** 条可吃小鱼（**手机 24–34**）绕中心 `STORM_R=7.2m`（±1.6/2.4）转圈：`_storm={cx,cz,cy,r,a,w}`，AI 里切向追点（`w=0.5–0.85 rad/s` 随机方向/半径/高度），不追不逃，玩家靠近照常可吞 | toast `🌀 鱼群风暴！…`；到期清 `_storm` → 鱼群恢复普通猎物行为 |
+| 掠食者潮 `tide` | 玩家 **20–30m** 外随机方位刷 **3 只**掠食者（`spawnPredator()` 同款体型 1.16–1.72×，朝玩家游来），标 `_tide`；距离上限 `tideMax = clamp(view.halfW + 24, 20.5, 30)`（手机窄视口回收半径 `view.halfW+26` 较小 → 3 只都落在回收线内；桌面仍是 20–30m） | 6s 预警；toast `🦈 掠食者潮！3 只掠食者正在逼近…` |
+| 洋流 `current` | 随机方向单位向量 `cur={x,z}`；`updatePlayer` 里持续推力 `CUR_FORCE=6 m/s²`；速度上限 ×`curFactor = 1 + 0.38·cosθ` → **顺流最高 ×1.38 / 逆流最低 ×0.62**；小地图右上角 `#cur-arrow` 显示随镜头旋转的箭头 + 剩余秒数 | toast `🌊 洋流来了！…`；到期 toast「🌊 洋流消退了」 |
+| 宝箱 `chest` | 沉船区优先（距玩家 ≤45m）/ 否则最近可进海域，在玩家 8–13m 处生成宝箱（木箱+金箍+可开盖 **r=1.45m ≈ 3m 宽静态重物**，复用同一 Group 与柔光 sprite）；生成时按沙面高度判断石头、箱体四周留 3.6m 空圈（`dynPushOutSolids`）；靠近到 `r + 0.3×len` 被挡在外侧并**碰触开启** | 开启：**+400–1200 分**、**+1 经验（35% 再 +1）**、气泡 26 + 金光粒子 18 + 飘字 + jackpot，盖子在 ~0.4s 翻开 1.15rad，2.6s 后沉沙；到期未开则消失 |
+
+- 额外细节：`dynPickZone()` 取最近可进海域（`wreck` 在 45m 内优先）→「沉船区/随区」；`dynNearPoint()` 在玩家位于海域外时仍以玩家为中心（不会把鱼群刷在 60m 外被回收）。
+
+### 3) 冲刺撞击（GP-003）
+
+- `updateFishAI` 每帧：`player.dashT > 0` 且 `player.len < fl ≤ 2.2×player.len` 且 `d < 0.45×(player.len + fl)` → `f._stunT = 1.8`、`_stunCd=0.8`、清 `_chasing/_counterT/_alertT/_searchT/_hunt`，气泡 + 飘字「眩晕!」+ 节流 toast「💥 撞晕了XX！眩晕 1.8 秒」。
+- 眩晕分支：`baseSpeed=0, dash=0`（鱼在 `fish.js` 里以 ≤12 m/s² 平滑减速到 0）→ **停追/僵住/不反击**，`_stunT≤0` 后 `_restT=max(_restT,0.5)` 再恢复巡逻；眩晕中若 `fl ≤ preyThr()`（巨力珠/狂暴）且贴嘴 → 可被吞。
+- 不触发：小鱼（`fl ≤ player.len`）、`>2.2×` 的大鱼（仍走原来的「反击」逻辑）、礁石（完全不碰 `solids` 碰撞代码）。既有「冲刺撞到正在追你的掠食者 → 它被激怒反击」的判定在眩晕期被跳过。
+
+### 4) 测试（`tests/suite.json` 新增 3 条，均 `fast=true`，runner=`probe`，probe=`gp1`）
+
+- `tests/probes.py::gp1`：桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium` 各一轮（顺序 pickups → events → stun，`__evo.gp.*` 调试接口 + 直接改 `player/game` 计时器，不依赖长时间等待）。
+- **GP-001** 道具：四种新道具拾取生效与计时递减；墨汁 `senseK=0.25`/`opacity≤0.3`/体力不降/开隐蔽后仍 0.25/到期恢复；磁力珠 7m 鱼被吸近 >1m 不逃 + 连吞 3 条 combo×3；活力气泡 8 体力平时冲不动、气泡下冲刺 stamina 不变且 `dashCd=0.9`、到期 1.8/耗 25；巨力珠 `preyThr/len` 0.92→1.45 且 1.3× 鱼变可吃；`#gp-buffs` 4 个带秒数图标在 `#hud-tl` 内、清空后为 0；连发 20 次 `spawnPickup` 只成 8（桌面）/5（手机）。
+- **GP-002** 事件：参数常量（35–70 / 12–20 / 2s / 6s / 4 类）；`nextT→0` 进入 warn（lead 2 或 6、toast 显示）→ `schedule` 进入 active；风暴条数（30–50 / 20–34）全部可吃、半径 4.5–11m、`_storm.a` 推进且鱼位移 >0.2m、到期清空且 nextT 回 35–70；掠食者潮 made=3、距离 16–34m、均比玩家大、toast 含「掠食者潮」；强制切事件只保留 1 个；洋流 `curFactor` 1.38/0.62/1、静置漂移沿流向 >0.2m、箭头 `show`+rotate+秒数、到期隐藏；宝箱贴沙 Δ0.12m、r=1.45、碰触开启 +400–1200 分 +≥1 经验、玩家被推到 1.45m 外、盖子 `lid<-0.3`、到期 active=false。
+- **GP-003** 冲刺撞击：1.5× 掠食者 + `E.dash()` → `stunT∈[1.0,1.8]`、chasing=false；约 1s 后仍眩晕（baseSpeed=0、speed<0.5、AI=IDLE、counterT=0）；到期恢复 restT>0；0.5× 小猎物不眩晕且被吃；2.5× 大掠食者 `stunN=0`；冲刺撞最近礁石柱 stun=0、间隙 ≥-0.05m、solids/covers 数不变；零报错。
+- 结果：`python3 tests/run_tests.py --fast` → **37/37 PASS**（旧 34 + GP-001/002/003；1144.6s，零 console/page 报错；归档见 `tests/report_fast.{md,json}`）。
+- 截图（`~/agent-lab/fuyu-qingting/tools/shot.py`，shots2 不入库）：`shots2/gp1_pickups.png`（桌面 1440×900：4 枚新道具漂浮 + HUD 🧲/🫧 图标）、`shots2/gp1_storm.png`（鱼群风暴 49 条绕圈 + toast）、`shots2/gp1_mobile_current.png`（手机 390×844：洋流箭头 + 3 个 buff 图标）。
+
+### 5) 调试接口 `__evo.gp`
+
+`state()`（inkT/magnetT/vitalT/powerT/dashCd/stamina/preyThr/thrK/senseK/sense/inkOpacity/inkMats）、`dyn()`（phase/type/t/dur/lead/nextT/cur/data/chest/storm/tide）、`setNext(s)`、`schedule(type, lead)`、`forceDyn(type)`、`endDyn()`、`setDynT(s)`、`chest()`、`stormFish()`、`stun()`、`curFactor(dx,dz)`、`spawnPickup(type)`、`applyPickupEff(type)`、`clearPickups()`、常量 `PICKUPS/PICKUP_TYPES/PICKUP_MAX/DYN_GAP/DYN_DUR/stunT/stunK/magnetR/inkK/curK/curForce`。
+
+### 6) 文件与兼容性
+
+- 修改：`main.js`（新道具/事件/冲刺撞击/HUD 更新/`__evo.gp`；`preyThr()` 仅在 `powerT>0` 时分支，平时返回值逐位不变）、`index.html`（`#gp-buffs`、`#cur-arrow` 及其 CSS）、`min/main.js`（`sh tools/minify.sh` 重新生成，其余 min 未变）、`tests/probes.py`（新增 `gp1` 探针）、`tests/run_tests.py`（`_gp_eval_pickups/_gp_eval_events/_gp_eval_stun` + `_probe_eval` 三个 section）、`tests/suite.json`（GP-001/002/003）、`tests/report_fast.*`、`README.md`。
+- 既有测试适配：无（`eventT=1e9` 静默约定同时冻结动态事件自动排程 → f1/j1/n1/cam1/ctrl1 等置静默的用例不受随机事件干扰；`#buffs` 结构未变，`#gp-buffs` 默认空高 0 → HUD 矩阵/LB 探针的 0 重叠结论不变）。
