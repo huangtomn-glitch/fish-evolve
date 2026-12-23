@@ -377,6 +377,7 @@ window.DSF = window.DSF || {};
   const view = { halfW: 16, halfH: 10 };
   // 360° 环绕镜头：yaw=水平绕玩家，pitch=俯仰，dist=距离；右键/双指拖动可转视角，鱼游动时镜头缓慢跟到鱼尾后方
   const cam = { yaw: 0, pitch: 0.26, dist: 19, lx: 0, ly: 1.2, lz: 0, manualT: -9, mode: 'follow', foX: 0, foY: 0, foZ: 0, fitM: 0 };   // follow=鱼尾后方的第三人称视角；orbit=固定方位环绕
+  const CAM_FREE_HOLD = 2.0;   // cam1：自由拖拽视角的保留时长——拖拽进行中 + 松手后 2s 内不抢视角，之后自动渐回鱼尾后方
   // 自适应取景（第三人称追尾）：不再用固定距离——按玩家鱼体高（glb bbox.y × scale，或程序化 parts.H × scale）/体长与当前 FOV 反解相机距离，
   // 使鱼包围盒占屏幕高度 ≈ frac，并把注视点抬到鱼上方使包围盒整体落在屏幕下 1/3（顶边 ≥ topY 屏高），不挡画面中心。
   // ctrl1：frac 随体长 5m→10m 从 0.25 抬到 0.31（大个体更近更清楚），maxDist 46→42；被 maxDist 夹住时重解抬升，底边留 3% 不出屏、仍在下 2/3（高身型鱼保留 46m）。
@@ -1275,8 +1276,8 @@ window.DSF = window.DSF || {};
     else if (k === '=' || k === '+') setUserDist(cam.userDist * 0.88);
     else if (k === '-') setUserDist(cam.userDist / 0.88);
     else if (k === 'c') { setCamMode(cam.mode === 'follow' ? 'orbit' : 'follow'); }
-    else if (k === 'r') { cam.pitch = clamp(cam.pitch + 0.07, -0.25, 1.05); cam.manualT = T; }
-    else if (k === 'f') { cam.pitch = clamp(cam.pitch - 0.07, -0.25, 1.05); cam.manualT = T; }
+    else if (k === 'r') { cam.pitch = clamp(cam.pitch + 0.07, -0.25, 1.05); }
+    else if (k === 'f') { cam.pitch = clamp(cam.pitch - 0.07, -0.25, 1.05); }   // cam1：只调俯仰、不再触发 manualT（否则会连带暂停方位跟随 2s）
     else if (k === 'm') toggleMute();
     else if (k === 'h') { if (game.started) setStealth(!player.stealth); }
   });
@@ -2938,11 +2939,14 @@ window.DSF = window.DSF || {};
       const k = Math.min(1, dt * 4.5);
       const tx = player.x, ty = player.y, tz = player.z;   // 锚点=鱼心（取景抬升由 cam.fo* 负责；刷鱼/视口换算仍用锚点）
       cam.lx += (tx - cam.lx) * k; cam.ly += (ty - cam.ly) * k; cam.lz += (tz - cam.lz) * k;
-      if (cam.mode === 'follow' && game.started && player.alive && T - cam.manualT > 1.2) {
-        const want = (player.yaw || 0) - Math.PI / 2;          // 镜头摆在鱼尾正后方，看向鱼头方向
+      // cam1：跟随视角（follow）相机方位始终跟着鱼头走（含 ↺/↻ 原地转向、▲+↺ 游动转向）——目标 cam.yaw = player.yaw − π/2（鱼尾正后方，看向鱼头）；
+      //   指数阻尼 6.0/s（小鱼）→ 5.0/s（≥10m 大个体稍慢，帧率无关）；拖拽/双指手势进行中 + 松手后 CAM_FREE_HOLD(2s) 内保持自由视角不抢，之后自动渐回；
+      //   锁定目标时不特殊处理：鱼头朝目标游，镜头在鱼尾后方自然看着目标。
+      if (cam.mode === 'follow' && game.started && player.alive && !camDrag && touches.size < 2 && T - cam.manualT > CAM_FREE_HOLD) {
+        const want = (player.yaw || 0) - Math.PI / 2;          // 镜头摆在鱼尾正后方，看向鱼头方向（与玩家 yaw 同向变化）
         let d = want - cam.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-        const followK = 3.2 + 1.8 * Math.max(0, Math.min(1, ((player.len || 2.5) - 5.0) / 5.0));   // ctrl1：大个体镜头追上更快（3.2→5.0/s），转向不显迟钝
-        cam.yaw += d * Math.min(1, dt * followK);
+        const followK = 6.0 - 1.0 * Math.max(0, Math.min(1, ((player.len || 2.5) - 5.0) / 5.0));   // 6.0（≤5m）→ 5.0/s（≥10m）
+        cam.yaw += d * (1 - Math.exp(-dt * followK));
       }
       if (game.evoZoomT > 0) {
         // 进化短促拉近：1 秒内按 sin 脉冲只缩 cam.userDist（不改 FOV、不抖屏、不扭曲），结束原样回弹
