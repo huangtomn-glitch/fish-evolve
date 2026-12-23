@@ -1041,3 +1041,40 @@ v5.2（w4+r2）实拍评审：r2 只换了 22 个实例，画面里最显眼的�
 - `python3 tests/run_tests.py --fast --no-shots`：**30/30 PASS**（440.8s；零 console/page 报错；WORLD-008 217.1s + WORLD-010 105.5s，其余 29 项同基线）。
 - fps（同机 headless，`E.measureFps(2500)`×3）：基线 `[10.7, 9.8, 10.1]`，c5 `[10.2, 14.3, 16.0]`（中位无下降；≤10% 要求满足）。
 - 文件：`zones.js`、`main.js`、`min/{zones,main}.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/report*.{md,json}`、`tools/c5_every_rock.py`、`tools/c5_every_rock_js.js`、`tools/c5_shots.py`、`README.md`；数据（shots2 gitignore，本地落盘）：`shots2/c5_every_rock.md`（+`.json`）、`shots2/c5_cam_back_{desktop,mobile}.png`（+`c5_cam_back.json`）。
+
+## v6.7 / lb1：无密码昵称登录 + 排行榜 API + 排行榜面板（分支 fish/lb1）
+
+> 需求：「增加一个用户登录，和排行榜，不用密码，只是登记排名。」只加登记/榜单：不改玩法/数值/画面/碰撞/模型，不恢复图鉴、不剧透进化路线。游戏仍只发 GitHub Pages；榜单数据走本机 `duel_server.py` 新端点（与 `/api/*` 账号体系完全独立），存 `~/agent-lab/word-duel/server/data/fish_leaderboard.json`。
+
+### 1) 后端 `duel_server.py`：`/fish-evolve/api/leaderboard`（不在本仓库，改完已重启服务）
+- `GET` → `{ok, entries[≤50 按 score], byLen[≤50 按 len], total, ts}`；可选 `?id=<pid>` 返回 `you:{rank, entry}`（不在前 50 也给名次）。每条 9 字段：`id,name,score,stage,stageName,fish,len,bestCombo,ts`。
+- `POST` JSON `{id,name,score,stage,stageName?,fish,len,bestCombo?}` → `{ok, updated, renamed, entry, rank, total}`：
+  - 校验/清洗：`id` 6–64 位 `[A-Za-z0-9_-]`；`name` 去 HTML 标签 / 尖括号 / 控制符 / 零宽与方向控制符、压缩空白后 1–16 字（超长按码点截断 16；空/纯符号 400）；`score` 0..2e9 整数、`stage` 0..200、`len` 0..10000（2 位小数）、`bestCombo` 0..100000、`fish/stageName` ≤24 字纯文本；坏 id/score/JSON → 400。
+  - 去重：同 id 只有**更高分**才整体覆盖（分数/阶段/鱼种/体长/连击）；同分/低分一律不改成绩（`updated:false`），只允许同步改名（`renamed:true`，服务端把 `<测试>` 当标签剥掉）。文件按分数最多留 500 条。
+  - 限流：每 IP 10 秒内 ≤5 次 POST（第 6 次 `429 {ok:false}` + `Retry-After`），GET 不限；IP 取 `client_ip()`（`X-Forwarded-For` 仅回环/反代来源采信）。
+  - CORS：`Access-Control-Allow-Origin: *`、`Allow-Methods: GET, POST, OPTIONS`、`Allow-Headers: Content-Type`、`Max-Age: 86400`；新增 `do_OPTIONS` 只对排行榜端点回 204 预检（其它路径保持 501）。
+  - 存储/并发：`threading.Lock` 串行化「读-改-写」+ `tempfile.mkstemp` 同目录临时文件 + `fsync` + `os.replace` 原子替换（0o644）；读时逐条 `lb_norm` 再过滤坏 id；文件损坏则改名 `.broken` 留档并从空榜重建。
+  - 不改原有 `GAMES` / 静态白名单 / `/api/*` / `/ws`；`python3 -m py_compile` 通过后 `launchctl kickstart -k gui/$(id -u)/com.owl.word-duel-server` 重启，本机 `127.0.0.1:8790` 与公网 `https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard` 均实测 POST 写入 + GET 读回（测试数据已删，文件现为空榜）。备份 `server/duel_server.py.bak.lb1.*`。
+
+### 2) 前端：昵称登记 + 游戏内昵称/榜位（`index.html`、`main.js`、`min/main.js`）
+- 首次打开开始页弹「深海登记」轻量卡（`.overlay` 不改 iOS 安全的无 backdrop-filter 方案）：昵称 1–16 字（前端同样去标签/控制符/零宽、按码点截断）、「🎲 随机一个」（深海旅人#1234 风格，不含有剧透风险的鱼名）、「进入深海」；确认后 `localStorage['fish_evo.player.v1'] = {id: crypto.randomUUID(), name}`，之后不再弹；「先随便看看」可跳过（不写 localStorage、下次再问）；空名有红字提示且不关卡片。输入时 `lbKeyGuard` 屏蔽 W/A/S/D/H 等游戏按键。
+- 游戏内右上 `#hud-me` 昵称胶囊（金色首字头像 + 昵称 + `#榜位`/`离线`/`未上榜`），点击弹同一张卡改名（标题「改个名字」/按钮「保存昵称」；保存后把本机最高分再报一次，同分服务端只改名）；`#btn-lb`「🏆 排行榜」在左下方向键正上方（`bottom:237px` 锚定，不压状态卡下方 toast/hint/隐蔽/锁区叠列；手机横屏 844×390 移到状态卡右侧）；开始页 CTA 下方与结算面板各有「🏆 排行榜」按钮。
+- 结算 `showOver()`：把本局（score/stage/stageName/fish/len/bestCombo）写入 `localStorage['fish_evo.history.v1']`（最近 20 局），并自动 POST（AbortController 6s 超时，失败静默）；`#o-rank` 显示「🏆 榜位 #N · 共 M 人 · 历史最高 X」/「📴 离线 · 成绩已保存到本机 · 历史最高 X」/「👤 未登记昵称 · 成绩只保存在本机」。
+- `#lock-info` top 46→88px 给昵称胶囊让位；HUD 重叠矩阵把 `hud-me` / `btn-lb` 纳入审计（390×844、360×640、844×390、1280×800 全部 0 重叠）。
+- API 基址：默认公网 `https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard`；`?lb=<url>` 或 `window.__LB_API` 可覆盖（自动化用）；页面在 127.0.0.1/localhost 打开时默认同源 `/fish-evolve/api/leaderboard`。
+- 调试句柄：`__evo.showOver`、`__evo.lb`（`state/open/close/refresh/setName/nameOpen/submit/record/hist/localEntries/cache/randomName`）。
+
+### 3) 排行榜面板（`#lb`）
+- 毛玻璃黑金沿用现有设计：kicker + 标题 + `↻` 刷新 + `✕` 关闭；tabs「得分榜 / 体长榜」（在线用后端 `entries`/`byLen`；离线用本机历史 + 上次成功缓存 `fish_evo.lb.cache.v1` 并在前端按 len 排序）；meta 行「✅ 已连接 · 共 N 人上榜 / 📴 离线 · 仅显示本机记录（/ 上次缓存）」+「我：昵称 · 最好 X 分 · 第 N 名（离线：离线仅本机）」。
+- 表格列：名次（前三 🥇🥈🥉）/昵称/得分/阶段/鱼名/体长/连击；表头吸顶、`.lb-scroll` 自身滚动（`max-height:min(52vh,430px)`）；手机 390 宽表格在容器内横向滚动（`cw 330 / sw 424`），页面 `scrollWidth` 不溢出；自己那行 `.me` 金色渐变 + 左侧金条 + 「你」标；空榜提示；✕ / 点遮罩 / Esc 关闭；点「刷新」转圈后重拉；加载失败静默回退、不抛错。
+- 昵称/鱼名全部 `textContent` 渲染（不拼 innerHTML），前后端双侧清洗防 XSS。
+
+### 4) 测试与验收
+- 新增 `tests/lb_api_check.py`（**LB-001**，runner `lb_api`，纯 stdlib，`--json`）：GET+CORS、OPTIONS 预检 204、POST→GET 9 字段读回、同 id 更高分覆盖 / 低分不覆盖 / 同分不覆盖 / 低分改名、`<b>Hi</b>+控制符+零宽+<script>` → `Hi alert(1)`、纯符号 400、超长截 16 字、坏 id/score/JSON 400、10 线程并发全 200 且文件仍是合法 JSON、10 条都在、无残留 tmp、同 IP 第 6 次 429+Retry-After、公网 funnel GET+POST+`GET?id` 读回 rank、结束时清理 `lbtest-*` 并复核（20/20 子项）。
+- 新增 `tests/lb_mock.py`（内存 mock API：GET/POST/OPTIONS+CORS、同套排序/名次、6 条样例、记录 POST/OPTIONS）与 `tests/probes.py::lb_ui`（`--fast` 共用一次执行，50.4s）：
+  - **LB-002** `lb_login`（桌面 1280×800 + 手机 390×844）：首次打开弹登记卡（视口内/无溢出/背后是开始页）→ 空名被拒（不关/不写 localStorage）→ `<b>深海测试员#2026</b>+零宽` 清洗后存 uuid+昵称、卡关闭 → 刷新页面不再弹且记住昵称 → 点开始：`#hud-me` 显示昵称、`#btn-lb` 可见、HUD 全块 0 重叠、`scrollWidth≤vw` → 点 `#hud-me` 弹改名卡并被 Esc 关闭 → 模拟结算（stage 2 / 4,321 分 / 连击 5）：`#o-rank`「榜位 #6 · 共 7 人 · 历史最高 4,321」，mock 恰收到 1 次 POST（id/name/score/stage/stageName/fish/len/bestCombo 全对）且浏览器确实发过 CORS OPTIONS 预检 → 排行榜 7 行（表头 7 列、首行 深海旅人#0412 24,680、me 行高亮在 index 5、状态 已连接·共 7 人、面板在视口内、0 重叠）→ 体长榜首行=星砂拾贝人#8899(4.2m)、me index 6 → 切回得分榜 → 刷新仍已连接（GET `?id=` 计数增加）→ ✕/Esc 关闭、游戏内 🏆 按钮重开；零 console/page 报错。
+  - **LB-003** `lb_offline`（手机 + 桌面，`?lb=http://127.0.0.1:59987/...` 端口不通）：登记卡照常出现并保存「离线测试员#404」→ 仍能开局 → HUD 胶囊显示「离线」(off 样式)、0 重叠 → 结算 2,468 分显示「📴 离线 · 成绩已保存到本机 · 历史最高 2,468」、`hist=1`、`lastSubmit=null`、`status=offline` → 游戏内 🏆 打开面板：「📴 离线 · 仅显示本机记录」、本机榜 1 行（自己高亮 index 0、体长榜可切）、面板在视口内、0 重叠；零报错。
+- 新增 `tools/lb1_shots.py`：自起静态服务 + mock，桌面/手机各走完整流程并实拍 `shots2/lb1_login_desktop.png`、`shots2/lb1_login_mobile.png`、`shots2/lb1_board_desktop.png`、`shots2/lb1_board_mobile.png`（另出 `shots2/lb1_report.json`：文案/rect/重叠/行数/错误）。实拍时改名卡、体长榜、刷新、关闭、改名（会再 POST 一次同分请求）都走到；两设备 0 重叠、0 报错。
+- 真实链路抽查：本机页面（`?lb=` 显式指向公网 funnel）→ 浏览器 CORS 预检 + POST + GET 读回「真机联调#777」777 分，`#o-rank`「榜位 #1 · 共 1 人」、面板 1 行高亮自己、零报错；随后删掉该条（现榜为空）。
+- `python3 tests/run_tests.py --fast`：**33/33 PASS**（510.6s；零 console/page 报错；新增 leaderboard 3 条：LB-001 0.2s + LB-002/LB-003 50.4s，其余 30 条同基线）；`tests/report.json` / `tests/report.md` 已更新。`UI-005` HUD 重叠矩阵（非 fast）单独复跑 PASS（13 个可见块 0 重叠）。
+- 文件：`index.html`、`main.js`、`min/main.js`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/lb_api_check.py`、`tests/lb_mock.py`、`tools/lb1_shots.py`、`tests/README.md`、`tests/report.{md,json}`、`README.md`；服务端（不入本仓库）：`~/agent-lab/word-duel/server/duel_server.py`。数据文件 `~/agent-lab/word-duel/server/data/fish_leaderboard.json`（当前 `entries: []`）。截图在 `shots2/`（gitignore）。

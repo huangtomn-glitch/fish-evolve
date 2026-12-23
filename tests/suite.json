@@ -353,6 +353,21 @@
       "id": "PERF-001", "title": "探针桌面 high 帧率/DrawCall/三角面：fps 中位>=8、calls<=220、tris<=650k", "category": "perf", "severity": "medium", "mode": "browser",
       "runner": "probe", "select": {"probe": "desktop_core", "section": "perf"},
       "expectation": "1280×800 ?q=high：tier high、shafts>=18、water 96、fps 中位>=8、calls<=220、tris<=650k、零报错"
+    },
+    {
+      "id": "LB-001", "title": "排行榜 API（本机 8790 + 公网 funnel）：GET/POST/OPTIONS、同 id 更高分覆盖/低分不覆盖、非法 name 清洗与拒绝、并发 10 写不坏 JSON、限流 5 次/10s、CORS、测试数据清理", "category": "leaderboard", "severity": "high", "mode": "auto",
+      "runner": "lb_api", "fast": true,
+      "expectation": "GET/CORS=200+*；OPTIONS 预检 204 且 Allow-Methods 含 POST、Allow-Headers 含 Content-Type；POST 新条目→GET 9 字段读回；同 id 更高分覆盖（score/stage/fish/len/bestCombo 同步）、低分/同分不覆盖（updated=false，仅改名）；<b>Hi</b>+控制符+<script> 清洗为 Hi alert(1)、纯符号/空被拒 400、超长截断 16 字、坏 id/score/JSON 被拒 400；10 线程并发 POST 全 200 且数据文件仍为合法 JSON、10 条都在、无残留 tmp；同 IP 10s 内第 6 次 429+Retry-After；公网 funnel GET+POST+GET?id 读回 rank；结束后 lbtest-* 全部清除"
+    },
+    {
+      "id": "LB-002", "title": "前端无密码昵称登录 + 排行榜面板（桌面 1280×800 / 手机 390×844）：首次登记卡→localStorage(uuid+name)→刷新不再弹→HUD 右上昵称/榜位/🏆按钮→结算自动 POST 显示榜位→排行榜（得分榜/体长榜/高亮自己/刷新/关闭/Esc/改名卡）", "category": "leaderboard", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "lb_ui", "section": "lb_login"}, "fast": true,
+      "expectation": "首次打开开始页弹「深海登记」卡（在视口内、无横向溢出）；空名被拒（不关/不写 localStorage）；<b>深海测试员#2026</b>+零宽字符清洗为 深海测试员#2026 且 id 为 uuid；点「进入深海」存 fish_evo.player.v1、卡关闭；刷新后不再弹、昵称仍在；点开始→HUD #hud-me 显示昵称、#btn-lb 可见、HUD 全块 0 重叠、scrollW≤vw；点 #hud-me 弹改名卡（保存昵称/Esc 关闭）；结算面板显示得分 4,321/最高 4,321/🏆 榜位 #6·共7人，mock 恰收到 1 次 POST（id/name/score 4321/stage 2/fish 鞍斑蝴蝶鱼/stageName 阶段1 · 小型鱼/len 2.05/bestCombo 5）且浏览器发过 CORS OPTIONS 预检；排行榜 7 行（表头 名次|昵称|得分|阶段|鱼名|体长|连击，me 行高亮在 index 5，首行 深海旅人#0412 24,680，状态 已连接/共 7 人，面板在视口内、0 重叠、scrollW≤vw）；体长榜首行=星砂拾贝人#8899(4.2m)、me index 6；切回得分榜；刷新后仍已连接；✕/Esc 关闭、游戏内 🏆 按钮可重开；零 console/page 报错"
+    },
+    {
+      "id": "LB-003", "title": "排行榜离线回退（桌面/手机，API 端口不通）：仍可登记与开局→结算显示「离线·已保存本机」→排行榜展示本机榜（自己+历史、高亮、注明离线、体长榜可切）→零报错", "category": "leaderboard", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "lb_ui", "section": "lb_offline"}, "fast": true,
+      "expectation": "?lb=http://127.0.0.1:59987/...（无监听）→ 登记卡照常出现并保存 离线测试员#404；开局成功、不阻塞；HUD 昵称胶囊显示「离线」(off 样式)、0 重叠、scrollW≤vw；模拟死亡（2,468 分）→ 结算显示 📴 离线·成绩已保存到本机·历史最高 2,468、hist=1、lastSubmit=null、state.status=offline；游戏内 🏆 按钮打开面板 → 状态含「离线」、本机榜 1 行=离线测试员#404 2,468（me 高亮 index 0）、体长榜可切、面板在视口内、0 重叠、scrollW≤vw；零 console/page 报错"
     }
   ]
 }

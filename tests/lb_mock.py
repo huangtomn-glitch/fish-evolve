@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""LB-002/LB-003 用的本地 mock 排行榜 API（纯标准库；仅测试与截图用，不参与线上）。
+
+行为与 duel_server 的 /fish-evolve/api/leaderboard 对齐（GET/POST/OPTIONS + CORS），数据在内存里：
+  GET  -> {ok, entries(按 score 前 50), byLen(按 len 前 50), total, ts, you?}
+  POST -> 按 id 去重只留更高分；返回 {ok, updated, entry, rank, total}
+自带 6 条样例数据；记录收到的 POST（供前端探针断言）。可当脚本直接跑：
+  python3 tests/lb_mock.py --port 8965 [--seed 0]
+"""
+import argparse
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+CORS = (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
+        ("Access-Control-Allow-Headers", "Content-Type"), ("Access-Control-Max-Age", "86400"))
+
+SAMPLE = [
+    {"id": "sample-0001", "name": "深海旅人#0412", "score": 24680, "stage": 9, "stageName": "阶段2 · 中型鱼", "fish": "翱翔蓑鲉", "len": 3.94, "bestCombo": 9, "ts": 1797900001},
+    {"id": "sample-0002", "name": "珊瑚游侠#7788", "score": 18240, "stage": 7, "stageName": "阶段2 · 中型鱼", "fish": "花斑拟鳞鲀", "len": 3.02, "bestCombo": 7, "ts": 1797900002},
+    {"id": "sample-0003", "name": "潮汐观测员#1024", "score": 13560, "stage": 6, "stageName": "阶段1 · 小型鱼", "fish": "蓝唐王鱼", "len": 2.71, "bestCombo": 11, "ts": 1797900003},
+    {"id": "sample-0004", "name": "月光信使#3366", "score": 9870, "stage": 5, "stageName": "阶段1 · 小型鱼", "fish": "黄尾笛鲷", "len": 2.42, "bestCombo": 6, "ts": 1797900004},
+    {"id": "sample-0005", "name": "沉船潜行者#5566", "score": 6540, "stage": 4, "stageName": "阶段1 · 小型鱼", "fish": "新月锦鱼", "len": 2.28, "bestCombo": 4, "ts": 1797900005},
+    {"id": "sample-0006", "name": "星砂拾贝人#8899", "score": 3210, "stage": 8, "stageName": "阶段2 · 中型鱼", "fish": "青点鹦嘴鱼", "len": 4.20, "bestCombo": 3, "ts": 1797900006},
+]
+
+
+class LbMock:
+    def __init__(self, seed=True, port=0):
+        self.entries = [dict(e) for e in SAMPLE] if seed else []
+        self.posts = []
+        self.lock = threading.Lock()
+        self.requests = []
+        self.srv = None
+        self.port = port
+        self._t = None
+
+    # ---- 数据（与线上 API 同一套排序/名次口径）----
+    def _sorted(self, key):
+        return sorted(self.entries, key=lambda e: (-e[key], e["ts"], e["id"]))
+
+    def _rank(self, ent):
+        me = (-ent["score"], ent["ts"], ent["id"])
+        return 1 + sum(1 for e in self.entries if (-e["score"], e["ts"], e["id"]) < me)
+
+    def get(self, pid=""):
+        with self.lock:
+            by_score = [dict(e) for e in self._sorted("score")[:50]]
+            by_len = [dict(e) for e in self._sorted("len")[:50]]
+            out = {"ok": True, "entries": by_score, "byLen": by_len, "total": len(self.entries), "ts": int(time.time())}
+            if pid:
+                mine = next((e for e in self.entries if e["id"] == pid), None)
+                if mine:
+                    out["you"] = {"rank": self._rank(mine), "entry": dict(mine)}
+            return out
+
+    def post(self, body):
+        pid = str(body.get("id") or "")
+        if len(pid) < 6:
+            return 400, {"ok": False, "error": "id 不合法"}
+        name = str(body.get("name") or "").strip()[:16]
+        if not name:
+            return 400, {"ok": False, "error": "昵称不能为空"}
+        try:
+            score = int(float(body.get("score")))
+        except Exception:
+            return 400, {"ok": False, "error": "score 不合法"}
+        with self.lock:
+            fresh = {"id": pid, "name": name, "score": score, "stage": int(body.get("stage") or 0),
+                     "stageName": str(body.get("stageName") or "")[:24], "fish": str(body.get("fish") or "")[:24],
+                     "len": round(float(body.get("len") or 0), 2), "bestCombo": int(body.get("bestCombo") or 0),
+                     "ts": int(time.time())}
+            cur = next((e for e in self.entries if e["id"] == pid), None)
+            updated = False
+            if cur is None:
+                self.entries.append(fresh)
+                cur, updated = fresh, True
+            elif score > cur["score"]:
+                cur.update(fresh)
+                updated = True
+            self.posts.append({"body": dict(body), "updated": updated})
+            return 200, {"ok": True, "updated": updated, "entry": dict(cur), "rank": self._rank(cur), "total": len(self.entries)}
+
+    # ---- HTTP ----
+    def start(self):
+        mock = self
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, data):
+                raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                for k, v in CORS:
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_OPTIONS(self):
+                mock.requests.append(("OPTIONS", self.path))
+                self.send_response(204)
+                for k, v in CORS:
+                    self.send_header(k, v)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_GET(self):
+                mock.requests.append(("GET", self.path))
+                pid = ""
+                if "id=" in self.path:
+                    pid = self.path.split("id=", 1)[1].split("&", 1)[0]
+                self._send(200, mock.get(pid))
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                try:
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                mock.requests.append(("POST", self.path))
+                code, data = mock.post(body)
+                self._send(code, data)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", self.port), H)
+        self.srv.daemon_threads = True
+        self.port = self.srv.server_address[1]
+        self._t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self._t.start()
+        return self.url
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}/fish-evolve/api/leaderboard"
+
+    def stop(self):
+        if self.srv:
+            try:
+                self.srv.shutdown()
+                self.srv.server_close()
+            except Exception:
+                pass
+            self.srv = None
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8965)
+    ap.add_argument("--no-seed", action="store_true")
+    a = ap.parse_args()
+    m = LbMock(seed=not a.no_seed, port=a.port)
+    print("mock leaderboard:", m.start(), flush=True)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        m.stop()

@@ -1251,6 +1251,7 @@ window.DSF = window.DSF || {};
   const keys = {};
   const KEYMAP = { arrowleft: 'tl', a: 'tl', arrowright: 'tr', d: 'tr', arrowup: 'fw', w: 'fw', arrowdown: 'bk', s: 'bk', z: 'fw', x: 'bk', q: 'u', e: 'd' };
   window.addEventListener('keydown', (e) => {
+    if (lbKeyGuard(e)) return;                                 // v6.7：昵称输入卡打开时不触发 W/A/S/D/H 等游戏按键
     const k = e.key.toLowerCase();
     if (KEYMAP[k]) { keys[KEYMAP[k]] = true; if (k.startsWith('arrow')) e.preventDefault(); }
     if (e.key === ' ') { e.preventDefault(); if (game.started) dash(); }
@@ -2609,6 +2610,7 @@ window.DSF = window.DSF || {};
 
   // ---------- 开始 / 结束 ----------
   function startGame() {
+    lbNameClose();                                             // v6.7：任何入口开局都收起昵称登记卡（自动/脚本直接 startGame 也不会留遮罩）
     for (const f of fishSys.list.slice()) fishSys.remove(f);
     resetPlayer();
     for (const p of pickups.splice(0)) { scene.remove(p.sp); scene.remove(p.ring); }
@@ -2644,6 +2646,7 @@ window.DSF = window.DSF || {};
     }
     $('o-best').textContent = Math.round(game.best).toLocaleString('en-US');
     $('over').classList.remove('hidden');
+    lbOnGameOver();                                            // v6.7：记本机历史 + 自动 POST 成绩（失败静默，面板显示离线）
   }
 
   // ---------- 刷鱼节奏 ----------
@@ -3012,6 +3015,361 @@ window.DSF = window.DSF || {};
     renderer.render(post.scene2, post.cam2);
   }
 
+  // ======================================================================
+  // v6.7 排行榜 + 无密码昵称登记（fish/lb1）
+  //  · 昵称：首次打开开始页弹轻量登记卡（1–16 字，可随机），确认后 localStorage 存 {id: 随机 uuid, name}；
+  //    以后不再弹；游戏内右上角昵称胶囊（#hud-me）点开可改名。
+  //  · 成绩：结算时自动 POST（失败静默），同时在本机 history 里留一份；API 不可达也能正常玩，面板回退本机榜并注明“离线”。
+  //  · API：GET/POST https://…/fish-evolve/api/leaderboard（可用 ?lb=<url> 或 window.__LB_API 覆盖，测试用）。
+  //  · 不碰玩法/数值/碰撞；只读 player.score / stage / len / bestCombo。
+  // ======================================================================
+  const LB_API_DEFAULT = 'https://mac-mini.tail6d387b.ts.net/fish-evolve/api/leaderboard';
+  const LB_NAME_MAX = 16;
+  const LB_KEYS = { player: 'fish_evo.player.v1', hist: 'fish_evo.history.v1', cache: 'fish_evo.lb.cache.v1' };
+  const LB_RAND_A = ['深海', '珊瑚', '海藻', '月光', '潮汐', '珍珠', '微光', '海风', '星砂', '沉船', '浪花', '蓝调'];
+  const LB_RAND_B = ['旅人', '游侠', '信使', '观测员', '潜行者', '拾贝人', '守望者', '漫游者'];
+  const LB = {
+    id: '', name: '', api: '', tab: 'score', status: 'idle',     // status: idle | online | offline
+    entries: [], byLen: [], total: 0, myRank: 0, myScore: 0, opened: false,
+    nameMode: 'first', hist: [], lastSubmit: null, seq: 0, bound: false, fetchedAt: 0,
+  };
+
+  function lbApiBase() {
+    const m = location.search.match(/[?&]lb=([^&]*)/);
+    if (m && m[1]) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+    if (window.__LB_API) return String(window.__LB_API);
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return location.origin + '/fish-evolve/api/leaderboard';
+    return LB_API_DEFAULT;
+  }
+  function lbUrl(extra) {
+    if (!extra) return LB.api;
+    return LB.api + (LB.api.indexOf('?') >= 0 ? '&' : '?') + extra;
+  }
+  function lbUuid() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* ignore */ }
+    let s = 'id-'; const a = 'abcdef0123456789';
+    for (let i = 0; i < 24; i++) s += a[Math.floor(Math.random() * 16)];
+    return s;
+  }
+  function lbCleanName(raw) {
+    const s = String(raw == null ? '' : raw).replace(/<[^>]*>/g, '').replace(/[<>]/g, '')
+      .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
+      .replace(/\s+/g, ' ').trim();
+    return Array.from(s).slice(0, LB_NAME_MAX).join('');
+  }
+  function lbRandomName() {
+    const a = LB_RAND_A[Math.floor(Math.random() * LB_RAND_A.length)];
+    const b = LB_RAND_B[Math.floor(Math.random() * LB_RAND_B.length)];
+    return a + b + '#' + String(1000 + Math.floor(Math.random() * 9000));
+  }
+  function lbLsGet(key) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+  }
+  function lbLsSet(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  }
+  function lbLoadPlayer() {
+    const p = lbLsGet(LB_KEYS.player);
+    if (p && typeof p.id === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(p.id)) {
+      LB.id = p.id; LB.name = lbCleanName(p.name) || '深海旅人';
+      return true;
+    }
+    return false;
+  }
+  function lbSavePlayer() { lbLsSet(LB_KEYS.player, { id: LB.id, name: LB.name }); }
+  function lbLoadHist() {
+    const h = lbLsGet(LB_KEYS.hist);
+    LB.hist = Array.isArray(h) ? h.filter((x) => x && Number.isFinite(Number(x.score))).slice(0, 20) : [];
+  }
+  function lbSaveHist() { lbLsSet(LB_KEYS.hist, LB.hist.slice(0, 20)); }
+  function lbLoadCache() {
+    const c = lbLsGet(LB_KEYS.cache);
+    return (c && Array.isArray(c.entries)) ? c : null;
+  }
+  function lbRecord() {
+    const st = STAGES[player.stage];
+    const ph = evoPhase(Math.min(player.stage, STAGE_SEQ.length - 1));
+    return { score: Math.max(0, Math.round(player.score || 0)), stage: player.stage,
+             stageName: '阶段' + ph.id + ' · ' + ph.short, fish: st.name,
+             len: Math.round((player.len || 0) * 100) / 100, bestCombo: player.bestCombo || 0 };
+  }
+  function lbOwnBest() {
+    let best = null;
+    for (const h of LB.hist) if (!best || (h.score || 0) > (best.score || 0)) best = h;
+    return best;
+  }
+  function lbLocalEntries() {
+    if (!LB.id || !LB.hist.length) return [];
+    let best = null, maxLen = 0, lenRec = null;
+    for (const h of LB.hist) {
+      if (!best || (h.score || 0) > (best.score || 0)) best = h;
+      if ((h.len || 0) > maxLen) { maxLen = h.len || 0; lenRec = h; }
+    }
+    if (!best) return [];
+    return [Object.assign({}, best, {
+      id: LB.id, name: LB.name || '深海旅人', score: Math.max(0, Math.round(best.score || 0)),
+      len: maxLen || best.len || 0, ts: best.ts || Date.now(),
+      fish: (lenRec && (lenRec.len || 0) > (best.len || 0)) ? lenRec.fish : best.fish,
+    })];
+  }
+  function lbFetchJson(method, url, body) {
+    return new Promise((resolve) => {
+      let ac = null, tm = 0, done = false;
+      const fin = (v) => { if (!done) { done = true; if (tm) clearTimeout(tm); resolve(v); } };
+      try {
+        ac = new AbortController();
+        tm = setTimeout(() => { try { ac.abort(); } catch (e) { /* ignore */ } fin(null); }, 6000);
+        const opt = { method: method, mode: 'cors', cache: 'no-store', signal: ac.signal };
+        if (body !== undefined) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
+        fetch(url, opt).then((r) => r.json()).then((j) => fin(j && typeof j === 'object' ? j : null)).catch(() => fin(null));
+      } catch (e) { fin(null); }
+    });
+  }
+  function lbSubmit(rec) {
+    if (!LB.id) return Promise.resolve(null);
+    const body = { id: LB.id, name: LB.name || '深海旅人', score: rec.score, stage: rec.stage, stageName: rec.stageName,
+                   fish: rec.fish, len: rec.len, bestCombo: rec.bestCombo || 0 };
+    return lbFetchJson('POST', LB.api, body).then((r) => {
+      if (!r || r.ok !== true) { LB.lastSubmit = null; return null; }
+      LB.lastSubmit = r; LB.status = 'online';
+      LB.myRank = Number(r.rank) || LB.myRank;
+      LB.myScore = (r.entry && Number(r.entry.score)) || rec.score;
+      LB.total = Number(r.total) || LB.total;
+      lbSyncHud();
+      return r;
+    });
+  }
+  function lbFetch() {
+    return lbFetchJson('GET', lbUrl(LB.id ? 'id=' + encodeURIComponent(LB.id) : '')).then((j) => {
+      if (!j || j.ok !== true || !Array.isArray(j.entries)) { LB.status = 'offline'; return false; }
+      LB.status = 'online';
+      LB.entries = j.entries; LB.total = Number(j.total) || j.entries.length;
+      LB.byLen = (Array.isArray(j.byLen) && j.byLen.length) ? j.byLen
+        : j.entries.slice().sort((a, b) => (Number(b.len) || 0) - (Number(a.len) || 0));
+      if (j.you && j.you.rank) { LB.myRank = Number(j.you.rank) || 0; if (j.you.entry) LB.myScore = Number(j.you.entry.score) || 0; }
+      LB.fetchedAt = Date.now();
+      lbLsSet(LB_KEYS.cache, { ts: LB.fetchedAt, entries: LB.entries.slice(0, 50), byLen: LB.byLen.slice(0, 50), total: LB.total });
+      return true;
+    });
+  }
+  function lbRefresh(showBusy) {
+    const seq = ++LB.seq;
+    const rb = $('lb-refresh');
+    if (showBusy && rb) rb.classList.add('busy');
+    return lbFetch().then((ok) => {
+      if (seq !== LB.seq) return ok;
+      if (rb) rb.classList.remove('busy');
+      lbSyncHud();
+      if (LB.opened) lbRender();
+      return ok;
+    });
+  }
+  function lbSyncHud() {
+    const me = $('hud-me'); if (!me) return;
+    if (!LB.id || !LB.name) { me.classList.remove('show'); return; }
+    const av = $('hud-av'), nk = $('hud-nick'), rk = $('hud-rank');
+    if (av) av.textContent = Array.from(LB.name)[0] || '鱼';
+    if (nk) nk.textContent = LB.name;
+    if (rk) rk.textContent = LB.myRank ? '#' + LB.myRank : (LB.status === 'offline' ? '离线' : '未上榜');
+    me.classList.add('show');
+    me.classList.toggle('off', LB.status === 'offline');
+  }
+  function lbSetRankText(txt, offline) {
+    const el = $('o-rank'); if (!el) return;
+    el.textContent = txt || '';
+    el.classList.toggle('offline', !!offline);
+  }
+  function lbOnGameOver() {
+    const bestTxt = Math.round(game.best).toLocaleString('en-US');
+    if (!LB.id) { lbSetRankText('👤 未登记昵称 · 成绩只保存在本机（点右上角可登记）', true); return; }
+    const rec = lbRecord();
+    LB.hist.unshift(Object.assign({ ts: Date.now() }, rec));
+    LB.hist = LB.hist.slice(0, 20);
+    lbSaveHist();
+    lbSetRankText('🏆 正在登记成绩…');
+    lbSubmit(rec).then((r) => {
+      if (r) lbSetRankText('🏆 榜位 #' + (r.rank || '—') + ' · 共 ' + (r.total || 0) + ' 人 · 历史最高 ' + bestTxt);
+      else lbSetRankText('📴 离线 · 成绩已保存到本机 · 历史最高 ' + bestTxt, true);
+    });
+  }
+  function lbNameCount() {
+    const inp = $('name-input'), c = $('name-count'), err = $('name-err');
+    if (!inp) return;
+    const n = Array.from(lbCleanName(inp.value)).length;
+    if (c) c.textContent = n + ' / ' + LB_NAME_MAX;
+    if (err && n > 0) err.textContent = '';
+  }
+  function lbNameOpen(mode) {
+    const card = $('name-card'); if (!card) return;
+    LB.nameMode = mode === 'rename' ? 'rename' : 'first';
+    const ren = LB.nameMode === 'rename';
+    const k = $('name-kicker'), t = $('name-title'), ok = $('btn-name-ok'), sk = $('btn-name-skip'), inp = $('name-input'), err = $('name-err');
+    if (k) k.textContent = ren ? 'DEEP SEA · 修改昵称' : 'DEEP SEA · 登记昵称';
+    if (t) t.textContent = ren ? '改个名字' : '深海登记';
+    if (ok) ok.textContent = ren ? '保存昵称' : '进入深海';
+    if (sk) sk.classList.toggle('hidden', ren);
+    if (err) err.textContent = '';
+    if (inp) { inp.value = ren ? LB.name : ''; lbNameCount(); }
+    card.classList.remove('hidden');
+    setTimeout(() => { try { if (inp) { inp.focus(); inp.select(); } } catch (e) { /* ignore */ } }, 80);
+  }
+  function lbNameClose() { const c = $('name-card'); if (c) c.classList.add('hidden'); }
+  function lbNameSkip() { lbNameClose(); toast('可以随时点右上角昵称登记，成绩会记入排行榜'); }
+  function lbNameConfirm() {
+    const inp = $('name-input'), err = $('name-err');
+    const name = lbCleanName(inp ? inp.value : '');
+    if (!name) {
+      if (err) err.textContent = '昵称不能为空（1–16 个字符，不支持 < >）';
+      if (inp) { try { inp.focus(); } catch (e) { /* ignore */ } }
+      return false;
+    }
+    if (!LB.id) LB.id = lbUuid();
+    LB.name = name;
+    lbSavePlayer();
+    lbNameClose();
+    lbSyncHud();
+    if (LB.nameMode === 'rename') {
+      toast('✏️ 昵称已改为 ' + name);
+      const b = lbOwnBest();
+      if (b) lbSubmit(Object.assign({}, b, { stageName: b.stageName }));   // 改名：把本机最高分再报一次，榜上昵称同步（同分服务端只改名）
+    } else {
+      toast('👋 欢迎，' + name + ' · 无需密码，成绩会自动登记');
+    }
+    lbRefresh(false);
+    return true;
+  }
+  function lbApplyTab() {
+    const a = $('lb-tab-score'), b = $('lb-tab-len');
+    if (a) { a.classList.toggle('on', LB.tab === 'score'); a.setAttribute('aria-selected', LB.tab === 'score' ? 'true' : 'false'); }
+    if (b) { b.classList.toggle('on', LB.tab === 'len'); b.setAttribute('aria-selected', LB.tab === 'len' ? 'true' : 'false'); }
+  }
+  function lbRender() {
+    const body = $('lb-body'); if (!body) return;
+    const offline = LB.status !== 'online';
+    const tabLen = LB.tab === 'len';
+    const key = tabLen ? 'len' : 'score';
+    const cache = offline ? lbLoadCache() : null;
+    let list;
+    if (!offline) {
+      list = (tabLen ? LB.byLen : LB.entries) || [];
+    } else {
+      const src = cache ? ((tabLen && cache.byLen && cache.byLen.length ? cache.byLen : cache.entries) || []) : [];
+      const map = new Map();
+      for (const e of src) if (e && e.id) map.set(e.id, e);
+      for (const e of lbLocalEntries()) {
+        const old = map.get(e.id);
+        map.set(e.id, old ? Object.assign({}, e, {
+          score: Math.max(Number(old.score) || 0, Number(e.score) || 0), len: Math.max(Number(old.len) || 0, Number(e.len) || 0),
+          bestCombo: Math.max(Number(old.bestCombo) || 0, Number(e.bestCombo) || 0), ts: e.ts || old.ts,
+        }) : e);
+      }
+      list = Array.from(map.values());
+    }
+    list = list.slice().sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0) || (Number(b.score) || 0) - (Number(a.score) || 0)
+      || String(a.id).localeCompare(String(b.id))).slice(0, 50);
+    body.textContent = '';
+    const frag = document.createDocumentFragment();
+    const medals = ['🥇', '🥈', '🥉'];
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      const tr = document.createElement('tr');
+      if (LB.id && e.id === LB.id) tr.className = 'me';
+      const add = (cls, txt) => { const td = document.createElement('td'); td.className = cls; td.textContent = txt; tr.appendChild(td); };
+      add('rk', i < 3 ? medals[i] : String(i + 1));
+      add('name', String(e.name || '深海旅人'));
+      add('sc', (Math.round(Number(e.score) || 0)).toLocaleString('en-US'));
+      add('st', String(e.stageName || ('阶段' + ((Number(e.stage) || 0) + 1))));
+      add('fish', String(e.fish || '—'));
+      add('len', (Number(e.len) || 0).toFixed(1) + ' m');
+      add('cb', '×' + (Number(e.bestCombo) || 0));
+      frag.appendChild(tr);
+    }
+    body.appendChild(frag);
+    const empty = $('lb-empty'), scroll = $('lb-scroll');
+    if (empty) empty.classList.toggle('hidden', list.length > 0);
+    if (scroll) scroll.classList.toggle('hidden', list.length === 0);
+    const stEl = $('lb-status'), meEl = $('lb-me');
+    if (stEl) {
+      stEl.textContent = offline ? ('📴 离线 · 仅显示本机记录' + (cache ? ' / 上次缓存' : '')) : ('✅ 已连接 · 共 ' + LB.total + ' 人上榜');
+      stEl.classList.toggle('offline', offline);
+    }
+    if (meEl) {
+      if (!LB.id) meEl.textContent = '未登记昵称 · 仅本机';
+      else {
+        const own = offline ? lbOwnBest() : null;
+        const best = LB.myScore || (own ? Number(own.score) || 0 : 0);
+        meEl.textContent = '我：' + (LB.name || '深海旅人') + (best ? (' · 最好 ' + Math.round(best).toLocaleString('en-US') + ' 分') : '')
+          + (offline ? ' · 离线仅本机' : (LB.myRank ? (' · 第 ' + LB.myRank + ' 名') : ' · 未上榜'));
+      }
+    }
+  }
+  function lbOpen(tab) {
+    const el = $('lb'); if (!el) return;
+    if (tab === 'score' || tab === 'len') LB.tab = tab;
+    LB.opened = true;
+    el.classList.remove('hidden');
+    lbApplyTab();
+    lbRender();
+    lbRefresh(true);
+  }
+  function lbClose() {
+    LB.opened = false;
+    const el = $('lb'); if (el) el.classList.add('hidden');
+  }
+  function lbKeyGuard(e) {
+    const nc = $('name-card');
+    if (nc && !nc.classList.contains('hidden')) return true;        // 昵称输入中：W/A/S/D/H 不触发游戏操作
+    const t = e && e.target;
+    return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'));
+  }
+  function lbBind() {
+    if (LB.bound) return;
+    LB.bound = true;
+    const on = (id, fn) => { const el = $(id); if (el) el.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(e); }; };
+    on('hud-me', () => lbNameOpen('rename'));
+    on('btn-lb', () => lbOpen());
+    on('btn-lb-start', () => lbOpen());
+    on('btn-lb-over', () => lbOpen());
+    on('lb-close', () => lbClose());
+    on('lb-refresh', () => lbRefresh(true));
+    on('lb-tab-score', () => { LB.tab = 'score'; lbApplyTab(); lbRender(); });
+    on('lb-tab-len', () => { LB.tab = 'len'; lbApplyTab(); lbRender(); });
+    on('btn-name-ok', () => lbNameConfirm());
+    on('btn-name-skip', () => lbNameSkip());
+    on('btn-name-rand', () => {
+      const inp = $('name-input');
+      if (inp) { inp.value = lbRandomName(); lbNameCount(); const err = $('name-err'); if (err) err.textContent = ''; }
+    });
+    const inp = $('name-input');
+    if (inp) {
+      inp.addEventListener('input', lbNameCount);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lbNameConfirm(); } });
+    }
+    const lbEl = $('lb');
+    if (lbEl) lbEl.addEventListener('pointerdown', (e) => { if (e.target === lbEl) lbClose(); });
+    const ncEl = $('name-card');
+    if (ncEl) ncEl.addEventListener('pointerdown', (e) => { if (e.target === ncEl && LB.nameMode === 'rename') lbNameClose(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      const lb = $('lb');
+      if (lb && !lb.classList.contains('hidden')) { lbClose(); return; }
+      const nc = $('name-card');
+      if (nc && !nc.classList.contains('hidden')) { if (LB.nameMode === 'rename') lbNameClose(); else lbNameSkip(); }
+    });
+  }
+  function lbInit() {
+    LB.api = lbApiBase();
+    lbLoadHist();
+    const has = lbLoadPlayer();
+    lbBind();
+    lbSyncHud();
+    if (has) lbRefresh(false);
+    else setTimeout(() => {                                     // 首次打开：开始页上弹轻量登记卡（若已开局则不弹）
+      const st = $('start');
+      if (!LB.id && st && !st.classList.contains('hidden')) lbNameOpen('first');
+    }, 420);
+  }
+
   // ---------- 事件绑定 ----------
   $('btn-start').onclick = startGame;
   $('btn-again').onclick = startGame;
@@ -3022,6 +3380,7 @@ window.DSF = window.DSF || {};
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   resizePost();
   updateHUD();
+  lbInit();                                                    // v6.7：排行榜/昵称（读 localStorage、绑定按钮、首次弹登记卡、后台拉榜位）
   collectEnvParticles();                                        // 收集海洋雪 / 发光浮游微粒（画质档位裁剪用）
   if (Q_PARAM) applyQuality(Q_PARAM, 'url');                    // ?q=low|medium|high
   else applyQuality(IS_MOBILE ? 'medium' : 'high', 'auto');     // 默认 auto：手机 medium / 桌面 high
@@ -3174,5 +3533,16 @@ window.DSF = window.DSF || {};
     get info() { return countCalls(); },   // __evo.info → { meshes, callsApprox, trisApprox }
     audit: evoAudit, evoPhases: EVO_PHASES,
     depthEnv: () => ({ y: player.y, fogHex: '#' + scene.fog.color.getHexString(), fogDensity: scene.fog.density, uFogCol: post.mat.uniforms.uFogCol.value.toArray(), exposure: renderer.toneMappingExposure, sun: env.lights ? env.lights.sun.intensity : 0 }),
+    // v6.7 排行榜 / 昵称（自动化验收用；只读状态 + 触发既有 UI/提交流程，不改玩法）
+    showOver,
+    lb: {
+      state: () => ({ id: LB.id, name: LB.name, api: LB.api, tab: LB.tab, status: LB.status, total: LB.total, myRank: LB.myRank, myScore: LB.myScore,
+                      entries: LB.entries.length, byLen: LB.byLen.length, opened: LB.opened, hist: LB.hist.length, lastSubmit: LB.lastSubmit }),
+      open: (tab) => lbOpen(tab), close: () => lbClose(), refresh: () => lbRefresh(true),
+      setName: (n) => { const c = lbCleanName(n); if (!c) return false; LB.name = c; if (!LB.id) LB.id = lbUuid(); lbSavePlayer(); lbSyncHud(); return true; },
+      nameOpen: () => lbNameOpen('rename'), nameClose: () => lbNameClose(), nameSkip: () => lbNameSkip(),
+      submit: (rec) => lbSubmit(rec || lbRecord()), record: () => lbRecord(), hist: () => LB.hist.slice(),
+      localEntries: () => lbLocalEntries(), cache: () => lbLoadCache(), randomName: lbRandomName, cleanName: lbCleanName,
+    },
   };
 })();

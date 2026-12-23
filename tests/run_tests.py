@@ -1053,6 +1053,10 @@ def _probe_eval(case, res):
         if errs:
             ev += f"; errors={errs[:2]}"
         return ok, trunc(ev, 1500)
+    if sec == "lb_login":
+        return _lb_login_eval(res)
+    if sec == "lb_offline":
+        return _lb_offline_eval(res)
     if sec == "shaft_black":
         s = res or {}
         n = s.get("black")
@@ -1608,6 +1612,182 @@ def group_probe(group, cases, ctx):
     return outs
 
 
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
+LB_THEAD = "名次|昵称|得分|阶段|鱼名|体长|连击"
+
+
+def _lb_login_eval(res):
+    """LB-002：首次登记→localStorage→刷新不再弹→开局 HUD 昵称/榜位→结算 POST→排行榜(得分/体长/刷新/关闭)→改名卡。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("login") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"{dev} probe err={str(d.get('err'))[:140]}")
+            continue
+        a = d.get("a") or {}
+        b = d.get("b") or {}
+        c = a.get("card") or {}
+        if d.get("boot") is not True or d.get("boot2") is not True:
+            fails.append(f"{dev} boot timeout ({d.get('boot')}/{d.get('boot2')})")
+        if not (c.get("visible") and c.get("title") == "深海登记" and c.get("ok") == "进入深海" and c.get("inView") and c.get("startBehind")
+                and c.get("skip") and c.get("randomBtn")):
+            fails.append(f"{dev} 首次登记卡 {str(c)[:200]}")
+        if not (c.get("scrollW", 9999) <= c.get("vw", 0)):
+            fails.append(f"{dev} 登记卡横向溢出 scrollW={c.get('scrollW')}/{c.get('vw')}")
+        em = a.get("empty") or {}
+        if not (em.get("err") and em.get("still") is True and em.get("saved") is False):
+            fails.append(f"{dev} 空昵称未拒 {em}")
+        sv = a.get("saved") or {}
+        if not (sv.get("ls") and sv.get("name") == "深海测试员#2026" and ID_RE.match(str(sv.get("id") or "")) and a.get("hiddenAfter") is True):
+            fails.append(f"{dev} 昵称保存/清洗 {sv} hiddenAfter={a.get('hiddenAfter')}")
+        rl = b.get("reload") or {}
+        if not (rl.get("cardHidden") is True and rl.get("name") == "深海测试员#2026" and rl.get("id") == sv.get("id")):
+            fails.append(f"{dev} 刷新后不再弹卡/记住昵称 {str(rl)[:160]}")
+        hud = b.get("hud") or {}
+        if not (b.get("started") and hud.get("show") and hud.get("nick") == "深海测试员#2026" and hud.get("btnLbVisible") and "排行榜" in str(hud.get("btnLbText"))):
+            fails.append(f"{dev} 游戏内昵称胶囊/排行榜按钮 {str(hud)[:160]}")
+        if hud.get("overlaps"):
+            fails.append(f"{dev} HUD 重叠 {hud.get('overlaps')}")
+        if not (hud.get("scrollW", 9999) <= hud.get("vw", 0)):
+            fails.append(f"{dev} HUD 横向溢出 scrollW={hud.get('scrollW')}/{hud.get('vw')}")
+        rn = b.get("rename") or {}
+        if not (rn.get("open") and rn.get("ok") == "保存昵称" and rn.get("val") == "深海测试员#2026" and rn.get("closedByEsc")):
+            fails.append(f"{dev} 点名胶囊改名卡 {str(rn)[:160]}")
+        ov = b.get("over") or {}
+        if not (ov.get("visible") and ov.get("score") == "4,321" and ov.get("best") == "4,321" and "榜位 #6" in str(ov.get("rank"))
+                and "共 7 人" in str(ov.get("rank")) and ov.get("hist") == 1 and ov.get("inView")):
+            fails.append(f"{dev} 结算面板 {str(ov)[:200]}")
+        if ov.get("hudRank") != "#6":
+            fails.append(f"{dev} 提交后 HUD 榜位={ov.get('hudRank')} != #6")
+        posts = d.get("posts") or []
+        if len(posts) != 1:
+            fails.append(f"{dev} mock 收到 POST {len(posts)} 次（期望 1）")
+        else:
+            p = posts[0]
+            if not (p.get("id") == sv.get("id") and p.get("name") == "深海测试员#2026" and p.get("score") == 4321 and p.get("stage") == 2
+                    and p.get("fish") == "鞍斑蝴蝶鱼" and p.get("stageName") == "阶段1 · 小型鱼" and p.get("bestCombo") == 5
+                    and abs(float(p.get("len") or 0) - 2.05) < 0.02):
+                fails.append(f"{dev} POST body {str(p)[:220]}")
+        if (d.get("options") or 0) < 1:
+            fails.append(f"{dev} 浏览器未发 CORS OPTIONS 预检（mock 未收到）")
+        bd = b.get("board") or {}
+        if not (bd.get("visible") and bd.get("rows") == 7 and bd.get("meIndex") == 5 and "深海测试员#2026" in str(bd.get("meRow"))
+                and "4,321" in str(bd.get("meRow")) and "深海旅人#0412" in str(bd.get("first")) and "24,680" in str(bd.get("first"))
+                and "已连接" in str(bd.get("status")) and "共 7 人" in str(bd.get("status")) and "第 6 名" in str(bd.get("meInfo"))
+                and bd.get("panelInView") is True and bd.get("thead") == LB_THEAD and not bd.get("overlaps")
+                and bd.get("scrollW", 9999) <= bd.get("vw", 0)):
+            fails.append(f"{dev} 排行榜面板 {str(bd)[:260]}")
+        lt = b.get("lenTab") or {}
+        if not (lt.get("tab") == "len" and lt.get("rows") == 7 and lt.get("meIndex") == 6 and "星砂拾贝人#8899" in str(lt.get("first"))
+                and "3,210" in str(lt.get("first")) and "深海测试员#2026" in str(lt.get("meRow")) and not lt.get("overlaps")):
+            fails.append(f"{dev} 体长榜 {str(lt)[:220]}")
+        stb = b.get("scoreTab") or {}
+        if not (stb.get("tab") == "score" and stb.get("meIndex") == 5 and "深海旅人#0412" in str(stb.get("first"))):
+            fails.append(f"{dev} 切回得分榜 {str(stb)[:160]}")
+        rf = b.get("refresh") or {}
+        if not (rf.get("rows") == 7 and "已连接" in str(rf.get("status")) and (d.get("getsAfterB", 0) - d.get("getsBeforeB", 0)) >= 2
+                and (d.get("getsWithId") or 0) >= 3):
+            fails.append(f"{dev} 刷新/GET?id 计数 rows={rf.get('rows')} gets={d.get('getsBeforeB')}->{d.get('getsAfterB')} id={d.get('getsWithId')}")
+        if not (b.get("closedX") and b.get("reopen") and b.get("closedEsc")):
+            fails.append(f"{dev} 关闭/Esc/重开 closedX={b.get('closedX')} reopen={b.get('reopen')} esc={b.get('closedEsc')}")
+        if b.get("errors") or d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str((b.get('errors') or d.get('errors'))[:2])[:200]}")
+        evs.append(f"{dev}: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→HUD 昵称/按钮→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→"
+                   f"排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/Esc/游戏内重开；HUD 重叠=0、scrollW≤vw")
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2200)
+
+
+def _lb_offline_eval(res):
+    """LB-003：API 不可达（连接被拒）→ 可正常开局/结算显示离线+本机历史 → 排行榜回退本机榜并注明离线 → 零报错。"""
+    fails, evs = [], []
+    for dev in ("mobile", "desktop"):
+        d = (res.get("offline") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"{dev} probe err={str(d.get('err'))[:140]}")
+            continue
+        x = d.get("res") or {}
+        if d.get("boot") is not True:
+            fails.append(f"{dev} boot timeout")
+        c = x.get("card") or {}
+        if not (c.get("visible") and c.get("inView")):
+            fails.append(f"{dev} 登记卡未出现 {c}")
+        sv = x.get("saved") or {}
+        if not (sv.get("name") == "离线测试员#404" and ID_RE.match(str(sv.get("id") or "")) and x.get("hiddenAfter")):
+            fails.append(f"{dev} 昵称保存 {sv}")
+        if x.get("started") is not True:
+            fails.append(f"{dev} 离线无法开局")
+        hud = x.get("hud") or {}
+        if not (hud.get("show") and hud.get("nick") == "离线测试员#404" and hud.get("rank") == "离线" and hud.get("off") is True):
+            fails.append(f"{dev} HUD 离线标识 {str(hud)[:160]}")
+        if hud.get("overlaps"):
+            fails.append(f"{dev} HUD 重叠 {hud.get('overlaps')}")
+        if not (hud.get("scrollW", 9999) <= hud.get("vw", 0)):
+            fails.append(f"{dev} HUD 横向溢出")
+        ov = x.get("over") or {}
+        if not (ov.get("visible") and ov.get("score") == "2,468" and "离线" in str(ov.get("rank")) and "历史最高 2,468" in str(ov.get("rank"))
+                and ov.get("hist") == 1 and ov.get("inView") and ov.get("offlineClass")):
+            fails.append(f"{dev} 结算面板离线回退 {str(ov)[:200]}")
+        ao = x.get("afterOver") or {}
+        if not (ao.get("status") == "offline" and ao.get("hist") == 1 and ao.get("lastSubmit") is None):
+            fails.append(f"{dev} 离线状态 {str(ao)[:160]}")
+        bd = x.get("board") or {}
+        if not (bd.get("visible") and bd.get("rows", 0) >= 1 and bd.get("meIndex") == 0 and "离线测试员#404" in str(bd.get("meRow"))
+                and "2,468" in str(bd.get("meRow")) and "离线" in str(bd.get("status")) and "离线" in str(bd.get("meInfo"))
+                and bd.get("panelInView") is True and not bd.get("overlaps") and bd.get("scrollW", 9999) <= bd.get("vw", 0)):
+            fails.append(f"{dev} 离线本机榜 {str(bd)[:240]}")
+        lt = x.get("lenTab") or {}
+        if not (lt.get("tab") == "len" and lt.get("rows", 0) >= 1 and "离线" in str(lt.get("status")) and not lt.get("overlaps")):
+            fails.append(f"{dev} 离线体长榜 {str(lt)[:160]}")
+        if x.get("closedX") is not True:
+            fails.append(f"{dev} 关闭失败")
+        if x.get("errors") or d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str((x.get('errors') or d.get('errors'))[:2])[:200]}")
+        evs.append(f"{dev}: 离线(fetch 拒绝)→仍能开局→HUD 标「离线」→结算「离线·已存本机·历史最高 2,468」→本机榜 1 行(自己高亮/标注离线/体长榜可切)→零报错")
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 1800)
+
+
+def group_lb_api(group, cases, ctx):
+    """LB-001：排行榜 API 验收（tests/lb_api_check.py 子进程，本机 8790 全量 + 公网 funnel 写入/读回/清理）。"""
+    t0 = time.time()
+    env = dict(ctx.env)
+    r = run_cmd([PY, os.path.join(HERE, "lb_api_check.py"), "--json"], timeout=180, env=env)
+    rep = None
+    for line in reversed((r.get("out") or "").strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                rep = json.loads(line)
+                break
+            except Exception:
+                pass
+    dur = round(time.time() - t0, 2)
+    outs = {}
+    for c in cases:
+        if not rep:
+            outs[c["id"]] = {"ok": False, "evidence": f"lb_api_check 无 JSON 输出 rc={r.get('rc')}: {trunc(r.get('out'), 400)}", "dur": dur, "retried": False}
+            continue
+        checks = rep.get("checks") or []
+        bad = [x.get("name") for x in checks if not x.get("ok")]
+        ok = bool(rep.get("ok")) and not bad and not r.get("timeout")
+        ev = (f"{sum(1 for x in checks if x.get('ok'))}/{len(checks)} 子项通过；公网写入/读回={bool((rep.get('pub') or {}).get('checked'))}；"
+              + "；".join(f"{x['name']}: {str(x.get('detail'))[:110]}" for x in checks
+                         if any(k in str(x.get("name")) for k in ("并发", "限流", "公网 POST", "清理", "OPTIONS"))))
+        if bad:
+            ev += " | FAIL: " + ", ".join(str(b) for b in bad)
+        if r.get("timeout"):
+            ev += " | 超时"
+        outs[c["id"]] = {"ok": ok, "evidence": trunc(ev, 2000), "dur": dur, "retried": False}
+    return outs
+
+
 GROUP_RUNNERS = {
     "f1": group_f1,
     "j1": group_j1,
@@ -1619,6 +1799,7 @@ GROUP_RUNNERS = {
     "r2cap": group_r2,
     "r1fishm": group_r1fishm,
     "probe": group_probe,
+    "lb_api": group_lb_api,
 }
 
 
