@@ -1874,7 +1874,303 @@ async def lb_ui(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh}
+GP_PICKUPS_JS = r"""(async () => {
+  const E = window.__evo, P = E.player, G = E.game, gp = E.gp, $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const arena = (() => { let best = null; for (let k = 0; k < 900; k++) { const ang = k * 2.399963, rr = k === 0 ? 0 : 3 * Math.sqrt(k); const x = Math.round(48 + Math.cos(ang) * rr), z = Math.round(-68 + Math.sin(ang) * rr); if (Math.abs(x) > 92 || Math.abs(z) > 92) continue; let clear = 99; for (const so of E.solids) { const dd = Math.hypot(x - so.x, z - so.z) - so.r; if (dd < clear) clear = dd; } for (const c of E.covers) { const dd = Math.hypot(x - c.x, z - c.z) - c.r; if (dd < clear) clear = dd; } if (clear > 12) { best = { x: x, z: z }; break; } } return best || { x: 48, z: -68 }; })();
+  if (!G.started) { E.startGame(); await sleep(700); }
+  G.spawnT = 1e9; G.predT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0;
+  for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+  gp.clearPickups(); gp.endDyn();
+  P.invuln = 1e9; P.hp = P.maxHp; P.stamina = P.maxStamina;
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.0; P.vx = P.vy = P.vz = 0;
+  await sleep(350);
+  const S = () => gp.state();
+  const grab = async (type) => { gp.clearPickups(); const q = gp.spawnPickup(type); if (!q) return false; q.x = P.x; q.z = P.z; q.y = P.y; q.sp.position.set(P.x, P.y, P.z);
+    for (let i = 0; i < 30; i++) { await sleep(60); if (gp.pickups.length === 0) { await sleep(80); return true; } q.x = P.x; q.z = P.z; }
+    return false; };
+  const base = S();
+  out.base = { len: base.len, thrK: base.thrK, sense: base.sense, senseK: base.senseK, opacity: base.inkOpacity };
+  out.pickupTypes = gp.PICKUP_TYPES.join(',');
+  out.pickupMax = gp.PICKUP_MAX;
+  // ===== 墨汁隐身（3.5s：探测距离 ×0.25 / 身体半透明 / 不耗体力 / 不与隐蔽叠加） =====
+  P.stamina = 50; P.stealth = false;
+  out.inkGrab = await grab('ink');
+  let s = S();
+  out.ink = { inkT: s.inkT, senseK: s.senseK, sense: s.sense, opacity: s.inkOpacity, mats: s.inkMats, stealth: !!P.stealth, stamina: s.stamina, hud: $('gp-buffs').textContent, picks: gp.pickups.length };
+  const t0 = s.inkT; await sleep(600); const t1 = S().inkT;
+  out.inkTick = { t0: t0, t1: t1, dropped: +(t0 - t1).toFixed(2) };
+  const st0 = S().stamina; await sleep(520); const st1 = S().stamina;
+  out.inkStamina = { before: st0, after: st1, delta: +(st1 - st0).toFixed(1) };
+  E.setStealth(true); await sleep(180);
+  out.inkStack = { stealth: !!P.stealth, senseK: S().senseK, detectK: E.hideInfo().detectK };
+  E.setStealth(false); await sleep(100);
+  P.inkT = 0.2; await sleep(700);
+  s = S();
+  out.inkEnd = { inkT: s.inkT, senseK: s.senseK, sense: s.sense, opacity: s.inkOpacity, mats: s.inkMats, hud: $('gp-buffs').textContent, toast: $('toast').textContent };
+  // ===== 磁力珠（6s：12m 内可吃小鱼游向玩家 / 可一次连吞多条） =====
+  gp.clearPickups();
+  for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.0; P.vx = P.vy = P.vz = 0; P.eaten = 0; P.combo = 0; P.comboT = 0; P.xp = 0;
+  const KIND = 'clown', SL = E.fishSys.SPECIES[KIND].len, scPrey = (P.len * 0.5) / SL;
+  const freeDir = (r) => { const ks = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9]; for (const k of ks) { const a = k * 0.3, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; let ok = true; for (const so of E.solids) { if (Math.hypot(x - so.x, z - so.z) < so.r + 3.2) { ok = false; break; } } if (ok) return { x: x, z: z, a: a }; } return { x: P.x + r, z: P.z, a: 0 }; };
+  const FD = freeDir(7);
+  const mk = (r) => E.spawnAt(KIND, scPrey, P.x + Math.cos(FD.a) * r, P.y, Math.cos(FD.a) >= 0 ? -1 : 1, P.z + Math.sin(FD.a) * r);
+  const fa = mk(7);
+  out.magnetPrey = { fl: +(fa.len * fa.scale).toFixed(2), edible: fa.len * fa.scale <= E.preyThr(), d0: +Math.hypot(fa.x - P.x, fa.y - P.y, fa.z - P.z).toFixed(2) };
+  out.magnetGrab = await grab('magnet');
+  s = S(); out.magnet = { magnetT: s.magnetT, hud: $('gp-buffs').textContent, radius: gp.magnetR };
+  let minD = 99;
+  for (let i = 0; i < 16; i++) { await sleep(110); minD = Math.min(minD, Math.hypot(fa.x - P.x, fa.y - P.y, fa.z - P.z)); if (fa.state !== 'swim') break; }
+  out.magnetPull = { minD: +minD.toFixed(2), alert: !!fa._alerted, state: fa.state, moved: +(out.magnetPrey.d0 - minD).toFixed(2), dir: fa.dir };
+  const fb = mk(2.2), fc = mk(2.8);
+  let comboMax = 0;
+  for (let i = 0; i < 45; i++) { await sleep(100); comboMax = Math.max(comboMax, P.combo); if ([fa, fb, fc].every((f) => f.state !== 'swim')) break; }
+  out.magnetEat = { eaten: P.eaten, comboMax: comboMax, gone: [fa, fb, fc].filter((f) => f.state !== 'swim').length, magnetT: S().magnetT };
+  // ===== 活力气泡（6s：冲刺不耗体力、冷却减半 0.9s） =====
+  gp.clearPickups();
+  for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+  P.magnetT = 0; P.dashCd = 0; P.dashT = 0; P.stamina = 8; P.vx = P.vy = P.vz = 0;
+  E.dash(); await sleep(140);
+  out.vitalNoBubble = { dashT: +P.dashT.toFixed(2), dashCd: +P.dashCd.toFixed(2), stamina: +P.stamina.toFixed(1) };
+  P.dashCd = 0; P.dashT = 0; P.stamina = 8;
+  out.vitalGrab = await grab('vital');
+  s = S(); out.vital = { vitalT: s.vitalT, hud: $('gp-buffs').textContent };
+  P.dashCd = 0; P.dashT = 0; P.stamina = 8;
+  E.dash();
+  out.vitalDash = { dashT: +P.dashT.toFixed(2), dashCd: +P.dashCd.toFixed(2), stamina: +P.stamina.toFixed(1) };
+  P.vitalT = 0.2; await sleep(700); P.stamina = 100; P.dashCd = 0; P.dashT = 0; E.dash();
+  out.vitalEnd = { vitalT: S().vitalT, dashCdNormal: +P.dashCd.toFixed(2), staminaNormal: +P.stamina.toFixed(1) };
+  // ===== 巨力珠（5s：可吞 1.45× 体长） =====
+  gp.clearPickups();
+  for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+  P.dashT = 0; P.dashCd = 0; P.stamina = 100; P.comboT = 0; P.combo = 0; P.eaten = 0; P.powerT = 0; P.frenzyT = 0;
+  out.powerBase = { thrK: +(E.preyThr() / P.len).toFixed(3) };
+  out.powerGrab = await grab('power');
+  s = S(); out.power = { powerT: s.powerT, thrK: s.thrK, preyThr: s.preyThr, hud: $('gp-buffs').textContent };
+  const big = E.spawnAt(KIND, (P.len * 1.3) / SL, P.x + 2.4, P.y, -1, P.z);
+  const flBig = big.len * big.scale;
+  out.powerBig = { fl: +flBig.toFixed(2), ratio: +(flBig / P.len).toFixed(2), edible: flBig <= E.preyThr() };
+  const e0 = P.eaten; E.eat(big, flBig); out.powerEat = { eaten: P.eaten - e0, xp: P.xp };
+  P.powerT = 0;
+  // ===== HUD 小图标行（≤4 个，带秒数） + 活跃上限 / 池化 =====
+  gp.clearPickups();
+  for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+  gp.applyPickupEff('ink'); gp.applyPickupEff('magnet'); gp.applyPickupEff('vital'); gp.applyPickupEff('power');
+  await sleep(280);
+  const gbs = [...document.querySelectorAll('#gp-buffs .gb')].map((e) => e.textContent.trim());
+  const tl = $('hud-tl').getBoundingClientRect(), gbR = $('gp-buffs').getBoundingClientRect();
+  out.hud = { n: gbs.length, items: gbs, allTimed: gbs.length === 4 && gbs.every((t) => /[0-9]\.[0-9]s/.test(t)),
+    insideTl: gbR.left >= tl.left - 0.5 && gbR.right <= tl.right + 0.5 && gbR.bottom <= tl.bottom + 0.5,
+    scrollW: document.documentElement.scrollWidth, vw: innerWidth };
+  P.inkT = 0; P.magnetT = 0; P.vitalT = 0; P.powerT = 0; await sleep(280);
+  out.hudEmpty = { n: document.querySelectorAll('#gp-buffs .gb').length, text: $('gp-buffs').textContent };
+  gp.clearPickups();
+  let made = 0; for (let i = 0; i < 20; i++) { if (gp.spawnPickup('ink')) made++; }
+  out.cap = { made: made, active: gp.pickups.length, max: gp.PICKUP_MAX };
+  gp.clearPickups();
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP_EVENTS_JS = r"""(async () => {
+  const E = window.__evo, P = E.player, G = E.game, gp = E.gp, $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const arena = (() => { let best = null; for (let k = 0; k < 900; k++) { const ang = k * 2.399963, rr = k === 0 ? 0 : 3 * Math.sqrt(k); const x = Math.round(48 + Math.cos(ang) * rr), z = Math.round(-68 + Math.sin(ang) * rr); if (Math.abs(x) > 92 || Math.abs(z) > 92) continue; let clear = 99; for (const so of E.solids) { const dd = Math.hypot(x - so.x, z - so.z) - so.r; if (dd < clear) clear = dd; } for (const c of E.covers) { const dd = Math.hypot(x - c.x, z - c.z) - c.r; if (dd < clear) clear = dd; } if (clear > 12) { best = { x: x, z: z }; break; } } return best || { x: 48, z: -68 }; })();
+  const clean = async () => {
+    gp.clearPickups(); gp.endDyn();
+    for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+    G.spawnT = 1e9; G.predT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0;
+    P.inkT = 0; P.magnetT = 0; P.vitalT = 0; P.powerT = 0; P.frenzyT = 0; P.shieldT = 0;
+    P.x = 0; P.z = 0; P.y = E.playerMinY(0, 0) + 1.0; P.vx = P.vy = P.vz = 0;   // 开局点（核心礁，最近的可进海域）
+    P.invuln = 1e9; P.hp = P.maxHp; P.xp = 0; P.score = 0;
+    await sleep(220);
+  };
+  E.startGame(); await sleep(700);              // 回到开局点（核心礁，附近有解锁海域）
+  await clean();
+  out.consts = { gap: gp.DYN_GAP, dur: gp.DYN_DUR, warnLead: gp.DYN_WARN_LEAD, tideLead: gp.DYN_TIDE_LEAD, types: gp.DYN_TYPES };
+  // (1) 自动排程：nextT 归零 → 进入预警（lead=2，掠食者潮 lead=6）→ toast 预警
+  G.eventT = 40; gp.setNext(0.15); await sleep(520);
+  const w = gp.dyn();
+  G.eventT = 1e9;
+  out.warn = { phase: w.phase, type: w.type, lead: w.lead, t: w.t, nextT: w.nextT, toast: $('toast').textContent, toastShown: $('toast').classList.contains('show') };
+  gp.endDyn(true); await sleep(120);
+  // 预警 → 生效（0.25s 后）
+  gp.schedule('current', 0.25); await sleep(700);
+  out.warn2active = { type: gp.dyn().type, phase: gp.dyn().phase, curOn: gp.dyn().cur.on };
+  gp.endDyn(true); await sleep(150);
+  // (2) 鱼群风暴：30–50 条可吃小鱼（手机减量）绕圈
+  gp.forceDyn('storm'); await sleep(320);
+  const st0 = gp.dyn(), sf0 = gp.stormFish();
+  out.storm = { type: st0.type, phase: st0.phase, dur: st0.dur, n: st0.storm, data: st0.data,
+    edible: sf0.length ? sf0.every((f) => f.fl <= E.preyThr()) : false,
+    radii: sf0.length ? [Math.min(...sf0.map((f) => f.r)), Math.max(...sf0.map((f) => f.r))] : [0, 0] };
+  const f0 = sf0[0] ? sf0[0] : null, a0 = f0 ? f0.a : 0;
+  const angOf = (f) => Math.atan2(f.z - st0.data.cz, f.x - st0.data.cx);
+  const p0 = f0 ? angOf(f0) : 0;
+  await sleep(2000);
+  const sf1 = gp.stormFish(), f1 = sf1[0] || null;
+  out.stormMove = { dA: f1 ? +Math.abs(f1.a - a0).toFixed(2) : 0, moved: f0 && f1 ? +Math.hypot(f1.x - f0.x, f1.z - f0.z).toFixed(2) : 0,
+    angleMoved: f0 && f1 ? +Math.abs(angOf(f1) - p0).toFixed(2) : 0, still: sf1.length };
+  gp.setDynT(st0.dur - 0.15); await sleep(650);
+  out.stormEnd = { phase: gp.dyn().phase, storm: gp.dyn().storm, nextT: gp.dyn().nextT, curOn: gp.dyn().cur.on };
+  // (3) 掠食者潮：3 只掠食者 20–30m 外刷出
+  gp.forceDyn('tide'); await sleep(70);
+  const td = gp.dyn();
+  const tf = E.fishSys.list.filter((f) => f._tide);
+  out.tide = { type: td.type, n: td.tide, made: td.data ? td.data.n : 0, dists: tf.map((f) => +Math.hypot(f.x - P.x, f.z - P.z).toFixed(1)),
+    bigger: tf.length > 0 && tf.every((f) => f.len * f.scale > P.len * 1.02), toast: $('toast').textContent };
+  // 至多 1 个同时生效：强制切到洋流 → 掠食者潮结束、洋流生效
+  gp.forceDyn('current'); await sleep(240);
+  const cd = gp.dyn(), cx = cd.cur.x, cz = cd.cur.z;
+  out.single = { type: cd.type, curOn: cd.cur.on, phase: cd.phase };
+  // (4) 洋流：持续推力 + 顺流/逆流系数 + HUD 箭头
+  out.current = { on: cd.cur.on, x: cx, z: cz, unit: +Math.hypot(cx, cz).toFixed(3), withF: gp.curFactor(cx, cz), againstF: gp.curFactor(-cx, -cz), sideF: gp.curFactor(-cz, cx) };
+  // 洋流漂移测点：核心礁（初始解锁海域）内找一块空地，避免未解锁海域软边界把玩家推偏
+  let dp = { x: 0, z: 0 };
+  for (let k = 0; k < 900; k++) { const ang = k * 2.399963, rr = k === 0 ? 0 : 2 * Math.sqrt(k); const x = Math.round(Math.cos(ang) * rr), z = Math.round(Math.sin(ang) * rr); if (Math.hypot(x, z) > 26) continue; let clear = 99; for (const so of E.solids) { const dd = Math.hypot(x - so.x, z - so.z) - so.r; if (dd < clear) clear = dd; } for (const c of E.covers) { const dd = Math.hypot(x - c.x, z - c.z) - c.r; if (dd < clear) clear = dd; } if (clear > 6) { dp = { x: x, z: z }; break; } }
+  P.x = dp.x; P.z = dp.z; P.y = E.env.seabedY(dp.x, dp.z) + 4.5; P.vx = P.vy = P.vz = 0;
+  await sleep(200);
+  const px0 = P.x, pz0 = P.z;
+  await sleep(1600);
+  const ddx = P.x - px0, ddz = P.z - pz0;
+  out.currentDrift = { dx: +ddx.toFixed(2), dz: +ddz.toFixed(2), along: +(ddx * cx + ddz * cz).toFixed(2), dist: +Math.hypot(ddx, ddz).toFixed(2) };
+  const ca = $('cur-arrow');
+  out.currentHud = { show: ca && ca.classList.contains('show'), sec: $('cur-arrow-sec') ? $('cur-arrow-sec').textContent : null, rot: $('cur-arrow-ic') ? $('cur-arrow-ic').style.transform : null };
+  gp.setDynT(cd.dur - 0.15); await sleep(600);
+  out.currentEnd = { phase: gp.dyn().phase, curOn: gp.dyn().cur.on, arrow: $('cur-arrow').classList.contains('show') };
+  // (5) 宝箱：静态重物贴沙；碰触开启 → +分数 +1 经验 + 气泡/飘字；到期收起
+  await clean();
+  gp.forceDyn('chest'); await sleep(320);
+  const ch = gp.chest(), sb = E.env.seabedY(ch.x, ch.z);
+  out.chest = { type: gp.dyn().type, active: ch.active, opened: ch.opened, zone: ch.zone, x: ch.x, y: ch.y, z: ch.z, onSeabed: +(ch.y - sb).toFixed(2), dist: ch.dist, r: ch.r, lid0: ch.lid, toast: $('toast').textContent };
+  const sc0 = P.score, xp0 = P.xp, need0 = P.need, stage0 = P.stage;
+  const ncs = [[1.9, 0], [0, 1.9], [-1.9, 0], [0, -1.9], [1.35, 1.35], [-1.35, 1.35], [1.35, -1.35], [-1.35, -1.35]];
+  let nc = { x: ch.x + 1.9, z: ch.z };
+  for (const o of ncs) { const xx = ch.x + o[0], zz = ch.z + o[1]; let ok = true; for (const so of E.solids) { if (Math.hypot(xx - so.x, zz - so.z) < so.r + 1.1) { ok = false; break; } } if (ok) { nc = { x: xx, z: zz }; break; } }
+  P.x = nc.x; P.z = nc.z; P.y = ch.y + 0.9; P.vx = P.vy = P.vz = 0;
+  let pushed = -1, openedAt = -1;
+  for (let i = 0; i < 30; i++) { await sleep(40); if (gp.chest().opened) { pushed = +Math.hypot(P.x - ch.x, P.z - ch.z).toFixed(2); openedAt = i; break; } }
+  await sleep(140);
+  const ch1 = gp.chest();
+  out.chestOpen = { opened: ch1.opened, scoreGain: P.score - sc0, xpGain: (P.stage > stage0 ? 0 : P.xp - xp0), xp: P.xp, need: need0, evolved: P.stage > stage0,
+    fx: document.getElementById('fx').children.length, pushedDist: pushed, openedAt: openedAt, r: ch.r };
+  await sleep(800);
+  const ch2 = gp.chest();
+  out.chestLid = { lid: ch2.lid, openT: ch2.openT };
+  gp.setDynT(gp.dyn().dur - 0.12); await sleep(550);
+  out.chestEnd = { phase: gp.dyn().phase, active: gp.chest().active };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP_STUN_JS = r"""(async () => {
+  const E = window.__evo, P = E.player, G = E.game, gp = E.gp, canvas = document.getElementById('scene');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const arena = (() => { let best = null; for (let k = 0; k < 900; k++) { const ang = k * 2.399963, rr = k === 0 ? 0 : 3 * Math.sqrt(k); const x = Math.round(48 + Math.cos(ang) * rr), z = Math.round(-68 + Math.sin(ang) * rr); if (Math.abs(x) > 92 || Math.abs(z) > 92) continue; let clear = 99; for (const so of E.solids) { const dd = Math.hypot(x - so.x, z - so.z) - so.r; if (dd < clear) clear = dd; } for (const c of E.covers) { const dd = Math.hypot(x - c.x, z - c.z) - c.r; if (dd < clear) clear = dd; } if (clear > 12) { best = { x: x, z: z }; break; } } return best || { x: 48, z: -68 }; })();
+  const release = () => canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 0, bubbles: true, clientX: 0, clientY: 0 }));
+  const reset = async () => {
+    gp.clearPickups(); gp.endDyn();
+    for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+    G.spawnT = 1e9; G.predT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0;
+    P.inkT = 0; P.magnetT = 0; P.vitalT = 0; P.powerT = 0; P.frenzyT = 0; P.shieldT = 0;
+    if (P.stealth) E.setStealth(false);
+    P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.0; P.vx = P.vy = P.vz = 0;
+    P.invuln = 1e9; P.hp = P.maxHp; P.stamina = 100; P.dashCd = 0; P.dashT = 0; P.xp = 0; P.eaten = 0; P.combo = 0; P.comboT = 0;
+    release(); await sleep(220);
+  };
+  const KIND = 'grouper', SL = E.fishSys.SPECIES[KIND].len;
+  const freeDir = (r) => { const ks = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9]; for (const k of ks) { const a = k * 0.3, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; let ok = true; for (const so of E.solids) { if (Math.hypot(x - so.x, z - so.z) < so.r + 3.2) { ok = false; break; } } if (ok) return { x: x, z: z, a: a }; } return { x: P.x + r, z: P.z, a: 0 }; };
+  // (1) 1.5× 掠食者：冲刺中贴身（接触半径 0.45×(L鱼+L己) 内）→ 眩晕 1.8s（停追 / 僵住）→ 到期恢复
+  await reset();
+  const fl1 = P.len * 1.5, touchR = (P.len + fl1) * 0.45;
+  const F1 = freeDir(touchR - 0.3);
+  const f1 = E.spawnAt(KIND, fl1 / SL, F1.x, P.y, Math.cos(F1.a) >= 0 ? -1 : 1, F1.z);
+  out.setup = { len: +P.len.toFixed(2), fl: +(f1.len * f1.scale).toFixed(2), ratio: +(f1.len * f1.scale / P.len).toFixed(2), touchR: +touchR.toFixed(2), stunT: gp.stunT, stunK: gp.stunK };
+  P.dashCd = 0; P.dashT = 0; P.stamina = 100; E.dash();
+  let hit = null;
+  for (let i = 0; i < 20; i++) { await sleep(60); const st = gp.stun(); if (st.length) { hit = st[0]; break; } }
+  out.hit = hit;
+  if (hit) {
+    await sleep(950);
+    const st2 = gp.stun();
+    out.stunned = { n: st2.length, stunT: st2[0] ? st2[0].stunT : 0, speed: st2[0] ? st2[0].speed : null, ai: st2[0] ? st2[0].ai : null,
+      chasing: !!f1._chasing, counterT: +(f1._counterT || 0).toFixed(2), baseSpeed: +f1.baseSpeed.toFixed(2), state: f1.state };
+    let ended = false, left = 0;
+    for (let i = 0; i < 45; i++) { await sleep(90); if (f1.state !== 'swim' || !(f1._stunT > 0)) { ended = f1.state === 'swim'; break; } left = +(f1._stunT || 0).toFixed(2); }
+    out.recover = { ended: ended, restT: +(f1._restT || 0).toFixed(2), hp: P.hp, alive: P.alive, left: left };
+  }
+  // (2) 小猎物（0.5×）：冲刺撞上不眩晕（照常可吃）
+  await reset();
+  const F2 = freeDir(0.8);
+  const f2 = E.spawnAt('clown', (P.len * 0.5) / E.fishSys.SPECIES.clown.len, F2.x, P.y, Math.cos(F2.a) >= 0 ? -1 : 1, F2.z);
+  P.dashCd = 0; P.dashT = 0; P.stamina = 100; E.dash();
+  let smallStun = 0;
+  for (let i = 0; i < 20; i++) { await sleep(70); smallStun = Math.max(smallStun, f2._stunT || 0); if (f2.state !== 'swim') break; }
+  out.small = { fl: +(f2.len * f2.scale).toFixed(2), stunT: smallStun, eaten: P.eaten, state: f2.state };
+  // (3) 2.5× 大掠食者：超过 2.2× 上限 → 不眩晕
+  await reset();
+  const fl3 = P.len * 2.5, touch3 = (P.len + fl3) * 0.45;
+  const F3 = freeDir(touch3 - 0.3);
+  const f3 = E.spawnAt(KIND, fl3 / SL, F3.x, P.y, Math.cos(F3.a) >= 0 ? -1 : 1, F3.z);
+  P.dashCd = 0; P.dashT = 0; P.stamina = 100; E.dash();
+  let bigStun = 0, bigN = 0;
+  for (let i = 0; i < 22; i++) { await sleep(70); bigStun = Math.max(bigStun, f3._stunT || 0); bigN = Math.max(bigN, f3._stunN || 0); }
+  out.huge = { ratio: +((f3.len * f3.scale) / P.len).toFixed(2), stunT: bigStun, stunN: bigN, state: f3.state };
+  // (4) 冲刺撞礁石柱（贴身）：不眩晕、不报错、碰撞仍把玩家挡在柱外
+  await reset();
+  let cov = null, cd = 1e9;
+  for (const c of E.covers) { const dd = Math.hypot(c.x - P.x, c.z - P.z) - c.r; if (dd < cd) { cd = dd; cov = c; } }
+  P.x = cov.x + cov.r * 0.5 + P.len * 0.46 + 0.15; P.z = cov.z;
+  P.y = Math.min(cov.top - 0.9, Math.max(E.env.seabedY(P.x, P.z) + 1.4, E.playerMinY(P.x, P.z) + 0.1)); P.vx = P.vy = P.vz = 0;
+  await sleep(220);
+  E.setTarget(cov.x, P.y, cov.z); P.dashCd = 0; P.dashT = 0; P.stamina = 100; E.dash();
+  let cs = null; for (const so of E.solids) { if (Math.abs(so.x - cov.x) < 0.05 && Math.abs(so.z - cov.z) < 0.05) { cs = so; break; } }
+  let rockStun = 0, minGap = 99;
+  for (let i = 0; i < 14; i++) { await sleep(80); E.setTarget(cov.x, P.y, cov.z); rockStun = Math.max(rockStun, gp.stun().length); minGap = Math.min(minGap, Math.hypot(P.x - cov.x, P.z - cov.z) - (cs ? cs.r : cov.r * 0.5) - P.len * 0.46); }
+  release();
+  out.rock = { stun: rockStun, minGap: +minGap.toFixed(2), alive: P.alive, solids: E.solids.length, covers: E.covers.length, y: +P.y.toFixed(2), top: +cov.top.toFixed(2) };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+
+async def gp1(base_index, root_url):
+    """A 组（GP-001/002/003）：新道具（墨汁隐身 / 磁力珠 / 活力气泡 / 巨力珠）· 动态事件（鱼群风暴 / 掠食者潮 / 洋流 / 宝箱）· 冲刺撞击眩晕。
+    桌面 1280×800 ?q=high 与手机 390×844 ?q=medium 各跑一轮（同会话顺序：pickups → events → stun）。"""
+    out = {"probe": "gp1", "pickups": {}, "events": {}, "stun": {}, "errors": []}
+    for dev, w, h, q in (("desktop", 1280, 800, "high"), ("mobile", 390, 844, "medium")):
+        b = Browser(w, h, f"gp1-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(base_index + "?q=" + q)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.5)
+            rec["pickups"] = await b.ev(GP_PICKUPS_JS)
+            rec["events"] = await b.ev(GP_EVENTS_JS)
+            rec["stun"] = await b.ev(GP_STUN_JS)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        for k in ("pickups", "events", "stun"):
+            v = rec.get(k)
+            out[k][dev] = v if isinstance(v, dict) else {"__jsErr": str(v)[:400] if v is not None else rec.get("err")}
+            if isinstance(out[k][dev], dict) and out[k][dev].get("__jsErr"):
+                out["errors"].append(f"{dev}/{k}: " + str(out[k][dev]["__jsErr"])[:220])
+        if rec.get("err") or rec.get("boot") is not True:
+            out["errors"].append(f"{dev}: boot={rec.get('boot')} err={str(rec.get('err'))[:160]}")
+        if rec.get("errors"):
+            out["errors"] += [f"{dev}: {str(x)[:160]}" for x in rec["errors"][:4]]
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1}
 
 
 async def _run(name, base_index, root_url):

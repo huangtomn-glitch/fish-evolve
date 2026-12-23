@@ -155,6 +155,15 @@
   #buffs { display: flex; gap: 6px; flex-wrap: wrap; }
   #buffs .buff { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: linear-gradient(180deg, rgba(126, 232, 250, 0.20), rgba(126, 232, 250, 0.08)); border: 1px solid rgba(126, 232, 250, 0.38); color: #d7f6ff; margin-top: 6px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 8, 16, 0.25); }
+  /* A 组·新道具小图标行（≤4 个，带剩余秒数）：按类型配色，贴在状态卡 #buffs 下方；空时高度 0 */
+  #gp-buffs { display: flex; gap: 6px; flex-wrap: wrap; }
+  #gp-buffs .gb { font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-top: 6px; color: #eaf7ff; letter-spacing: 0.5px;
+    border: 1px solid rgba(170, 232, 255, 0.38); background: linear-gradient(180deg, rgba(126, 232, 250, 0.18), rgba(126, 232, 250, 0.06));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 8, 16, 0.25); }
+  #gp-buffs .gb.ink { background: linear-gradient(180deg, rgba(176, 140, 255, 0.30), rgba(176, 140, 255, 0.10)); border-color: rgba(176, 140, 255, 0.55); color: #e9e0ff; }
+  #gp-buffs .gb.magnet { background: linear-gradient(180deg, rgba(255, 111, 97, 0.30), rgba(255, 111, 97, 0.10)); border-color: rgba(255, 111, 97, 0.55); color: #ffdcd6; }
+  #gp-buffs .gb.vital { background: linear-gradient(180deg, rgba(125, 255, 176, 0.28), rgba(125, 255, 176, 0.10)); border-color: rgba(125, 255, 176, 0.55); color: #dbffea; }
+  #gp-buffs .gb.power { background: linear-gradient(180deg, rgba(255, 159, 28, 0.30), rgba(255, 159, 28, 0.10)); border-color: rgba(255, 159, 28, 0.55); color: #ffe7c6; }
   #me { position: fixed; left: 50%; top: 50%; z-index: 9; pointer-events: none; font-size: 15px; line-height: 1; color: #9ff3ff;
     text-shadow: 0 0 8px rgba(80, 220, 255, 0.95), 0 1px 2px rgba(0,0,0,0.6); transform: translate(-50%, -50%); animation: meB 1.1s ease-in-out infinite; }
   #me.off { display: none; }
@@ -167,6 +176,12 @@
     background: radial-gradient(130% 120% at 50% 0%, rgba(10, 44, 66, 0.6), rgba(2, 12, 22, 0.64));
     box-shadow: inset 0 0 20px rgba(0, 8, 16, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06); }
   .mm-label { position: absolute; left: 12px; top: 9px; font-size: 10px; letter-spacing: 2px; color: rgba(206, 240, 255, 0.68); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); pointer-events: none; }
+  /* A 组·洋流方向小箭头（嵌在小地图右上角，不新增独立浮层 → 不参与 HUD 重叠） */
+  #cur-arrow { position: absolute; right: 10px; top: 8px; display: none; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+    font-size: 10px; letter-spacing: 1px; color: #c9f8ff; background: rgba(6, 34, 52, 0.74); border: 1px solid rgba(126, 232, 250, 0.42); pointer-events: none; }
+  #cur-arrow.show { display: inline-flex; }
+  #cur-arrow-ic { display: inline-block; font-size: 11px; line-height: 1; color: #9ff3ff; transform-origin: 50% 50%; text-shadow: 0 0 6px rgba(80, 220, 255, 0.8); }
+  #cur-arrow b { font-weight: 700; color: #e6fbff; }
 
   /* 触控按钮：统一玻璃圆钮（渐变高光 + 细描边 + 内外微光 + 按下反馈） */
   #btn-dash { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 82px; height: 82px; border-radius: 50%;
@@ -634,6 +649,7 @@
     <div id="xp-hint">还差 4 次捕食（4 经验）可进化</div>
     <div id="xp-unlock"></div>
     <div id="buffs"></div>
+    <div id="gp-buffs"></div>
   </div>
   <div id="hud-tr">
     <div id="p-score" class="glass"><b id="eaten">0</b><span class="m-hide">条已吞下</span><span style="opacity:.45">·</span><span class="m-hide">得分</span><b id="score" style="font-size:14px">0</b></div>
@@ -646,7 +662,7 @@
   <div id="hidden-tag">🫥 隐蔽中 · 体力 -10/s</div>
   <div id="zone-lock"></div>
   <div id="combo-tag"></div>
-  <div id="mm-wrap" class="glass"><canvas id="minimap" width="372" height="156"></canvas><span class="mm-label">海域地图 · 俯视</span></div>
+  <div id="mm-wrap" class="glass"><canvas id="minimap" width="372" height="156"></canvas><span class="mm-label">海域地图 · 俯视</span><div id="cur-arrow" title="洋流方向"><span id="cur-arrow-ic">▲</span><b id="cur-arrow-sec">0s</b></div></div>
   <div id="zoom-pad"><button id="btn-cam" class="on" aria-label="视角">🎥 跟随</button><button id="btn-zoom-in" aria-label="拉近">+</button><button id="btn-zoom-out" aria-label="拉远">−</button></div>
   <div id="move-pad"><button data-k="tl" title="左转">↺</button><button data-k="fw" title="前进">▲</button><button data-k="tr" title="右转">↻</button><button data-k="u" title="上浮">升</button><button data-k="bk" title="后退">▼</button><button data-k="d" title="下潜">降</button></div>
   <button id="btn-dash" class="ready" title="冲刺"><span>⚡</span><small>冲刺</small></button>

@@ -930,7 +930,12 @@ window.DSF = window.DSF || {};
     }
   }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
-  const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
+  // A 组：巨力珠（powerT）→ 可吞 1.45× 体长的鱼（弱化狂暴；狂暴仍是 ×1.6 优先）。平时数值不变。
+  const preyThr = () => {
+    if (player.frenzyT > 0) return player.len * (isFinal() ? 1.04 : 0.92) * 1.6;
+    if (player.powerT > 0) return Math.max(player.len * (isFinal() ? 1.04 : 0.92), player.len * 1.45);
+    return player.len * (isFinal() ? 1.04 : 0.92);
+  };
   const predThr = () => player.len * (isFinal() ? 999 : 1.02);   // 与掠食者 PRED_EDIBLE_K=1.02 统一（锁定/小地图『可吃/危险』阈值 = AI 可猎阈值）
   function coverAt(x, y, z) { const pad = Math.max(1.5, (player.len || 2) * 0.6); for (const c of covers) { const dx = x - c.x, dz = z - c.z, rr = c.r + pad; if (dx * dx + dz * dz < rr * rr && y < c.top + 0.6) return c; } return null; }   // 贴近礁石塔的一圈就算隐蔽（碰撞会把鱼推到塔边）
 
@@ -987,8 +992,13 @@ window.DSF = window.DSF || {};
     player.stealthDetect = clamp(Math.min(1, player.stealthSpeedK / Math.max(0.01, player.stealthTerrainK)), 0.2, 1);   // 上限 1：隐蔽绝不比不隐蔽更易被发现
     return player.stealthDetect;
   }
+  function senseK() {                       // 被掠食者发现的距离倍率：隐蔽（地形/速度）× 墨汁 0.25 —— 取更强，不相乘（不叠加）
+    let k = player.stealth ? (player.stealthDetect || 1) : 1;
+    if (player.inkT > 0) k = Math.min(k, 0.25);
+    return k;
+  }
   function stealthSenseRadius() {
-    return STEALTH_BASE_SENSE * (player.stealth ? (player.stealthDetect || 1) : 1);
+    return STEALTH_BASE_SENSE * senseK();
   }
   function setStealth(on, reason) {
     on = !!on;
@@ -1038,6 +1048,7 @@ window.DSF = window.DSF || {};
     f: null, stage: 0, hp: 100, maxHp: 100, len: 2.5, x: 0, y: 1.6, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, dir: 1, tilt: 0,
     eaten: 0, xp: 0, need: STAGES[0].need, invuln: 0, dashT: 0, dashCd: 0, alive: false, score: 0, bubbleT: 0, hitFlash: 0, grow: 0, glowT: 0, hurtT: 0,
     combo: 0, comboT: 0, bestCombo: 0, chomp: 0, shieldT: 0, frenzyT: 0, hidden: false,
+    inkT: 0, magnetT: 0, vitalT: 0, powerT: 0, _inkMats: null,   // A 组道具计时：墨汁隐身 / 磁力珠 / 活力气泡 / 巨力珠
     stealth: false, stealthDetect: 1, stealthTerrain: 'open', stealthTerrainK: 0.9, stealthSpeedK: 1, stealthT: 0,
     stamina: 100, maxStamina: 100, trailT: 0,
   };
@@ -1049,6 +1060,18 @@ window.DSF = window.DSF || {};
   const STEALTH_SPEED_LOW = 0.75, STEALTH_SPEED_HIGH = 1.25;  // 被探测距离倍率：静止/低速 ×0.75、中速 ×1.0、高速 ×1.25
   // ---------- 海域分区（rls1：取消分级解锁，全部区域初始开放；保留 ZONE_STAGE 数据且阈值全 0 以便旧探针读取） ----------
   const ZONE_STAGE = { wreck: 0, kelp: 0, coral: 0, canyon: 0, core: 0 };
+  // ---------- A 组新增参数：新道具 / 动态事件 / 冲刺撞击（全部只增不改） ----------
+  const INK_K = 0.25;                                         // 墨汁隐身：掠食者探测距离 ×0.25（3.5s，不耗体力，不与隐蔽叠加）
+  const MAGNET_R = 12;                                        // 磁力珠：吸引 12m 内可吃小鱼（6s）
+  const DASH_STUN_T = 1.8, DASH_STUN_K = 2.2;                 // 冲刺撞击：比玩家大且 ≤2.2× 的掠食者眩晕 1.8s
+  const CUR_FORCE = 6.0, CUR_K = 0.38;                        // 洋流：持续推力 6 m/s²；顺流 maxv ×1.38 / 逆流 ×0.62
+  const cur = { on: false, x: 0, z: 0 };                      // 当前洋流向量（单位向量，x/z 平面）
+  function curFactor(vx, vz) {                                // 洋流速度上限系数：顺流加速 / 逆流减速 / 静止=1
+    if (!cur.on) return 1;
+    const sp = Math.hypot(vx, vz);
+    if (sp < 0.2) return 1;
+    return 1 + CUR_K * clamp((vx * cur.x + vz * cur.z) / sp, -1, 1);
+  }
   const ZONE_COLOR = { wreck: [222, 170, 102], kelp: [79, 208, 122], coral: [255, 127, 159], canyon: [127, 140, 255], core: [95, 224, 224] };
   const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, safeT: 0, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Number.isFinite(s.best)) game.best = s.best; } catch (e) { /* ignore */ }
@@ -1060,6 +1083,7 @@ window.DSF = window.DSF || {};
     const f = fishSys.spawn(st.kind, { x: player.x, y: player.y, z: player.z, dir: player.dir, scale: st.scale });
     f.state = 'player'; f.catchR = 999; f.root.rotation.order = 'YXZ';
     player.f = f;
+    player._inkMats = []; if (player.inkT > 0) applyInkVisual();   // 墨汁隐身中进化/换体：新鱼体继续半透明
     player.len = fishSys.SPECIES[st.kind].len * st.scale;
     player.y = Math.max(player.y, playerMinY(player.x, player.z));   // 换体（进化/开局）：新鱼体更高 → 抬高到沙面以上
   }
@@ -1069,6 +1093,7 @@ window.DSF = window.DSF || {};
     player.eaten = 0; player.xp = 0; player.need = STAGES[0].need; player.invuln = 1.4; player.dashT = 0; player.dashCd = 0;
     player.score = 0; player.alive = true; player.hitFlash = 0; player.bubbleT = 0;
     player.combo = 0; player.comboT = 0; player.bestCombo = 0; player.chomp = 0; player.shieldT = 0; player.frenzyT = 0; player.hidden = false;
+    player.inkT = 0; player.magnetT = 0; player.vitalT = 0; player.powerT = 0; player._inkMats = [];   // A 组道具计时清零
     player.biteKick = 0;
     player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
     player._nearLocked = null; player._lockToastT = -99;
@@ -1325,14 +1350,15 @@ window.DSF = window.DSF || {};
   let dashWarnT = -9;
   function dash() {
     if (!player.alive || !game.started || player.dashCd > 0) return;
-    if (player.stamina < DASH_MIN_STAMINA) {
+    const vital = player.vitalT > 0;                          // A 组·活力气泡：冲刺不耗体力 + 冷却减半（0.9s）
+    if (!vital && player.stamina < DASH_MIN_STAMINA) {
       if (game.time - dashWarnT > 1.2) { dashWarnT = game.time; toast('体力不足 · 等体力回到 15 再冲刺'); audio.click(); }
       return;
     }
     coastT = 0;
     if (player.stealth) setStealth(false, '🫥 冲刺攻击，隐蔽解除');   // 主动攻击（冲刺）自动解除隐蔽
-    player.stamina = Math.max(0, player.stamina - DASH_COST);
-    player.dashT = 0.3; player.dashCd = 1.8; player.invuln = Math.max(player.invuln, 0.4); player.trailT = 0.05;
+    if (!vital) player.stamina = Math.max(0, player.stamina - DASH_COST);
+    player.dashT = 0.3; player.dashCd = vital ? 0.9 : 1.8; player.invuln = Math.max(player.invuln, 0.4); player.trailT = 0.05;
     audio.click(); audio.bubble();
     env.bubbleBurst(player.x, player.y, player.z, 6);
     spawnDashGhost();
@@ -1515,7 +1541,8 @@ window.DSF = window.DSF || {};
     const dragBase = coasting ? 1.5 + 0.9 * sizeK : 3.0 + 0.6 * sizeK;
     const drag = Math.exp(-(dragBase + closeK * 9) * dt);                  // 滑行中阻力更小（小鱼 1.5/3.0 不变；大个体收敛更快）
     player.vx *= drag; player.vy *= drag; player.vz *= drag;
-    const maxv = st.speed * (player.dashT > 0 ? 2.15 : (player.frenzyT > 0 ? 1.18 : 1));
+    if (cur.on) { player.vx += cur.x * CUR_FORCE * dt; player.vz += cur.z * CUR_FORCE * dt; }   // A 组·洋流：持续推力（静置也会被推着走）
+    const maxv = st.speed * (player.dashT > 0 ? 2.15 : (player.frenzyT > 0 ? 1.18 : 1)) * curFactor(player.vx, player.vz);   // 洋流：顺流 ×1.38 / 逆流 ×0.62
     // 转向辅助：前进中转向 → 前进速度上限降 15–25%（满舵 22%），水平速度方向以 1.3ω 抓向航向（尾扫切向）
     const thrustOn = kbdCtrl && (keys.fw || keys.bk) && !(keys.bk && !keys.fw);
     const maxvEff = (thrustOn && turnMag > 0.05) ? maxv * (1 - 0.22 * turnMag) : maxv;
@@ -1634,6 +1661,7 @@ window.DSF = window.DSF || {};
   // ---------- 大鱼吃小鱼：AI 行为 + 吃 / 被咬 ----------
   let warnT = -99;
   let angerToastT = -99;               // 「它被激怒了！」独立 5s 节流（同 warnT 规则；不与「被盯上了」互相吞提示）
+  let stunToastT = -99;                // A 组：冲刺撞晕掠食者提示 1.5s 节流
   const _aiList = [], _sepList = [];   // 复用缓冲：避免每帧 slice/filter 分配新数组
   // v3.3 行为状态机：只在现有 AI 条件上分层打标签，不改任何数值/碰撞/捕获逻辑
   const AI_DWELL = 0.3;                // 最小驻留时间(s)：防抖动
@@ -1649,7 +1677,7 @@ window.DSF = window.DSF || {};
   const PRED_REST_T = 1.0;               // 咬中后的冷却（原 1.6s）
   const PRED_REST_AFTER_SEARCH = 0.9;    // SEARCH 无果回巡逻前的短暂冷却
   function predVision(fl) { return clamp(8.2 + fl * 1.0, 8.2, 13.5); }   // 掠食者对玩家的发现距离：体型越大看得越远（原固定 7.2m）
-  function predSenseRange(fl) { return Math.max(STEALTH_BASE_SENSE, predVision(fl)) * (player.stealth ? (player.stealthDetect || 1) : 1); }   // 隐蔽时仍 × 地形/速度倍率（≤1）
+  function predSenseRange(fl) { return Math.max(STEALTH_BASE_SENSE, predVision(fl)) * senseK(); }   // 隐蔽（地形/速度倍率）/ 墨汁（×0.25）→ 取更强不叠加
   function setAI(f, want) {
     if (f.ai === undefined) { f.ai = 'IDLE'; f.aiT = 0; }
     if (f.ai === want) return;
@@ -1897,11 +1925,38 @@ window.DSF = window.DSF || {};
       if (f._restT > 0) f._restT -= dt;              // 咬后冷却 / 搜索后冷却：所有行为分支都计时（原先只在掠食分支里减，鱼转去捕食 NPC 时会冻结）
       if (f._counterCd > 0) f._counterCd -= dt;
       if (f._dirCd > 0) f._dirCd -= dt;              // n2：掉头冷却计时
+      if (f._stunCd > 0) f._stunCd -= dt;            // A 组：冲刺撞击冷却（防同一次冲刺反复触发）
       if (f._hunt && (f._hunt.state !== 'swim' || !f._hunt.root || !f._hunt.root.parent)) { f._hunt = null; f._huntT = 0; }
-      const senseR = predSenseRange(fl);   // 掠食者发现距离：按体型 8.2~13.5m × 隐蔽倍率（≤1）
+      // ---- A 组·冲刺撞击（GP-003）：冲刺中撞到「比玩家大且 ≤2.2×」的掠食者 → 眩晕 1.8s（停追/僵住）；撞小鱼 / >2.2× 的大鱼 / 石头不生效 ----
+      if (player.alive && player.dashT > 0 && !(f._stunT > 0) && !(f._stunCd > 0) && fl > player.len && fl <= player.len * DASH_STUN_K && d < (player.len + fl) * 0.45) {
+        f._stunT = DASH_STUN_T; f._stunCd = 0.8; f._chasing = false; f._counterT = 0; f._alertT = 0; f._searchT = 0; f._hunt = null; f.dash = 0;
+        f._stunN = (f._stunN || 0) + 1;
+        env.bubbleBurst(f.x, f.y, f.z, 8);
+        floatText('眩晕!', f.x, f.y + fl * 0.4, f.z, 'big');
+        audio.hit();
+        if (game.time - stunToastT > 1.5) { stunToastT = game.time; toast('💥 撞晕了' + (f.sp.zh || f.sp.name) + '！眩晕 ' + DASH_STUN_T + ' 秒'); }
+      }
+      const senseR = predSenseRange(fl);   // 掠食者发现距离：按体型 8.2~13.5m × 隐蔽/墨汁倍率（≤1）
       const playerThreatens = player.alive && ((fl <= preyThr() && d < 3.4) || (!player.hidden && !isFinal() && fl > player.len * PRED_EDIBLE_K && d < Math.max(6.5, senseR + 0.6)));
       const hunting = !!(f._hunt && !playerThreatens && !f._chasing && !(f._counterT > 0));
-      if (f._eatPause > 0) {                         // 刚吞下 NPC 猎物：短暂停留（缓速 0.25×）
+      if (f._stunT > 0) {                            // 眩晕：原地僵住（baseSpeed=0 → 速度平滑降到 0）、停追、不反击；巨力珠/狂暴下贴嘴可吞
+        f._stunT -= dt;
+        f._chasing = false; f._counterT = 0; f._alertT = 0; f._searchT = 0; f._hunt = null; f._huntT = 0;
+        f.baseSpeed = 0; f.dash = 0; f._alerted = false; f._fleeHold = 0;
+        setAI(f, 'IDLE');
+        if (f._stunT <= 0) { f._stunT = 0; f._restT = Math.max(f._restT || 0, PRED_REST_T * 0.5); f._stunCd = 0.3; }
+        if (player.alive && fl <= preyThr() && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);
+      } else if (f._storm && !(player.magnetT > 0)) { // ---- A 组·鱼群风暴：绕中心点转圈（不追不吃不逃；玩家靠近照常可吃） ----
+        const sv = f._storm;
+        sv.a += sv.w * dt;
+        const tx = sv.cx + Math.cos(sv.a) * sv.r, tz = sv.cz + Math.sin(sv.a) * sv.r, ty = sv.cy + Math.sin(sv.a * 1.6 + f.phase) * 1.1;
+        const hx = tx - f.x;
+        if (Math.abs(hx) > 0.5) f.dir = hx >= 0 ? 1 : -1;
+        steerLane(f, ty, tz, 5.0, 5.0, dt);
+        f.baseSpeed = (f._spd || 1) * 0.95; f.dash = 0; f._alerted = false; f._juke = false; f._fleeHold = 0;
+        setAI(f, 'SCHOOLING');
+        if (player.alive && fl <= preyThr() && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);
+      } else if (f._eatPause > 0) {                  // 刚吞下 NPC 猎物：短暂停留（缓速 0.25×）
         f.baseSpeed = f._spd * 0.25; setAI(f, 'IDLE');
       } else if (hunting) {
         const t = f._hunt, tfl = t.len * (t.scale || 1);
@@ -1923,7 +1978,15 @@ window.DSF = window.DSF || {};
         if (f._counterT) f._counterT = 0;
         const nt = f._npcThreat;
         const npcClose = !!(nt && nt.d < 4.6 && nt.f && nt.f.state === 'swim' && nt.f.root && nt.f.root.parent);
-        if (d < 3.2 || npcClose) {
+        const magnet = player.alive && player.magnetT > 0 && d <= MAGNET_R;   // A 组·磁力珠：12m 内可吃小鱼被缓缓吸向玩家
+        if (magnet) {
+          f._alerted = false; f._juke = false; f._fleeHold = 0; f._npcFleeing = false;
+          const hx = player.x - f.x;
+          faceDir(f, hx >= 0 ? 1 : -1, hx, 0.2);
+          steerLane(f, player.y, player.z, 1.7, 1.7, dt);
+          f.baseSpeed = f._spd * 0.55; f.dash = 0;
+          setAI(f, 'IDLE');
+        } else if (d < 3.2 || npcClose) {
           const fromNpc = npcClose && (d >= 3.2 || nt.d < d);
           const away = fromNpc ? (f.x - nt.f.x) : dx;
           const fleeDir = away >= 0 ? 1 : -1;   // 远离威胁的方向
@@ -1943,8 +2006,10 @@ window.DSF = window.DSF || {};
           else if (player.alive && d < 4.5) setAI(f, 'ALERT');                  // 发现玩家：警觉短暂停留（驻留 0.3s）
           else setAI(f, f._nb ? 'SCHOOLING' : 'IDLE');
         }
-        if (npcClose && !f._npcFleeing) { f._npcFleeing = true; window.__eco.npcFlee++; }
-        else if (!npcClose) f._npcFleeing = false;
+        if (!magnet) {
+          if (npcClose && !f._npcFleeing) { f._npcFleeing = true; window.__eco.npcFlee++; }
+          else if (!npcClose) f._npcFleeing = false;
+        }
         if (player.alive && player.f && d < 0.55) player.f._biteT = Math.max(player.f._biteT || 0, 0.66);   // j1 贴近可吃目标 <0.55m：玩家鱼张嘴待咬
         if (player.alive && player.f && d < player.len * 0.44 + fl * 0.12 + 0.06 + 0.35) player.f._biteT = Math.max(player.f._biteT || 0, 0.66);   // j1 距咬中半径 0.35m 内：提前张口（0.66 与 fish.js GLB_JAW_BITE_T 一致；续期 → uJaw→~0.9）
         if (player.alive && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);
@@ -2463,11 +2528,15 @@ window.DSF = window.DSF || {};
       mistOp: mists.length ? [+omin.toFixed(3), +omax.toFixed(3), +(mo / mists.length).toFixed(3)] : null };
   }
 
-  // ---------- 道具：护盾 / 狂暴 / 珍珠 ----------
+  // ---------- 道具：护盾 / 狂暴 / 珍珠 ＋ A 组新增：墨汁隐身 / 磁力珠 / 活力气泡 / 巨力珠 ----------
   const PICKUPS = {
     shield: { icon: '🛡', color: 0x6fe6ff },
     frenzy: { icon: '⚡', color: 0xffd166 },
     pearl: { icon: '❤', color: 0xff8fb0 },
+    ink: { icon: '🦑', color: 0xb08cff, dur: 3.5, tip: '🦑 墨汁隐身 3.5 秒：掠食者探测距离 ×0.25，不耗体力，不与隐蔽叠加' },
+    magnet: { icon: '🧲', color: 0xff6f61, dur: 6, tip: '🧲 磁力珠 6 秒：附近 12m 内可吃的小鱼会游向你，可一次连吞多条' },
+    vital: { icon: '🫧', color: 0x7dffb0, dur: 6, tip: '🫧 活力气泡 6 秒：冲刺不耗体力，冷却减半' },
+    power: { icon: '💪', color: 0xff9f1c, dur: 5, tip: '💪 巨力珠 5 秒：能吞下比自己大（1.45× 体长）的鱼' },
   };
   function pickupTexture(type) {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
@@ -2481,25 +2550,76 @@ window.DSF = window.DSF || {};
   }
   Object.keys(PICKUPS).forEach(k => { PICKUPS[k].tex = pickupTexture(k); });
   const pickups = [];
-  const PICKUP_TYPES = ['shield', 'frenzy', 'pearl'];
+  const PICKUP_TYPES = ['shield', 'frenzy', 'pearl', 'ink', 'magnet', 'vital', 'power'];
+  const PICKUP_TYPES_NEW = ['ink', 'magnet', 'vital', 'power'];
+  const PICKUP_MAX = IS_MOBILE ? 5 : 8;          // 活跃上限（≤12；手机减量）
+  const pickupPool = [];                          // 精灵池：过期/拾取后 sprite 回收复用（稳态不新建材质）
+  const pickupRingStub = () => ({ position: new THREE.Vector3(), rotation: { x: 0, z: 0 }, scale: { setScalar() {} }, material: { opacity: 1, dispose() {} }, geometry: { dispose() {} }, remove() {} });
+  function removePickupAt(i) {
+    const p = pickups[i]; if (!p) return;
+    scene.remove(p.sp);
+    if (pickupPool.length < PICKUP_MAX) pickupPool.push(p.sp);
+    pickups.splice(i, 1);
+  }
+  function clearPickups() { for (let i = pickups.length - 1; i >= 0; i--) removePickupAt(i); }
   function spawnPickup(type) {
     type = type || PICKUP_TYPES[Math.floor(Math.random() * PICKUP_TYPES.length)];
-    const def = PICKUPS[type];
+    const def = PICKUPS[type]; if (!def) return null;
+    if (pickups.length >= PICKUP_MAX) return null;      // 活跃上限（桌面 8 / 手机 5）
     const x = clamp(cam.lx + rand(-view.halfW * 0.6, view.halfW * 0.6), -WORLD.halfW + 3, WORLD.halfW - 3);
     const z = clamp(cam.lz + rand(-view.halfW * 0.5, view.halfW * 0.5), -WORLD.halfD + 3, WORLD.halfD - 3);
     const y = clamp(cam.ly + rand(-view.halfH * 0.42, view.halfH * 0.42), env.seabedY(x, z) + 2.0, WORLD.yMax - 1.5);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: def.tex, transparent: true, depthWrite: false, opacity: 0.95 }));
+    const sp = pickupPool.pop() || new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+    sp.material.map = def.tex; sp.material.opacity = 0.95; sp.material.needsUpdate = true;
     sp.scale.setScalar(1.9); sp.position.set(x, y, z); sp.renderOrder = 12; scene.add(sp);
-    const ring = { position: new THREE.Vector3(), rotation: { x: 0, z: 0 }, scale: { setScalar() {} }, material: { opacity: 1, dispose() {} }, geometry: { dispose() {} }, remove() {} };   // 不再画光环
-    for (const s of solids) { if (y > s.top) continue; const dx = x - s.x, dz = z - s.z, rr = s.r + 1.5; if (dx * dx + dz * dz < rr * rr) { const d = Math.hypot(dx, dz) || 0.001; sp.position.set(s.x + dx / d * rr, y, s.z + dz / d * rr); ring.position.copy(sp.position); } }
-    const p = { type, sp, ring, x: sp.position.x, y, z: sp.position.z, t: 0, ph: Math.random() * 6.28 };
+    for (const s of solids) { if (y > s.top) continue; const dx = x - s.x, dz = z - s.z, rr = s.r + 1.5; if (dx * dx + dz * dz < rr * rr) { const d = Math.hypot(dx, dz) || 0.001; sp.position.set(s.x + dx / d * rr, y, s.z + dz / d * rr); } }
+    const p = { type, sp, ring: pickupRingStub(), x: sp.position.x, y, z: sp.position.z, t: 0, ph: Math.random() * 6.28 };
     pickups.push(p); return p;
   }
+  // 墨汁隐身：玩家鱼体所有材质临时半透明（只动玩家自己那条鱼的独立材质；到期/换体还原）
+  function applyInkVisual() {
+    const f = player.f; if (!f || !f.parts) return;
+    restoreInkVisual();
+    const arr = [];
+    for (const m of (f.parts.mats || [])) {
+      if (!m || m.isShaderMaterial || m.opacity === undefined) continue;
+      if (arr.some(r => r.m === m)) continue;
+      arr.push({ m, transparent: !!m.transparent, op: m.opacity, dw: !!m.depthWrite });
+      m.transparent = true; m.opacity = Math.min(m.opacity, 0.3); m.depthWrite = false; m.needsUpdate = true;
+    }
+    player._inkMats = arr;
+  }
+  function restoreInkVisual() {
+    const arr = player._inkMats || [];
+    for (const r of arr) { r.m.transparent = r.transparent; r.m.opacity = r.op; r.m.depthWrite = r.dw; r.m.needsUpdate = true; }
+    player._inkMats = [];
+  }
+  function inkOpacityNow() {
+    const f = player.f; if (!f || !f.parts) return 1;
+    let mx = 0; for (const m of (f.parts.mats || [])) { if (m && m.opacity !== undefined && m.opacity > mx) mx = m.opacity; }
+    return +mx.toFixed(3);
+  }
+  // 直接施加 A 组 4 种新道具效果（applyPickup 与自动化调试共用）
+  function applyPickupEff(type) {
+    if (type === 'ink') {
+      player.inkT = PICKUPS.ink.dur;
+      if (player.stealth) setStealth(false);            // 不叠加：墨汁更强且不耗体力 → 收起隐蔽
+      applyInkVisual();
+      floatText('隐身!', player.x, player.y + player.len * 0.35, player.z);
+    } else if (type === 'magnet') player.magnetT = PICKUPS.magnet.dur;
+    else if (type === 'vital') player.vitalT = PICKUPS.vital.dur;
+    else if (type === 'power') player.powerT = PICKUPS.power.dur;
+    else return false;
+    toast(PICKUPS[type].tip);
+    hudDirty = true;
+    return true;
+  }
   function applyPickup(p) {
-    const def = PICKUPS[p.type];
+    const def = PICKUPS[p.type]; if (!def) return;
     if (p.type === 'shield') { player.shieldT = 6; toast('🛡 护盾 6 秒：大鱼咬你不掉血'); }
     else if (p.type === 'frenzy') { player.frenzyT = 6; toast('⚡ 狂暴 6 秒：能吃比自己大一圈的鱼，游得更快'); }
-    else { player.hp = Math.min(player.maxHp, player.hp + 40); toast('❤ 珍珠：生命 +40'); floatText('+40', player.x, player.y + player.len * 0.4, 0.6, 'big'); }
+    else if (p.type === 'pearl') { player.hp = Math.min(player.maxHp, player.hp + 40); toast('❤ 珍珠：生命 +40'); floatText('+40', player.x, player.y + player.len * 0.4, 0.6, 'big'); }
+    else applyPickupEff(p.type);
     audio.jackpot(); env.bubbleBurst(p.x, p.y, p.z, 10); ringAt(p.x, p.y, p.z, def.color, 3.6);
     hudDirty = true;
   }
@@ -2511,20 +2631,17 @@ window.DSF = window.DSF || {};
     for (let i = pickups.length - 1; i >= 0; i--) {
       const p = pickups[i]; p.t += dt;
       p.sp.position.y = p.y + Math.sin(p.t * 2.2 + p.ph) * 0.28;
-      p.ring.position.y = p.sp.position.y;
-      p.ring.rotation.z = p.t * 1.4;
-      p.ring.scale.setScalar(1.1 + 0.14 * Math.sin(p.t * 3 + p.ph));
       p.sp.material.opacity = 0.82 + 0.14 * Math.sin(p.t * 4 + p.ph);
       const d = Math.hypot(player.x - p.x, player.y - p.sp.position.y, player.z - p.z);
-      if (game.started && player.alive && d < player.len * 0.42 + 1.15) {
-        applyPickup(p);
-        scene.remove(p.sp); scene.remove(p.ring); p.sp.material.dispose(); p.ring.geometry.dispose(); p.ring.material.dispose();
-        pickups.splice(i, 1); continue;
-      }
-      if (p.t > 18) { scene.remove(p.sp); scene.remove(p.ring); pickups.splice(i, 1); }
+      if (game.started && player.alive && d < player.len * 0.42 + 1.15) { applyPickup(p); removePickupAt(i); continue; }
+      if (p.t > 18) removePickupAt(i);
     }
     if (player.shieldT > 0) player.shieldT = Math.max(0, player.shieldT - dt);
     if (player.frenzyT > 0) player.frenzyT = Math.max(0, player.frenzyT - dt);
+    if (player.inkT > 0) { player.inkT = Math.max(0, player.inkT - dt); if (player.inkT <= 0) { restoreInkVisual(); toast('🦑 墨汁隐身结束'); } }
+    if (player.magnetT > 0) player.magnetT = Math.max(0, player.magnetT - dt);
+    if (player.vitalT > 0) player.vitalT = Math.max(0, player.vitalT - dt);
+    if (player.powerT > 0) player.powerT = Math.max(0, player.powerT - dt);
   }
   // 玩家投在海床上的影子
   const shadowTex = (() => {
@@ -2560,6 +2677,208 @@ window.DSF = window.DSF || {};
       const f = spawnFish('shark', scale, { y: clamp(cam.ly + rand(-2, 2), WORLD.yMin + 1.6, WORLD.yMax - 1.6) });
       if (f) { f._cruise = true; toast('🦈 鲨鱼巡游！别撞上它'); audio.shark(); }
     } else game.eventT = 6;
+  }
+
+  // ---------- A 组·动态事件：鱼群风暴 / 掠食者潮 / 洋流 / 宝箱 ----------
+  //  随机每 35–70s 一个（同时至多 1 个），持续 12–20s；触发前 toast 预警 2s（掠食者潮 6s：「⚠ 掠食者潮来了」）。
+  //  兼容：既有自动化把 game.eventT 设为 1e9 静默随机事件 → 动态事件自动排程一并暂停（用 __evo.gp.forceDyn 仍可手动触发）。
+  const DYN_GAP = [35, 70], DYN_DUR = [12, 20], DYN_WARN_LEAD = 2, DYN_TIDE_LEAD = 6;
+  const DYN_TYPES = ['storm', 'tide', 'current', 'chest'];
+  const DYN_WARN = {
+    storm: '🌀 2 秒后：鱼群风暴将出现在附近海域',
+    tide: '⚠ 掠食者潮来了',
+    current: '🌊 2 秒后：洋流将至，留意流向',
+    chest: '💎 2 秒后：宝箱将在附近海域出现',
+  };
+  const STORM_R = 7.2;                                    // 鱼群绕圈半径（±随机）
+  const dyn = { phase: 'idle', type: null, t: 0, dur: 0, lead: 0, nextT: rand(DYN_GAP[0], DYN_GAP[1]), data: null };
+  const chest = { grp: null, lid: null, glow: null, active: false, opened: false, openT: 0, x: 0, y: 0, z: 0, r: 1.45, zone: '' };
+
+  function dynPickZone(prefer) {                          // 优先 prefer 类型且离玩家 ≤45m 的海域，否则最近的可进海域
+    const zs = (zoneList() || []).filter((z) => zoneUnlocked(z));
+    if (!zs.length) return null;
+    let best = null, bd = 1e9;
+    for (const z of zs) {
+      const dd = Math.hypot(z.x - player.x, z.z - player.z) - z.r;
+      if (prefer && z.kind === prefer && dd < 45) return z;
+      if (dd < bd) { bd = dd; best = z; }
+    }
+    return best;
+  }
+  function dynNearPoint(zn, minR, maxR) {                 // 玩家附近一点（玩家在/贴近该海域时夹在半径 0.85r 内；玩家在海域外时仍以玩家为中心）
+    const a = rand(0, TAU), dd = rand(minR, maxR);
+    let x = player.x + Math.cos(a) * dd, z = player.z + Math.sin(a) * dd;
+    if (zn) {
+      const pIn = Math.hypot(player.x - zn.x, player.z - zn.z) <= zn.r + 6;
+      const dx = x - zn.x, dz = z - zn.z, r2 = Math.hypot(dx, dz) || 0.001;
+      if (pIn && r2 > zn.r * 0.85) { const k = zn.r * 0.85 / r2; x = zn.x + dx * k; z = zn.z + dz * k; }
+    }
+    return { x: clamp(x, -WORLD.halfW + 5, WORLD.halfW - 5), z: clamp(z, -WORLD.halfD + 5, WORLD.halfD - 5) };
+  }
+  function dynPushOutSolids(x, z, y, pad) {
+    for (let k = 0; k < 3; k++) {
+      let hit = null;
+      for (const s of solids) { if (y > s.top) continue; const dx = x - s.x, dz = z - s.z, rr = s.r + pad; if (dx * dx + dz * dz < rr * rr) { hit = s; break; } }
+      if (!hit) break;
+      const dx = x - hit.x, dz = z - hit.z, dd = Math.hypot(dx, dz) || 0.001;
+      x = hit.x + dx / dd * (hit.r + pad); z = hit.z + dz / dd * (hit.r + pad);
+    }
+    return { x, z };
+  }
+  function makeChest() {                                  // 宝箱模型（只建一次，复用）：木箱 + 金箍 + 盖子（可开）+ 金色柔光
+    const g = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.82, metalness: 0.08 });
+    const woodD = new THREE.MeshStandardMaterial({ color: 0x55301a, roughness: 0.86, metalness: 0.06 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc94a, roughness: 0.32, metalness: 0.85, emissive: 0x6b4200, emissiveIntensity: 0.35 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 1.25), wood); base.position.y = 0.425; g.add(base);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.16, 1.38), woodD); foot.position.y = 0.08; g.add(foot);
+    for (const sx of [-0.78, 0.78]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.92, 1.31), gold); b.position.set(sx, 0.46, 0); g.add(b); }
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.12), gold); lock.position.set(0, 0.78, 0.64); g.add(lock);
+    const lid = new THREE.Group(); lid.position.set(0, 0.85, -0.625); g.add(lid);
+    const lidBox = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 1.3), wood); lidBox.position.set(0, 0.21, 0.65); lid.add(lidBox);
+    for (const sx of [-0.78, 0.78]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.46, 1.34), gold); b.position.set(sx, 0.21, 0.65); lid.add(b); }
+    const lidTop = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.1, 1.36), gold); lidTop.position.set(0, 0.43, 0.65); lid.add(lidTop);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: evoTex, color: 0xffd166, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(5.5); glow.position.set(0, 0.9, 0); glow.renderOrder = 15; g.add(glow);
+    g.visible = false; scene.add(g);
+    chest.grp = g; chest.lid = lid; chest.glow = glow;
+  }
+  function chestInfo() {
+    if (!chest.active) return { active: false, opened: false, x: 0, y: 0, z: 0, zone: '', dist: -1, lid: 0 };
+    return { active: true, opened: chest.opened, openT: +chest.openT.toFixed(2), x: +chest.x.toFixed(2), y: +chest.y.toFixed(2), z: +chest.z.toFixed(2),
+      zone: chest.zone || '', dist: +Math.hypot(player.x - chest.x, player.z - chest.z).toFixed(2), lid: chest.lid ? +chest.lid.rotation.x.toFixed(2) : 0, r: chest.r };
+  }
+  function spawnChest() {
+    if (!chest.grp) makeChest();
+    const zn = dynPickZone('wreck');
+    let pt = dynNearPoint(zn, 8, 13), half = pt;
+    for (let k = 0; k < 6; k++) {
+      const yb = env.seabedY(pt.x, pt.z) + 0.5;                 // 以沙面高度判断石头是否挡路（top 是世界 y）
+      half = dynPushOutSolids(pt.x, pt.z, yb, 3.6);             // 箱体四周留 3.6m 空圈（玩家绕到任一侧都能贴近开启）
+      if (Math.hypot(half.x - pt.x, half.z - pt.z) < 0.05) break;
+      pt = dynNearPoint(zn, 9, 14);
+    }
+    const x = half.x, z = half.z, y = env.seabedY(x, z) + 0.12;
+    const zz = zoneAt(x, z);
+    chest.x = x; chest.y = y; chest.z = z; chest.active = true; chest.opened = false; chest.openT = 0;
+    chest.zone = zz ? zz.name : '开阔海域';
+    chest.grp.position.set(x, y, z); chest.grp.rotation.y = rand(0, TAU);
+    chest.lid.rotation.x = 0; chest.glow.material.opacity = 0.3; chest.grp.visible = true;
+    return chest.zone;
+  }
+  function openChest() {
+    if (!chest.active || chest.opened) return;
+    chest.opened = true; chest.openT = 0;
+    const sc = Math.round(rand(400, 1200)), xpGain = 1 + (Math.random() < 0.35 ? 1 : 0);   // +分数（400–1200） +1 次进化经验（35% 额外 +1）
+    player.score += sc; player.xp += xpGain;
+    floatText('+' + sc, chest.x, chest.y + 1.9, chest.z, 'big');
+    floatText('+' + xpGain + ' 经验', chest.x, chest.y + 1.45, chest.z, 'xp');
+    env.bubbleBurst(chest.x, chest.y + 0.8, chest.z, 26);
+    evoBurst(chest.x, chest.y + 0.9, chest.z, 18);
+    ringAt(chest.x, chest.y + 0.8, chest.z, 0xffd166, 4.2);
+    audio.jackpot();
+    if (dyn.data) { dyn.data.opened = true; dyn.data.score = sc; dyn.data.xp = xpGain; }
+    if (player.xp >= player.need) evolve();
+    hudDirty = true;
+  }
+  function updateChest(dt) {
+    if (!chest.active) return;
+    if (chest.opened) {                                   // 已开启：盖子翻起 + 金光淡出 2.6s 后收起
+      chest.openT += dt;
+      if (chest.lid) chest.lid.rotation.x += (-1.15 - chest.lid.rotation.x) * Math.min(1, dt * 7);
+      if (chest.glow) chest.glow.material.opacity = Math.max(0.04, 0.55 - chest.openT * 0.25);
+      if (chest.openT > 2.6) { chest.active = false; chest.grp.visible = false; }
+      return;
+    }
+    if (chest.glow) chest.glow.material.opacity = 0.26 + 0.14 * Math.sin(T * 3.2);
+    const dx = player.x - chest.x, dz = player.z - chest.z, d = Math.hypot(dx, dz) || 0.001;
+    const rr = chest.r + player.len * 0.3;                // 重 3m 静态物：把玩家挡在外侧，贴上即开启
+    if (player.alive && player.y < chest.y + 1.8 && d < rr) {
+      const ux = dx / d, uz = dz / d;
+      player.x = chest.x + ux * rr; player.z = chest.z + uz * rr;
+      const vn = player.vx * ux + player.vz * uz; if (vn < 0) { player.vx -= vn * ux; player.vz -= vn * uz; }
+      openChest();
+    }
+  }
+  function dynSchedule(type, lead) {
+    dyn.phase = 'warn'; dyn.type = type;
+    dyn.lead = lead === undefined || lead === null ? (type === 'tide' ? DYN_TIDE_LEAD : DYN_WARN_LEAD) : lead; dyn.t = dyn.lead;
+    toast(DYN_WARN[type] || '⚠ 异动将至'); audio.warn();
+  }
+  function dynStart(type) {
+    if (dyn.phase === 'active') dynEnd(true);
+    dyn.type = type; dyn.phase = 'active'; dyn.t = 0; dyn.dur = rand(DYN_DUR[0], DYN_DUR[1]); dyn.data = null;
+    if (type === 'storm') {
+      const zn = dynPickZone();
+      const pt = dynNearPoint(zn, 8, 13);
+      const cx = pt.x, cz = pt.z, cy = clamp(player.y + rand(-1.0, 1.5), env.seabedY(cx, cz) + 2.4, WORLD.yMax - 3);
+      const n = IS_MOBILE ? 24 + Math.floor(Math.random() * 11) : 30 + Math.floor(Math.random() * 21);   // 桌面 30–50 / 手机 24–34
+      let made = 0;
+      for (let i = 0; i < n; i++) {
+        const rr0 = STORM_R + rand(-1.6, 2.4), a = rand(0, TAU);
+        const fy = clamp(cy + rand(-1.8, 1.8), env.seabedY(cx, cz) + 1.4, WORLD.yMax - 1.2);
+        const f = spawnPrey(fy); if (!f) continue;
+        const q = dynPushOutSolids(clamp(cx + Math.cos(a) * rr0, -WORLD.halfW + 2, WORLD.halfW - 2), clamp(cz + Math.sin(a) * rr0, -WORLD.halfD + 2, WORLD.halfD - 2), fy, 1.6);
+        f.x = q.x; f.laneZ = f.z = q.z; f.laneY = f.y = fy;
+        f.dir = Math.random() < 0.5 ? 1 : -1; f._dirCd = 0; f._alerted = false; f._juke = false;
+        f._storm = { cx, cz, cy, r: rr0, a, w: rand(0.5, 0.85) * (Math.random() < 0.5 ? 1 : -1) };
+        made++;
+      }
+      const zn2 = zoneAt(cx, cz);
+      dyn.data = { zone: zn2 ? zn2.name : (zn ? zn.name : '开阔海域'), n: made, cx, cz, cy };
+      toast('🌀 鱼群风暴！' + (zn2 ? zn2.name : '附近海域') + ' 出现旋转鱼群，冲进去吃'); audio.bubble();
+    } else if (type === 'tide') {
+      let made = 0;
+      const tideMax = clamp(view.halfW + 24, 20.5, 30);      // 手机窄视口：回收半径 = view.halfW+26，保证 3 只都在回收线内（桌面 20–30m）
+      for (let i = 0; i < 3; i++) {
+        const f = spawnPredator(); if (!f) continue;
+        const a = rand(0, TAU), dd = rand(20, tideMax);
+        let q = dynPushOutSolids(clamp(player.x + Math.cos(a) * dd, -WORLD.halfW + 4, WORLD.halfW - 4), clamp(player.z + Math.sin(a) * dd, -WORLD.halfD + 4, WORLD.halfD - 4), player.y, 2.5);
+        { const qd = Math.hypot(q.x - player.x, q.z - player.z); if (qd > tideMax) { const kq = tideMax / qd; q = { x: player.x + (q.x - player.x) * kq, z: player.z + (q.z - player.z) * kq }; } }
+        const y = clamp(player.y + rand(-2.5, 2.5), env.seabedY(q.x, q.z) + 2.0, WORLD.yMax - 1.6);
+        f.x = q.x; f.laneZ = f.z = q.z; f.laneY = f.y = y;
+        f.dir = player.x >= q.x ? 1 : -1; f.visYaw = f.dir > 0 ? 0 : Math.PI; f._tide = true;
+        made++;
+      }
+      dyn.data = { n: made };
+      toast('🦈 掠食者潮！' + made + ' 只掠食者正在逼近，注意躲避'); audio.shark();
+    } else if (type === 'current') {
+      const a = rand(0, TAU);
+      cur.on = true; cur.x = Math.cos(a); cur.z = Math.sin(a);
+      dyn.data = { x: cur.x, z: cur.z };
+      toast('🌊 洋流来了！顺流游更快、逆流游更慢（看左下角箭头）'); audio.bubble();
+    } else if (type === 'chest') {
+      const zoneName = spawnChest();
+      dyn.data = { zone: zoneName, opened: false };
+      toast('💎 宝箱出现了！在' + zoneName + '附近（' + Math.round(chest.x) + ', ' + Math.round(chest.z) + '），碰触开启'); audio.jackpot();
+    }
+  }
+  function dynEnd(quiet) {
+    const wasActive = dyn.phase === 'active', type = dyn.type;
+    if (type === 'storm' || wasActive) for (const f of fishSys.list) if (f._storm) { f._storm = null; f._alerted = false; }
+    cur.on = false; cur.x = 0; cur.z = 0;
+    if (chest.active) { chest.active = false; chest.opened = false; if (chest.grp) chest.grp.visible = false; if (chest.lid) chest.lid.rotation.x = 0; }
+    if (!quiet && wasActive) {
+      if (type === 'storm') toast('🌀 鱼群风暴平息了');
+      else if (type === 'current') toast('🌊 洋流消退了');
+      else if (type === 'chest') toast('💎 宝箱沉入沙中');
+    }
+    dyn.phase = 'idle'; dyn.type = null; dyn.t = 0; dyn.dur = 0; dyn.data = null; dyn.lead = 0;
+    dyn.nextT = rand(DYN_GAP[0], DYN_GAP[1]);
+  }
+  function dynReset() { dynEnd(true); dyn.nextT = rand(DYN_GAP[0], DYN_GAP[1]); }
+  function updateDynEvents(dt) {
+    if (!(game.started && player.alive)) { if (dyn.phase === 'active') dynEnd(true); return; }
+    if (dyn.phase === 'active') {
+      dyn.t += dt;
+      if (dyn.type === 'chest') updateChest(dt);
+      if (dyn.t >= dyn.dur) dynEnd(false);
+      return;
+    }
+    if (dyn.phase === 'warn') { dyn.t -= dt; if (dyn.t <= 0) dynStart(dyn.type); return; }
+    if (game.eventT > 1e8) return;                        // 兼容：既有自动化静默事件（eventT=1e9）→ 不自动排程
+    dyn.nextT -= dt;
+    if (dyn.nextT <= 0) dynSchedule(DYN_TYPES[Math.floor(Math.random() * DYN_TYPES.length)]);
   }
 
   // ---------- 连吃提示 ----------
@@ -2611,6 +2930,27 @@ window.DSF = window.DSF || {};
       unlockEl.classList.toggle('phase', isPhaseUp);
     }
     $('buffs').innerHTML = (player.shieldT > 0 ? '<span class="buff">🛡 ' + player.shieldT.toFixed(1) + 's</span>' : '') + (player.frenzyT > 0 ? '<span class="buff">⚡ ' + player.frenzyT.toFixed(1) + 's</span>' : '');
+    // A 组·新道具小图标行（≤4 个，带剩余秒数）
+    const gpb = $('gp-buffs');
+    if (gpb) {
+      let gh = '';
+      if (player.inkT > 0) gh += '<span class="gb ink">🦑 ' + player.inkT.toFixed(1) + 's</span>';
+      if (player.magnetT > 0) gh += '<span class="gb magnet">🧲 ' + player.magnetT.toFixed(1) + 's</span>';
+      if (player.vitalT > 0) gh += '<span class="gb vital">🫧 ' + player.vitalT.toFixed(1) + 's</span>';
+      if (player.powerT > 0) gh += '<span class="gb power">💪 ' + player.powerT.toFixed(1) + 's</span>';
+      if (gpb._gh !== gh) { gpb.innerHTML = gh; gpb._gh = gh; }
+    }
+    // A 组·洋流方向小箭头（小地图右上角，随镜头朝向旋转；0°=屏幕上方）
+    const ca = $('cur-arrow');
+    if (ca) {
+      ca.classList.toggle('show', cur.on);
+      if (cur.on) {
+        const cy2 = Math.cos(cam.yaw), sy2 = Math.sin(cam.yaw);
+        const sx2 = cur.x * cy2 - cur.z * sy2, sf2 = -cur.x * sy2 - cur.z * cy2;   // 屏幕右向 / 屏幕前向分量
+        const ic = $('cur-arrow-ic'); if (ic) ic.style.transform = 'rotate(' + (Math.atan2(sx2, sf2) * 180 / Math.PI).toFixed(0) + 'deg)';
+        const sc2 = $('cur-arrow-sec'); if (sc2) { const leftS = Math.max(0, Math.ceil(dyn.dur - dyn.t)); sc2.textContent = (dyn.phase === 'active' ? leftS : 0) + 's'; }
+      }
+    }
     $('hidden-tag').classList.toggle('show', !!(player.stealth || player.hidden) && game.started && player.alive);
     if (game.started && player.alive) {
       const ht = $('hidden-tag');
@@ -2670,7 +3010,8 @@ window.DSF = window.DSF || {};
     lbPlayPing();                                              // v7.2：真正开局 → 静默上报 1 次人次（未登录不发；失败不阻断）
     for (const f of fishSys.list.slice()) fishSys.remove(f);
     resetPlayer();
-    for (const p of pickups.splice(0)) { scene.remove(p.sp); scene.remove(p.ring); }
+    clearPickups();                                              // 池化：回收 sprite 不做 dispose
+    dynReset();
     game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 5.0; game.shake = 0;
     game.safeT = 5.0;                                          // 开局安全期 5s：期间掠食者不主动猎杀（刷鱼照常），第一条掠食者在安全期结束时刷出
     game.punch = 0; game.evoZoomT = 0; game.evoZoomBase = null; cam.evoK = 1; game.eventT = rand(11, 15); game.pickupT = 5;
@@ -2998,6 +3339,7 @@ window.DSF = window.DSF || {};
     }
     updatePickups(dt);
     updateEvents(dt);
+    updateDynEvents(dt);
     updateChomps(dt);
     updateGhosts(dt);
     updateEvoParts(dt);
@@ -3595,6 +3937,32 @@ window.DSF = window.DSF || {};
       target.set(x, y, zz);
     },
     eat: eatFish, bite: bitePlayer, evolve, pickups, covers, solids, spawnPickup, applyPickup, chompFx, coverAt, fxInfo, biteFx,
+    clearPickups, // A 组：清空场上道具（池化回收）
+    // A 组·道具与动态事件（GP-001/002/003 自动化验收 + 截图脚本用）
+    gp: {
+      PICKUPS, PICKUP_TYPES, PICKUP_TYPES_NEW, PICKUP_MAX, pickups, DYN_TYPES, DYN_GAP, DYN_DUR, DYN_WARN_LEAD, DYN_TIDE_LEAD,
+      spawnPickup, applyPickup, applyPickupEff, clearPickups,
+      state: () => ({
+        inkT: +player.inkT.toFixed(2), magnetT: +player.magnetT.toFixed(2), vitalT: +player.vitalT.toFixed(2), powerT: +player.powerT.toFixed(2),
+        shieldT: +player.shieldT.toFixed(2), frenzyT: +player.frenzyT.toFixed(2), dashCd: +player.dashCd.toFixed(2), dashT: +player.dashT.toFixed(2),
+        stamina: +player.stamina.toFixed(1), preyThr: +preyThr().toFixed(3), len: +player.len.toFixed(3), thrK: +(preyThr() / Math.max(0.01, player.len)).toFixed(3),
+        senseK: +senseK().toFixed(3), sense: +predSenseRange(player.len * 1.3).toFixed(2), inkOpacity: inkOpacityNow(), inkMats: (player._inkMats || []).length,
+      }),
+      curFactor: (dx, dz) => +curFactor(dx, dz).toFixed(3),
+      dyn: () => ({ phase: dyn.phase, type: dyn.type, t: +dyn.t.toFixed(2), dur: +dyn.dur.toFixed(2), lead: +dyn.lead.toFixed(2), nextT: +dyn.nextT.toFixed(2),
+        cur: { on: cur.on, x: +cur.x.toFixed(3), z: +cur.z.toFixed(3) },
+        data: dyn.data ? JSON.parse(JSON.stringify(dyn.data)) : null,
+        chest: chestInfo(), storm: fishSys.list.filter((f) => f._storm).length, tide: fishSys.list.filter((f) => f._tide && f.state === 'swim').length }),
+      setNext: (s) => { dyn.nextT = s; return dyn.nextT; },
+      schedule: (t, lead) => { if (dyn.phase === 'active') dynEnd(true); dynSchedule(t, lead); return dyn.phase + ':' + dyn.type + ':' + dyn.lead; },
+      forceDyn: (t) => { if (!DYN_TYPES.includes(t)) return null; dynStart(t); return dyn.type; },
+      endDyn: (quiet) => { dynEnd(quiet !== false); return dyn.phase; },
+      setDynT: (s) => { dyn.t = s; return dyn.t; },
+      chest: () => chestInfo(),
+      stormFish: () => fishSys.list.filter((f) => f._storm).map((f) => ({ kind: f.kind, x: +f.x.toFixed(2), y: +f.y.toFixed(2), z: +f.z.toFixed(2), fl: +(f.len * f.scale).toFixed(2), a: +f._storm.a.toFixed(3), w: +f._storm.w.toFixed(3), r: +f._storm.r.toFixed(2) })),
+      stun: () => fishSys.list.filter((f) => (f._stunT || 0) > 0).map((f) => ({ kind: f.kind, fl: +(f.len * f.scale).toFixed(2), stunT: +f._stunT.toFixed(2), speed: +f.speed.toFixed(2), chasing: !!f._chasing, ai: f.ai })),
+      stunT: DASH_STUN_T, stunK: DASH_STUN_K, magnetR: MAGNET_R, inkK: INK_K, curK: CUR_K, curForce: CUR_FORCE,
+    },
     getLock: () => lock, setLock: (f) => { lock = f || null; updateLockInfo(true); },
     ghosts, evoParts, updateLockInfo, spawnDashGhost, evoBurst,
     aliveFish: () => fishSys.list.filter(f => f.state === 'swim').length,

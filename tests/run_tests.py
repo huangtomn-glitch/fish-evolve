@@ -1035,6 +1035,191 @@ def group_r1fishm(group, cases, ctx):
 
 
 # ----------------------------------------------------------------------------- probe evaluation
+
+GP_N = lambda v, d=0.0: d if v is None else v
+
+
+def _gp_eval_pickups(res):
+    """GP-001：A 组新道具（墨汁隐身 / 磁力珠 / 活力气泡 / 巨力珠）生效 + 计时 + HUD 小图标行 + 活跃上限/池化。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("pickups") or {}).get(dev) or {}
+        if d.get("__jsErr"):
+            fails.append(f"{dev} jsErr={str(d.get('__jsErr'))[:160]}")
+            continue
+        base, ink, tick, st = d.get("base") or {}, d.get("ink") or {}, d.get("inkTick") or {}, d.get("inkStamina") or {}
+        stack, ie = d.get("inkStack") or {}, d.get("inkEnd") or {}
+        mg, mp, me = d.get("magnet") or {}, d.get("magnetPull") or {}, d.get("magnetEat") or {}
+        vn, v, vd, ve = d.get("vitalNoBubble") or {}, d.get("vital") or {}, d.get("vitalDash") or {}, d.get("vitalEnd") or {}
+        pb, pw, pbig, pe = d.get("powerBase") or {}, d.get("power") or {}, d.get("powerBig") or {}, d.get("powerEat") or {}
+        hud, cap = d.get("hud") or {}, d.get("cap") or {}
+        if not (d.get("inkGrab") and d.get("magnetGrab") and d.get("vitalGrab") and d.get("powerGrab")):
+            fails.append(f"{dev} 拾取未生效 grab={[d.get('inkGrab'), d.get('magnetGrab'), d.get('vitalGrab'), d.get('powerGrab')]}")
+        if not (GP_N(ink.get("inkT")) > 1.0 and ink.get("senseK") == 0.25 and abs(GP_N(ink.get("sense")) - GP_N(base.get("sense")) * 0.25) <= 0.05):
+            fails.append(f"{dev} 墨汁隐身 senseK={ink.get('senseK')} sense={ink.get('sense')} base={base.get('sense')}")
+        if not (0.05 <= GP_N(ink.get("opacity"), 1) <= 0.35 and GP_N(ink.get("mats")) >= 1):
+            fails.append(f"{dev} 墨汁半透明 opacity={ink.get('opacity')} mats={ink.get('mats')}")
+        if ink.get("stealth") is not False:
+            fails.append(f"{dev} 墨汁不应开启隐蔽 stealth={ink.get('stealth')}")
+        if not (GP_N(tick.get("dropped")) > 0.1):
+            fails.append(f"{dev} 墨汁计时未递减 {tick}")
+        if not (GP_N(st.get("delta"), -9) >= -0.2):
+            fails.append(f"{dev} 墨汁期体力下降 delta={st.get('delta')} {st}")
+        if not (stack.get("stealth") is True and stack.get("senseK") == 0.25):
+            fails.append(f"{dev} 墨汁+隐蔽不叠加 senseK={stack.get('senseK')} detectK={stack.get('detectK')}")
+        if not (ie.get("inkT") == 0 and ie.get("senseK") == 1 and GP_N(ie.get("opacity")) >= 0.5 and GP_N(ie.get("mats"), 1) == 0 and "🦑" not in str(ie.get("hud"))):
+            fails.append(f"{dev} 墨汁到期未恢复 {str(ie)[:180]}")
+        if not ("🧲" in str(mg.get("hud")) and GP_N(mg.get("magnetT")) > 2 and mg.get("radius") == 12):
+            fails.append(f"{dev} 磁力珠状态 {mg}")
+        if not (GP_N(mp.get("moved")) > 1.0 and mp.get("alert") is False):
+            fails.append(f"{dev} 磁力珠未吸引 {mp}")
+        if not (GP_N(me.get("eaten")) >= 2 and GP_N(me.get("comboMax")) >= 2 and GP_N(me.get("gone")) >= 2):
+            fails.append(f"{dev} 磁力珠连吞 {me}")
+        if not (GP_N(vn.get("dashT")) == 0 and GP_N(vn.get("dashCd")) == 0):
+            fails.append(f"{dev} 无活力气泡时 8 体力应拒绝冲刺 {vn}")
+        if not (GP_N(v.get("vitalT")) > 2 and "🫧" in str(v.get("hud"))):
+            fails.append(f"{dev} 活力气泡状态 {v}")
+        if not (GP_N(vd.get("dashT")) > 0.05 and 0.8 <= GP_N(vd.get("dashCd")) <= 0.95 and abs(GP_N(vd.get("stamina"), -9) - 8) <= 0.6):
+            fails.append(f"{dev} 活力气泡冲刺 {vd}")
+        if not (ve.get("vitalT") == 0 and abs(GP_N(ve.get("dashCdNormal")) - 1.8) <= 0.05 and abs(GP_N(ve.get("staminaNormal"), -9) - 75) <= 0.5):
+            fails.append(f"{dev} 活力气泡到期 {ve}")
+        if not (abs(GP_N(pb.get("thrK")) - 0.92) <= 0.01 and abs(GP_N(pw.get("thrK")) - 1.45) <= 0.01 and GP_N(pw.get("powerT")) > 2 and "💪" in str(pw.get("hud"))):
+            fails.append(f"{dev} 巨力珠阈值 base={pb.get('thrK')} power={pw.get('thrK')} hud={pw.get('hud')}")
+        if not (pbig.get("edible") is True and pe.get("eaten") == 1):
+            fails.append(f"{dev} 巨力珠吞 1.3× 鱼 {pbig} eat={pe}")
+        if not (hud.get("n") == 4 and hud.get("allTimed") is True and hud.get("insideTl") is True and GP_N(hud.get("scrollW"), 9999) <= GP_N(hud.get("vw"), 0)):
+            fails.append(f"{dev} HUD 小图标行 {hud}")
+        if (d.get("hudEmpty") or {}).get("n") != 0:
+            fails.append(f"{dev} HUD 图标行未清空 {d.get('hudEmpty')}")
+        if not (cap.get("made") == cap.get("max") and cap.get("active") == cap.get("max") and 1 <= GP_N(cap.get("max"), 99) <= 12):
+            fails.append(f"{dev} 道具活跃上限 {cap}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(f"{dev}: 墨汁 {ink.get('inkT')}s 探测×{ink.get('senseK')} 半透明 opacity={ink.get('opacity')} 体力Δ{st.get('delta')} 隐蔽叠加保持0.25→到期 opacity={ie.get('opacity')}/senseK={ie.get('senseK')}；"
+                   f"磁力 {mg.get('magnetT')}s 吸引 {mp.get('moved')}m 连吞 {me.get('eaten')} 条 combo×{me.get('comboMax')}；"
+                   f"活力 冲刺耗体0/cd={vd.get('dashCd')}（平时 {ve.get('dashCdNormal')}）；巨力 thrK {pb.get('thrK')}→{pw.get('thrK')} 吞 1.3×={pbig.get('edible')}；"
+                   f"HUD 4 图标计时={hud.get('allTimed')} 上限 {cap.get('max')}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2200)
+
+
+def _gp_eval_events(res):
+    """GP-002：A 组动态事件（鱼群风暴 / 掠食者潮 / 洋流 / 宝箱）参数、预警、同时至多 1 个、效果与收尾。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("events") or {}).get(dev) or {}
+        if d.get("__jsErr"):
+            fails.append(f"{dev} jsErr={str(d.get('__jsErr'))[:160]}")
+            continue
+        c, w, w2 = d.get("consts") or {}, d.get("warn") or {}, d.get("warn2active") or {}
+        storm, sm, se = d.get("storm") or {}, d.get("stormMove") or {}, d.get("stormEnd") or {}
+        td, sg, cu = d.get("tide") or {}, d.get("single") or {}, d.get("current") or {}
+        cd, ch, ce = d.get("currentDrift") or {}, d.get("currentHud") or {}, d.get("currentEnd") or {}
+        chest, co, cl, cend = d.get("chest") or {}, d.get("chestOpen") or {}, d.get("chestLid") or {}, d.get("chestEnd") or {}
+        if not (c.get("gap") == [35, 70] and c.get("dur") == [12, 20] and c.get("warnLead") == 2 and c.get("tideLead") == 6 and len(c.get("types") or []) == 4):
+            fails.append(f"{dev} 事件参数 {c}")
+        exp_lead = 6 if w.get("type") == "tide" else 2
+        if not (w.get("phase") == "warn" and w.get("type") in (c.get("types") or []) and w.get("lead") == exp_lead and w.get("toastShown") is True and w.get("toast")):
+            fails.append(f"{dev} 预警 {w}")
+        if w.get("type") == "tide" and "掠食者潮" not in str(w.get("toast")):
+            fails.append(f"{dev} 掠食者潮预警文案 {w.get('toast')}")
+        if not (w2.get("type") == "current" and w2.get("phase") == "active" and w2.get("curOn") is True):
+            fails.append(f"{dev} 预警→生效 {w2}")
+        lo_n, hi_n = (30, 50) if dev == "desktop" else (20, 34)
+        n = GP_N(storm.get("n"))
+        if not (storm.get("type") == "storm" and storm.get("phase") == "active" and lo_n <= n <= hi_n and storm.get("edible") is True and 12 <= GP_N(storm.get("dur")) <= 20):
+            fails.append(f"{dev} 鱼群风暴 n={n} dur={storm.get('dur')} edible={storm.get('edible')} ({lo_n}–{hi_n})")
+        rad = storm.get("radii") or [0, 0]
+        if not (4.5 <= rad[0] <= 7.0 and 7.0 <= rad[1] <= 11.0):
+            fails.append(f"{dev} 风暴半径 {rad}")
+        if not (GP_N(sm.get("dA")) > 0.15 and GP_N(sm.get("moved")) > 0.2 and GP_N(sm.get("still")) >= n - 3):
+            fails.append(f"{dev} 风暴绕圈 {sm}")
+        if not (se.get("phase") == "idle" and se.get("storm") == 0 and 35 <= GP_N(se.get("nextT")) <= 70 and se.get("curOn") is False):
+            fails.append(f"{dev} 风暴结束 {se}")
+        if not (td.get("type") == "tide" and td.get("made") == 3 and GP_N(td.get("n")) >= 2 and td.get("bigger") is True and "掠食者潮" in str(td.get("toast"))):
+            fails.append(f"{dev} 掠食者潮 {td}")
+        dists = td.get("dists") or []
+        if not dists or any(not (16 <= x <= 34) for x in dists):
+            fails.append(f"{dev} 掠食者潮距离 {dists}")
+        if not (sg.get("type") == "current" and sg.get("curOn") is True and sg.get("phase") == "active"):
+            fails.append(f"{dev} 同时至多 1 个 {sg}")
+        if not (cu.get("on") is True and abs(GP_N(cu.get("unit")) - 1) < 0.01 and GP_N(cu.get("withF")) >= 1.3 and GP_N(cu.get("againstF"), 1) <= 0.7 and abs(GP_N(cu.get("sideF")) - 1) <= 0.02):
+            fails.append(f"{dev} 洋流系数 {cu}")
+        if not (GP_N(cd.get("along")) > 0.2 and GP_N(cd.get("dist")) > 0.2):
+            fails.append(f"{dev} 洋流推力 {cd}")
+        if not (ch.get("show") is True and str(ch.get("sec") or "").endswith("s") and "rotate" in str(ch.get("rot"))):
+            fails.append(f"{dev} 洋流 HUD 箭头 {ch}")
+        if not (ce.get("phase") == "idle" and ce.get("curOn") is False and ce.get("arrow") is False):
+            fails.append(f"{dev} 洋流结束 {ce}")
+        if not (chest.get("active") is True and chest.get("opened") is False and -0.5 <= GP_N(chest.get("onSeabed"), 9) <= 0.5 and abs(GP_N(chest.get("r")) - 1.45) < 0.01 and "宝箱" in str(chest.get("toast"))):
+            fails.append(f"{dev} 宝箱生成 {str(chest)[:180]}")
+        if not (co.get("opened") is True and 400 <= GP_N(co.get("scoreGain")) <= 1200 and GP_N(co.get("xpGain")) >= 1 and GP_N(co.get("pushedDist"), -1) >= 1.45):
+            fails.append(f"{dev} 宝箱开启 {co}")
+        if not (GP_N(cl.get("lid")) < -0.3):
+            fails.append(f"{dev} 宝箱盖子 {cl}")
+        if not (cend.get("phase") == "idle" and cend.get("active") is False):
+            fails.append(f"{dev} 宝箱结束 {cend}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(f"{dev}: 预警 phase={w.get('phase')} type={w.get('type')} lead={w.get('lead')}；风暴 {n} 条（可吃={storm.get('edible')}）dA={sm.get('dA')} 移到 {sm.get('moved')}m；"
+                   f"潮 {td.get('made')} 只 dists={dists}；洋流 顺/逆×{cu.get('withF')}/{cu.get('againstF')} 漂移 {cd.get('along')}m 箭头={ch.get('show')} rot={ch.get('rot')}；"
+                   f"宝箱 zone={chest.get('zone')} 贴沙Δ{chest.get('onSeabed')} 开启 +{co.get('scoreGain')}分 +{co.get('xpGain')}经验 盖={cl.get('lid')} 结束后 active={cend.get('active')}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2200)
+
+
+def _gp_eval_stun(res):
+    """GP-003：冲刺撞击眩晕（1.5× 掠食者 → 1.8s 眩晕/停追/僵住 → 恢复；小鱼 / >2.2× / 石头不触发）。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("stun") or {}).get(dev) or {}
+        if d.get("__jsErr"):
+            fails.append(f"{dev} jsErr={str(d.get('__jsErr'))[:160]}")
+            continue
+        su, hit, st, rc = d.get("setup") or {}, d.get("hit") or {}, d.get("stunned") or {}, d.get("recover") or {}
+        sm, hg, rk = d.get("small") or {}, d.get("huge") or {}, d.get("rock") or {}
+        if not (su.get("stunT") == 1.8 and su.get("stunK") == 2.2 and abs(GP_N(su.get("ratio")) - 1.5) <= 0.03):
+            fails.append(f"{dev} 参数 {su}")
+        if not (hit and 1.0 <= GP_N(hit.get("stunT")) <= 1.8 and hit.get("chasing") is False and abs(GP_N(hit.get("fl")) / max(0.01, GP_N(su.get("len"))) - 1.5) < 0.05):
+            fails.append(f"{dev} 冲刺撞击未眩晕 hit={hit}")
+        else:
+            if not (st.get("n") == 1 and GP_N(st.get("stunT")) > 0.2 and GP_N(st.get("speed"), 9) < 0.5 and st.get("ai") == "IDLE" and st.get("chasing") is False and GP_N(st.get("counterT")) == 0 and GP_N(st.get("baseSpeed"), 9) == 0):
+                fails.append(f"{dev} 眩晕状态（停追/僵住）{st}")
+            if not (rc.get("ended") is True and GP_N(rc.get("restT")) > 0 and rc.get("alive") is True):
+                fails.append(f"{dev} 眩晕恢复 {rc}")
+        if not (GP_N(sm.get("stunT")) == 0 and GP_N(sm.get("eaten")) >= 1):
+            fails.append(f"{dev} 小鱼不应眩晕/应可吃 {sm}")
+        if not (GP_N(hg.get("ratio")) > 2.2 and GP_N(hg.get("stunT")) == 0 and GP_N(hg.get("stunN")) == 0):
+            fails.append(f"{dev} >2.2× 不应眩晕 {hg}")
+        mg = rk.get("minGap")
+        if not (GP_N(rk.get("stun")) == 0 and rk.get("alive") is True and mg is not None and mg >= -0.05 and GP_N(rk.get("solids")) > 0 and GP_N(rk.get("covers")) > 0):
+            fails.append(f"{dev} 撞石无影响 {rk}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(f"{dev}: 1.5× 掠食者 dash 撞击 → 眩晕 {hit.get('stunT') if hit else None}s（停追={st.get('chasing') is False} 速度 {st.get('speed')} AI={st.get('ai')} 反击={st.get('counterT')}）→ 到期恢复 rest={rc.get('restT')}；"
+                   f"小鱼 stun={sm.get('stunT')} 被吃={sm.get('eaten')}；2.5× stunN={hg.get('stunN')}；撞礁石柱 stun={rk.get('stun')} 间隙={mg}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2000)
+
+
 def _probe_eval(case, res):
     sel = case.get("select") or {}
     sec = sel.get("section")
@@ -1056,6 +1241,12 @@ def _probe_eval(case, res):
         return ok, trunc(ev, 1500)
     if sec == "lb_login":
         return _lb_login_eval(res)
+    if sec == "gp_pickups":
+        return _gp_eval_pickups(res)
+    if sec == "gp_events":
+        return _gp_eval_events(res)
+    if sec == "gp_stun":
+        return _gp_eval_stun(res)
     if sec == "lb_offline":
         return _lb_offline_eval(res)
     if sec == "lb_plays":
