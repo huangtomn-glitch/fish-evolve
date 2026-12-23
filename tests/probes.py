@@ -64,24 +64,23 @@ HUD_FORCE = r"""
   $('eaten').textContent = '12'; $('score').textContent = '5,680';
   const bf = $('buffs'); if (bf) bf.innerHTML = '<span class="buff">🛡 6.0s</span><span class="buff">⚡ 6.0s</span>';
   await sleep(260);   // 让 updateHUD + ResizeObserver 把 --tl-b 写成撑高后的状态卡底边
-  // 2) 同一帧里同时点亮：隐蔽条（长文案）/ 锁区条 / 连击标签 / 警告条（或提示条）/ 锁定目标条；随即量 rect
+  // 2) 同一帧里同时点亮：隐蔽条（长文案）/ 连击标签 / 警告条（或提示条）/ 锁定目标条；随即量 rect（rls1：无锁区条/无 #btn-lb）
   const show = (el) => { if (el) { el.style.transition = 'none'; el.style.opacity = '1'; el.classList.add('show'); } };
   const ht = $('hidden-tag'); ht.textContent = '🫥 隐蔽中 · 体力 -10/s · 约 26s · 海藻 ×0.8 · 被察觉约 9.2m'; show(ht);
-  const zl = $('zone-lock'); zl.textContent = '🔒 珊瑚花园 · 此海域需进化到第 7 形态解锁'; show(zl);
   const ct = $('combo-tag'); ct.innerHTML = '连吃 ×6<small>得分 ×1.75</small>'; show(ct);
   const t = $('toast'); t.textContent = '🫥 隐蔽：每秒 -10 体力 · 海藻/珊瑚礁更隐蔽 · 静止/低速最隐蔽，高速在开阔水域会暴露'; show(t);
   if (window.__auditHint) t.style.display = 'none';   // 真实游戏里 toast() 会收起 hint，二者不会同时显示
   const h = $('hint'); if (h) h.style.display = window.__auditHint ? '' : 'none';
   { const hm = $('hud-me'); if (hm) { hm.classList.add('show'); $('hud-nick').textContent = '深海旅人#1234'; $('hud-rank').textContent = '#12'; } }
   const li = $('lock-info'); li.textContent = '🎯 龙胆石斑鱼 · 12.4m · 危险'; li.style.transition = 'none'; li.style.opacity = '1'; li.classList.add('show');
-  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+  const ids = ['hud-tl', 'hud-tr', 'hud-me', 'hidden-tag', 'combo-tag', 'toast', 'hint', 'lock-info',
                'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap'];
   const out = {};
   for (const id of ids) {
     const e = $(id); if (!e) continue;
     const cs = getComputedStyle(e), r = e.getBoundingClientRect(); const txt = (e.textContent || '').trim();
     if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05 || r.width < 2 || r.height < 2) continue;
-    if (['toast', 'hidden-tag', 'zone-lock', 'lock-info'].includes(id) && !txt) continue;
+    if (['toast', 'hidden-tag', 'lock-info'].includes(id) && !txt) continue;
     out[id] = { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), txt: txt.slice(0, 18) };
   }
   const keys = Object.keys(out), overlaps = [], outOfView = [];
@@ -1582,7 +1581,7 @@ LB_DIAG_FN = r"""
     const $ = (id) => document.getElementById(id), rows = [...document.querySelectorAll('#lb-body tr')];
     const panel = document.querySelector('.lb-panel').getBoundingClientRect(), sc = $('lb-scroll');
     const me = rows.find((r) => r.classList.contains('me'));
-    const hud = __lbRects(['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'hidden-tag', 'zone-lock', 'combo-tag', 'toast', 'hint', 'lock-info',
+    const hud = __lbRects(['hud-tl', 'hud-tr', 'hud-me', 'hidden-tag', 'combo-tag', 'toast', 'hint', 'lock-info',
                            'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap']);
     return { visible: !$('lb').classList.contains('hidden'),
       tab: $('lb-tab-score').classList.contains('on') ? 'score' : ($('lb-tab-len').classList.contains('on') ? 'len' : '?'),
@@ -1624,13 +1623,19 @@ LB_STEP_B = LB_DIAG_FN + r"""(async () => {
   const out = {};
   const st0 = E.lb.state();
   out.reload = { cardHidden: $('name-card').classList.contains('hidden'), name: st0.name, id: st0.id, hist: st0.hist, api: st0.api };
+  // rls1：开始页排行榜入口（#btn-lb-start）可打开；关闭后仍在开始页
+  $('btn-lb-start').click(); await sleep(750);
+  out.startBoard = __lbDiag();
+  $('lb-close').click(); await sleep(160);
+  out.startBoardClosed = $('lb').classList.contains('hidden');
+  out.startStill = !$('start').classList.contains('hidden');
   // 开始游戏（真实点按钮）
   $('btn-start').click(); await sleep(3300);
   out.started = E.game.started;
-  const hudIds = ['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'toast', 'hint'];
+  const hudIds = ['hud-tl', 'hud-tr', 'hud-me', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'toast', 'hint'];
   const hud = __lbRects(hudIds);
   out.hud = { show: $('hud-me').classList.contains('show'), nick: $('hud-nick').textContent, rank: $('hud-rank').textContent,
-    btnLbVisible: getComputedStyle($('btn-lb')).display !== 'none', btnLbText: $('btn-lb').textContent.trim(),
+    btnLbInDom: !!$('btn-lb'), btnLbCount: document.querySelectorAll('#btn-lb').length,
     rects: hud, overlaps: __lbOverlaps(hud), scrollW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight };
   // 点右上角昵称胶囊 → 改名卡（Esc 关闭）
   $('hud-me').click(); await sleep(180);
@@ -1658,7 +1663,9 @@ LB_STEP_B = LB_DIAG_FN + r"""(async () => {
   out.refresh = __lbDiag();
   $('lb-close').click(); await sleep(150);
   out.closedX = $('lb').classList.contains('hidden');
-  $('btn-lb').click(); await sleep(600);
+  // rls1：游戏内不再有 #btn-lb；从结算面板入口（#btn-lb-over）重开排行榜
+  out.overStill = !$('over').classList.contains('hidden');
+  $('btn-lb-over').click(); await sleep(600);
   out.reopen = !$('lb').classList.contains('hidden');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(150);
   out.closedEsc = $('lb').classList.contains('hidden');
@@ -1681,8 +1688,9 @@ LB_OFFLINE_JS = LB_DIAG_FN + r"""(async () => {
   // 离线也要能开局（API 不可达不阻塞游玩）
   $('btn-start').click(); await sleep(3300);
   out.started = E.game.started;
-  const hud = __lbRects(['hud-tl', 'hud-tr', 'hud-me', 'btn-lb', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'toast', 'hint']);
+  const hud = __lbRects(['hud-tl', 'hud-tr', 'hud-me', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'toast', 'hint']);
   out.hud = { show: $('hud-me').classList.contains('show'), nick: $('hud-nick').textContent, rank: $('hud-rank').textContent,
+    btnLbInDom: !!$('btn-lb'), btnLbCount: document.querySelectorAll('#btn-lb').length,
     off: $('hud-me').classList.contains('off'), rects: hud, overlaps: __lbOverlaps(hud), scrollW: document.documentElement.scrollWidth, vw: innerWidth };
   E.player.eaten = 5; E.player.bestCombo = 3; E.evolve(); await sleep(320);
   E.player.score = 2468; await sleep(160);
@@ -1691,8 +1699,8 @@ LB_OFFLINE_JS = LB_DIAG_FN + r"""(async () => {
     rank: $('o-rank').textContent, offlineClass: $('o-rank').classList.contains('offline'), hist: E.lb.hist().length, rec,
     inView: (() => { const r = document.querySelector('#over .panel').getBoundingClientRect(); return r.x >= -0.5 && r.y >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; })() };
   out.afterOver = E.lb.state();
-  // 游戏内 🏆 排行榜 → 离线本机榜
-  $('btn-lb').click(); await sleep(800);
+  // rls1：游戏内无 #btn-lb；从结算面板 🏆 排行榜入口 → 离线本机榜
+  $('btn-lb-over').click(); await sleep(800);
   out.board = __lbDiag();
   $('lb-tab-len').click(); await sleep(250);
   out.lenTab = __lbDiag();
