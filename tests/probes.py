@@ -29,6 +29,10 @@ try:
     C5_ROCK_JS = open(os.path.join(ROOT, "tools", "c5_every_rock_js.js"), encoding="utf-8").read()
 except Exception:
     C5_ROCK_JS = None
+try:
+    C6_MESH_JS = open(os.path.join(ROOT, "tools", "c6_mesh_js.js"), encoding="utf-8").read()
+except Exception:
+    C6_MESH_JS = None
 
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
@@ -1515,7 +1519,50 @@ async def c5_every_rock(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock}
+# --------------------------------------------------------------------------- c6 real-mesh walk probe (WORLD-011)
+# 以「真实渲染网格」为唯一真相，不用传送、不看 solids：
+#   · 现实玩家操作：真实 KeyboardEvent（W/S/A/D/Q/E/空格）+ PointerEvent 按住拖拽（虚拟摇杆/转视角）把鱼游到 5 区各 1~8 个
+#     石头/沉船/硬珊瑚附近点（各区按体积取最远间隔的大块；沉船按 3m 体素高点取 3 个 anchor），阶段 0/10/20（stage0 只到已解锁区），
+#     到点后 holdMs 随机按键/冲刺/右键拖拽；全程每帧监视。
+#   · 鱼体 12 采样点（真实 root.matrixWorld：中心/鼻尾 ±0.5L/背腹 ±0.5H/侧向 ±0.3L/斜向 4 点/背前 1 点）：
+#     本帧上一位置连线穿越任一硬三角（segment-triangle）→ fish-cross；最近三角距离 ≤0.012m → fish-touch；
+#     3 向射线奇偶（≥2 票）落在闭合块内 → fish-inside（沉船为非闭合结构，用 cross/touch 判据）。
+#   · 相机：最近硬三角 <0.2m → cam-near/cam-surface；连续帧穿越三角 → cam-cross；奇偶在内 → cam-inside；低于真实沙面 <0.2m → cam-terrain*。
+#   · 相机→玩家中心视线：硬三角首个交点或沙脊（env.seabedY=sandH 真实网格采样器）< 距离-0.08m → occl。
+#   · 硬网格集合：dsfHard 标记的 envcoral（env 程序化硬珊瑚）/far（远景剪影石）/crystal（发光晶簇）连通分量 + zones 活石
+#     + glb 礁石/硬珊瑚 + flora 硬珊瑚/小石 + wreckGlb 沉船（桌面 1196 块/402,559 三角；手机 595 块/200,479 三角）。
+#     软体装饰（海葵/海胆/海星/藻斑/扇珊瑚/软珊瑚/海带/海草/发光海带/水母/鱼/水面/光柱/天空）全部跳过并在 skipped 里计数。
+
+
+async def _c6_session(base_index, w, h, q, tag, cfg):
+    if not C6_MESH_JS:
+        return {"boot": False, "res": {"err": "c6_mesh_js.js missing"}, "errors": ["missing c6 js"]}
+    b = Browser(w, h, tag)
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=" + q)
+        boot = await _wait_boot(b)
+        await asyncio.sleep(0.5)
+        await b.ev("window.__c6cfg = " + json.dumps(cfg))
+        r = await b.ev(C6_MESH_JS)
+        if not isinstance(r, dict):
+            r = {"err": str(r)[:400]}
+        return {"boot": boot, "res": r, "errors": _errs(b)}
+    finally:
+        await b.close()
+
+
+async def c6_mesh(base_index, root_url):
+    out = {"probe": "c6_mesh", "errors": []}
+    dc = {"perZone": 1, "holdMs": 1200, "stages": [0, 10, 20], "navTimeout": 35000, "seed": 20261223, "doFps": False, "parity": True, "label": "c6-fast-desktop"}
+    out["desktop"] = await _c6_session(base_index, 1280, 800, "high", "c6-mesh-d", dc)
+    mc = {"perZone": 1, "holdMs": 900, "stages": [0, 20], "navTimeout": 35000, "seed": 7, "doFps": False, "parity": True, "label": "c6-fast-mobile"}
+    out["mobile"] = await _c6_session(base_index, 390, 844, "medium", "c6-mesh-m", mc)
+    out["errors"] = (out["desktop"].get("errors") or []) + ["[mobile] " + e for e in (out["mobile"].get("errors") or [])]
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "c6_mesh": c6_mesh}
 
 
 async def _run(name, base_index, root_url):

@@ -373,6 +373,13 @@ window.DSF = window.DSF || {};
       return true;
     } catch (e) { window.__zoneErr = String(e && e.stack || e); return false; }
   };
+  // c6：zones 的 glb 沉船到货后按真实船壳网格生成的体素保守圆柱 → 追加进主碰撞表（buildZones 返回时只拷走当时的 solids）
+  window.__addSolids = function (list) {
+    if (!list || !list.length) return 0;
+    let n = 0; for (let i = 0; i < list.length; i++) if (solids.indexOf(list[i]) < 0) { solids.push(list[i]); n++; }
+    if (n) { solidGrid = null; solidGridN = -1; }
+    return n;
+  };
 
   const view = { halfW: 16, halfH: 10 };
   // 360° 环绕镜头：yaw=水平绕玩家，pitch=俯仰，dist=距离；右键/双指拖动可转视角，鱼游动时镜头缓慢跟到鱼尾后方
@@ -872,6 +879,37 @@ window.DSF = window.DSF || {};
       if (!moved) break;
     }
     camera.lookAt(lx, ly, lz);
+  }
+  // ---------- c6 相机最终防遮挡（真实网格真相的保守代理）：相机更新/推出之后，对「玩家中心→相机」整条线求交 ----------
+  //   · 保守圆柱（全高石/硬珊瑚/沉船柱 + wreck 体素 + 远景剪影 + 晶簇）：任一被线段最早穿入 → 交点前 0.35m；
+  //   · 地形（env.seabedY = zones 的真实沙面网格采样器）：线段每 0.3m 采样低于沙面 -2cm → 首个交点前 0.35m；
+  //   · 相机被拉到交点前仍贴沙（<0.12m）→ 抬到沙面 +0.12m；最后重新 lookAt 注视点。
+  //   为什么不 raycast 全部真实三角：全场景 40 万三角/帧逐网格 raycast 太贵；碰撞圆柱是按真实顶点求的保守外接体（探针逐帧核对 mesh 命中=0），
+  //   圆柱/地形求交比三角 raycast 更保守（更早停下），几何上保证视线不穿任何硬网格。
+  const CAM_GUARD_PAD = 0.35, CAM_GUARD_MIN = 0.62;
+  function camFinalGuard(lx, ly, lz) {
+    const p = camera.position;
+    const dx = p.x - player.x, dy = p.y - player.y, dz = p.z - player.z;
+    const dist = Math.hypot(dx, dy, dz); if (!(dist > 0.9)) return;
+    const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+    let tHit = dist;
+    for (let i = 0; i < solids.length; i++) {
+      const t = camSegCylT(player.x, player.y, player.z, ux, uy, uz, tHit, solids[i]);
+      if (t < tHit) tHit = t;
+    }
+    if (typeof env.seabedY === 'function') {
+      const n = Math.min(200, Math.ceil(tHit / 0.3));
+      for (let i = 1; i <= n; i++) {
+        const t = i * 0.3; if (t >= tHit) break;
+        if (player.y + uy * t < env.seabedY(player.x + ux * t, player.z + uz * t) - 0.02) { tHit = t; break; }
+      }
+    }
+    if (tHit < dist - 0.02) {
+      const nd = Math.max(CAM_GUARD_MIN, tHit - CAM_GUARD_PAD);
+      p.set(player.x + ux * nd, player.y + uy * nd, player.z + uz * nd);
+      if (typeof env.seabedY === 'function') { const minY = env.seabedY(p.x, p.z) + 0.12; if (p.y < minY) p.y = minY; }
+      camera.lookAt(lx, ly, lz);
+    }
   }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
   const preyThr = () => player.len * (isFinal() ? 1.04 : 0.92) * (player.frenzyT > 0 ? 1.6 : 1);   // 狂暴时能吃比自己大一圈的
@@ -2941,6 +2979,7 @@ window.DSF = window.DSF || {};
       view.halfH = thF * effDist; view.halfW = view.halfH * (window.innerWidth / Math.max(1, window.innerHeight));
       camPosUpdate();
       if (game.started) camResolvePosition(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);   // 相机在圆柱 r+0.5 内推出 / 低于沙面+0.3 抬升
+      if (game.started) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);       // c6：玩家中心→相机整线防遮挡（圆柱+地形），被挡拉到第一交点前 0.35m
       cam.dist = d0;
       camera.position.x += sx; camera.position.y += sy;
     }

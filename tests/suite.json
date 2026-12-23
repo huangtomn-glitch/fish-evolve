@@ -345,6 +345,12 @@
       "expectation": "枚举全部碰撞块：桌面 279（视觉石头/硬珊瑚 262 + 沉船柱 17）、手机 145（128 + 17），未匹配=0；视觉块全部为单层全高保守圆柱（multiLayers=0、notConservative=0），该块真实世界顶点（含倾斜/非均匀缩放）全部落在圆柱内（vBad=0）；逐块逐阶段扫掠 20 条路径（8 方向常速 + 8 方向 dash 2.15× dt=0.05 子步 + 上方俯冲 + 下方上浮 + 原地旋转 360°×2）：每块 PASS（中心球 0.46L/半高 H/2 + 鼻/尾端点 ±0.5L 对目标圆柱穿透<=0.01m），paths=桌面 27900 / 手机 5800，FAIL=0；每块最接近石面的 3 个采样点对真实渲染三角网格 point-in-mesh 命中=0；相机：每区 5 块大石背靠 + 360° 真实 rAF（桌面/手机各 25 点），相机入任一保守圆柱<=0.02m（0）、中心射线被石网格遮挡=0、相机离沙面>=0.3m；零报错"
     },
     {
+      "id": "WORLD-011", "title": "探针 c6 真实渲染网格实游（零传送）：5 区石头/沉船/硬珊瑚附近 × 阶段 0/10/20 × 真实按键+拖拽操控；每帧 鱼体 12 采样点入网格/穿面 + 相机入网格/近面<0.2m + 相机→玩家遮挡 三查（含沉船体素碰撞 / 远景剪影石 / env 硬珊瑚 / 晶簇 / 相机最终防遮挡）",
+      "category": "world", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "c6_mesh", "section": "c6_mesh"}, "fast": true,
+      "expectation": "以真实渲染 Mesh 三角为唯一真相（不看 solids）：硬网格注册 桌面>=1000 块/>=38 万三角、手机>=500 块/>=18 万三角，含 rock/hcor/wreck/far/crystal/envcoral 六类；真实玩家操作（KeyboardEvent + PointerEvent 拖拽，P.x/y/z 零赋值/零传送）实游到 5 区各石头/沉船/硬珊瑚附近点：桌面阶段 0/10/20（>=10 点）、手机阶段 0/20（>=5 点），到点率 >=50%，每点 holdMs 随机按键/冲刺/右键拖拽并逐帧监视；命中=0：鱼体 12 采样点（真实 root 矩阵：中心/鼻尾 ±0.5L/背腹 ±0.5H/侧向 ±0.3L/斜向 4 点/背前 1 点）既不在任一硬网格内（3 向奇偶 >=2 票）也无本帧穿面/贴面(<=0.012m)；相机不在网格内、距任一硬三角 >=0.2m、不低于真实沙面 0.2m；相机→玩家中心视线不被硬三角或沙脊遮挡（首个交点 >= 距离-0.08m）；零页面/探针报错"
+    },
+    {
       "id": "AI-006", "title": "探针掠食者主动猎杀：ALERT→HUNT/ATTACK、咬中/冷却 1.0s、发现 8.2–13.5m、不穿身", "category": "ai", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "desktop_core", "section": "predator"},
       "expectation": "1.35× 玩家狮子鱼 6m：bites>=1、hp 下降、states 含 ALERT 与 HUNT/ATTACK、maxRest<=1.05、sense 8.2..13.5、minD>=max(0.3, biteR/5)（不穿过中心）"

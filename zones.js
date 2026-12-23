@@ -1116,6 +1116,40 @@
       wreckPending.fallbackDone = true;
       try { const w = wreckPending.buildProcWreck(); if (w) ENVGLB.wreckFallback = true; } catch (e) { ENVGLB.err = String(e && e.message || e); }
     }
+    // c6：沉船真实网格（船壳/甲板/炮门/桅杆/帆桁）→ 3m 体素全高保守圆柱（每格 r=3·√2/2+0.08 覆盖整个格子，top=该格三角最高点+0.02）。
+    //   旧 17 根（wreck.js 静态柱）只包住船壳水线以下/三根桅杆，glb 上层建筑/船尾楼/船首斜桅/帆桁/断桅 40% 顶点在外面（实游可穿）。
+    //   这些格子 solid 走 window.__addSolids 注入 main 的碰撞表（buildZones 返回后 solids 只拷了引用，后到的 glb 需显式追加）。
+    function addWreckVoxelSolids(wrap) {
+      const CELL = 3.0, R = +(CELL * 0.70710678 + 0.08).toFixed(2);
+      const cells = new Map(); const v = new THREE.Vector3();
+      wrap.updateMatrixWorld(true);
+      wrap.traverse(mm => {
+        if (!mm.isMesh || !mm.geometry || !mm.geometry.attributes || !mm.geometry.attributes.position) return;
+        const g = mm.geometry, pa = g.attributes.position, idx = g.index, nt = (idx ? idx.count : pa.count) / 3 | 0;
+        for (let t = 0; t < nt; t++) {
+          let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, my = -1e9;
+          for (let k = 0; k < 3; k++) {
+            const ii = idx ? idx.getX(t * 3 + k) : t * 3 + k;
+            v.fromBufferAttribute(pa, ii).applyMatrix4(mm.matrixWorld);
+            if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z; if (v.y > my) my = v.y;
+          }
+          for (let ix = Math.floor(x0 / CELL); ix <= Math.floor(x1 / CELL); ix++) for (let iz = Math.floor(z0 / CELL); iz <= Math.floor(z1 / CELL); iz++) {
+            const key = ix + ',' + iz, cur = cells.get(key);
+            if (cur === undefined || my > cur) cells.set(key, my);
+          }
+        }
+      });
+      const add = [];
+      cells.forEach((top, key) => {
+        const p = key.split(','), ix = +p[0], iz = +p[1];
+        add.push({ x: +((ix + 0.5) * CELL).toFixed(2), z: +((iz + 0.5) * CELL).toFixed(2), r: R, top: +(top + 0.02).toFixed(2), c6: 'wreck', wreck: true, conservative: true });
+      });
+      if (!add.length) return 0;
+      for (let i = 0; i < add.length; i++) solids.push(add[i]);
+      try { if (typeof window.__addSolids === 'function') window.__addSolids(add); } catch (e) {}
+      ENVGLB.wreckSolids = add.length;
+      return add.length;
+    }
     function addWreckGlb(gltf) {
       const src = gltf.scene || (gltf.scenes && gltf.scenes[0]);
       if (!src) throw new Error('wreck.glb: no scene');
@@ -1129,6 +1163,7 @@
       glbShadowRoots.push(wrap);
       applyGlbShadows();
       group.add(wrap);
+      try { addWreckVoxelSolids(wrap); } catch (e) { ENVGLB.wreckSolidErr = String(e && e.message || e); }   // c6：真实网格体素碰撞
       ENVGLB.wreckOk = true; ENVGLB.wreckMs = ENVGLB.ms.wreck;
     }
     function loadEnvGlb(kind, t0, onOk, onDone) {

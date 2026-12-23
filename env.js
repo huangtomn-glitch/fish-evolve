@@ -352,6 +352,7 @@ window.DSF = window.DSF || {};
     });
     addCaustics(sandMat, 1.86);   // w5：沙地金色光斑 +24%（1.50→1.86；叠加 6.6 次幂厚纹 + 1.3× 尺度后整体亮/大面积明显）
     const sandMesh = new THREE.Mesh(sandStations, sandMat);
+    sandMesh.userData.dsfHard = 'terrain';   // c6：真实网格探针用 env.seabedY（=真实沙面采样器）做地形高度场
     scene.add(sandMesh);
 
     // ============================================================ 岩石绘制
@@ -510,7 +511,9 @@ window.DSF = window.DSF || {};
       { dark: C(0x5a2a4e), mid: C(0xb8508e), tip: C(0xf0a6cc) },
     ];
 
-    const coralParts = [];   // 合并为单个 mesh（鹿角/脑/桌/管/海葵基座/海胆/海星/藻斑）
+    const coralParts = [];   // 合并为单个 mesh（海葵基座/海胆/海星/藻斑等软体装饰 + 未走硬碰撞的软体）
+    const hardCoralParts = [];   // c6：硬质珊瑚（鹿角/脑/桌面/管状海绵）独立合并网格 → 真实网格探针可分离检测 + 每条全高保守圆柱
+    const _hcv = new THREE.Vector3();   // c6：硬珊瑚保守圆柱顶点量测临时向量（须在铺塔顶附生珊瑚前已初始化）
     const fanParts = [];     // 合并为单个 alpha 扇面 mesh
     const ROCK_GLB = rockGlbOn();   // r3: true → 不生成本地低模岩石几何，只记录槽位（zones.js 用 glb 活石顶替）
     const rockSlots = { cores: [], covers: [], total: 0 };
@@ -935,7 +938,6 @@ window.DSF = window.DSF || {};
       const seed = i * 1.7 + 0.6;
       const capR = r * (0.50 + hash(i, 8) * 0.14);
       if (ROCK_GLB) {
-        rockSlots.covers.push({ i: i, x: cx, z: cz, r: r, top: top, baseY: baseY, h: h, capR: capR, solid: solids.length });
         rockSlots.total++;
       } else {
         // 主塔
@@ -953,45 +955,59 @@ window.DSF = window.DSF || {};
         // 塔顶石帽
         rockParts.push({ geo: rockGeo(capR, seed + 3.3, { sy: 0.68 }), matrix: trs(cx + (hash(i, 3) - 0.5) * r * 0.35, top - capR * 0.12, cz - 0.1, 0, hash(i, 9) * TAU, 0) });
       }
-      // 顶部附生：扇珊瑚 + 鹿角/脑/管状海绵 + 小海草
+      // 顶部附生：扇珊瑚 + 鹿角/管状海绵（pushHard → envcoral 保守圆柱，排在本塔 cover 圆柱之前入 solids）
       addFan(cx - r * 0.34, top + capR * 0.35, cz + 0.05, 0.62 + hash(i, 10) * 0.22, seed + 1.1, i % FAN_PAL.length, (hash(i, 11) - 0.5) * 1.0);
       const palTop = PAL[(i + 1) % PAL.length];
-      coralParts.push({ geo: tubeSpongeGeo(0.62 + hash(i, 14) * 0.25, seed + 4.4, SPONGE_PALS[i % SPONGE_PALS.length]), matrix: trs(cx + r * 0.18, top + capR * 0.45, cz - 0.35, 0, hash(i, 15) * TAU, 0) });
-      coralParts.push({ geo: branchCoralGeo(0.62 + hash(i, 16) * 0.25, seed + 6.6, PAL[(i + 2) % PAL.length]), matrix: trs(cx - r * 0.22, top + capR * 0.42, cz - 0.25, 0, hash(i, 17) * TAU, 0) });
+      pushHard({ geo: tubeSpongeGeo(0.62 + hash(i, 14) * 0.25, seed + 4.4, SPONGE_PALS[i % SPONGE_PALS.length]), matrix: trs(cx + r * 0.18, top + capR * 0.45, cz - 0.35, 0, hash(i, 15) * TAU, 0) });
+      pushHard({ geo: branchCoralGeo(0.62 + hash(i, 16) * 0.25, seed + 6.6, PAL[(i + 2) % PAL.length]), matrix: trs(cx - r * 0.22, top + capR * 0.42, cz - 0.25, 0, hash(i, 17) * TAU, 0) });
       // 塔脚海带/海草
       addKelpCluster(cx + r * 0.95, cz + 0.2, 2, 3.6, 5.6, 0.46, 0.62, i * 5 + 71, false);
       addGrassTuft(cx - r * 0.8, cz + 0.5, 5, 0.9, 1.8, i * 9 + 91);
       addGrassTuft(cx + r * 0.75, cz - 0.3, 4, 0.8, 1.6, i * 9 + 97);
       covers.push({ x: cx, z: cz, r, top });
       solids.push({ x: cx, z: cz, r: r * 0.95, top });
+      if (ROCK_GLB) rockSlots.covers.push({ i: i, x: cx, z: cz, r: r, top: top, baseY: baseY, h: h, capR: capR, solid: solids.length - 1 });   // c6：指向本塔 cover 圆柱
     });
 
     // ============================================================ 布置：珊瑚站位
+    // c6：硬质珊瑚（鹿角/脑/桌面/管状海绵）→ 独立硬网格 + 按真实世界顶点求全高保守圆柱（与 zones/flora 硬珊瑚同一口径，_hcv 在文件上方已声明）
+    function hardCoralSolid(geo, matrix) {
+      const pa = geo && geo.attributes && geo.attributes.position; if (!pa) return;
+      const cx = matrix.elements[12], cz = matrix.elements[14];
+      let mr = 0, top = -1e9, bot = 1e9;
+      for (let i = 0; i < pa.count; i++) {
+        _hcv.fromBufferAttribute(pa, i).applyMatrix4(matrix);
+        const d = Math.hypot(_hcv.x - cx, _hcv.z - cz); if (d > mr) mr = d;
+        if (_hcv.y > top) top = _hcv.y; if (_hcv.y < bot) bot = _hcv.y;
+      }
+      solids.push({ x: cx, z: cz, r: mr * 1.03 + 0.03, top: top + 0.47, y0: bot - 0.45, c6: 'envcoral', envCoral: true });   // ±0.45：zones 会按真实沙面整体抬升网格（≤0.3m）
+    }
+    function pushHard(part) { hardCoralParts.push(part); hardCoralSolid(part.geo, part.matrix); }
     function placeCoralStation(x, z, kind, sc, seed) {
       const pal = PAL[Math.floor(hash(seed, 5.7) * PAL.length)];
       const y = seabedY(x, z);
       const rot = hash(seed, 9.1) * TAU;
       if (kind === 0) {
-        coralParts.push({ geo: branchCoralGeo(sc, seed, pal), matrix: trs(x, y - 0.08, z, 0, rot, 0) });
+        pushHard({ geo: branchCoralGeo(sc, seed, pal), matrix: trs(x, y - 0.08, z, 0, rot, 0) });
         addShadow(x, z, sc * 0.95, 0.9);
       } else if (kind === 1) {
         const r = 0.62 * sc;
-        coralParts.push({ geo: brainCoralGeo(r, seed, pal), matrix: trs(x, y + r * 0.34, z, 0, rot, 0) });
+        pushHard({ geo: brainCoralGeo(r, seed, pal), matrix: trs(x, y + r * 0.34, z, 0, rot, 0) });
         addShadow(x, z, r * 1.55, 0.9);
       } else if (kind === 2) {
-        coralParts.push({ geo: tableCoralGeo(sc, seed, pal), matrix: trs(x, y - 0.05, z, 0, rot, 0) });
+        pushHard({ geo: tableCoralGeo(sc, seed, pal), matrix: trs(x, y - 0.05, z, 0, rot, 0) });
         addShadow(x, z, sc * 1.5, 0.85);
       } else if (kind === 3) {
         addFan(x, y - 0.05, z, sc * 1.0, seed, Math.floor(hash(seed, 6.1) * FAN_PAL.length));
       } else if (kind === 4) {
-        coralParts.push({ geo: tubeSpongeGeo(sc, seed, SPONGE_PALS[Math.floor(hash(seed, 5.9) * SPONGE_PALS.length)]), matrix: trs(x, y - 0.05, z, 0, rot, 0) });
+        pushHard({ geo: tubeSpongeGeo(sc, seed, SPONGE_PALS[Math.floor(hash(seed, 5.9) * SPONGE_PALS.length)]), matrix: trs(x, y - 0.05, z, 0, rot, 0) });
         addShadow(x, z, sc * 0.85, 0.85);
       } else if (kind === 5) {
         addAnemone(x, y - 0.02, z, sc, seed, pal);
       } else {
         // 小型组合：管状海绵 + 鹿角小枝
-        coralParts.push({ geo: tubeSpongeGeo(sc * 0.7, seed + 1.2, SPONGE_PALS[Math.floor(hash(seed, 6.9) * SPONGE_PALS.length)]), matrix: trs(x, y - 0.04, z, 0, rot, 0) });
-        coralParts.push({ geo: branchCoralGeo(sc * 0.5, seed + 3.4, PAL[(Math.floor(seed) + 1) % PAL.length]), matrix: trs(x + sc * 0.55, y - 0.05, z + sc * 0.2, 0, rot * 1.7, 0) });
+        pushHard({ geo: tubeSpongeGeo(sc * 0.7, seed + 1.2, SPONGE_PALS[Math.floor(hash(seed, 6.9) * SPONGE_PALS.length)]), matrix: trs(x, y - 0.04, z, 0, rot, 0) });
+        pushHard({ geo: branchCoralGeo(sc * 0.5, seed + 3.4, PAL[(Math.floor(seed) + 1) % PAL.length]), matrix: trs(x + sc * 0.55, y - 0.05, z + sc * 0.2, 0, rot * 1.7, 0) });
         addShadow(x, z, sc * 0.9, 0.8);
       }
     }
@@ -1083,6 +1099,12 @@ window.DSF = window.DSF || {};
     addCaustics(coralMat, 0.56);
     const coralMesh = new THREE.Mesh(mergeParts(coralParts), coralMat);
     scene.add(coralMesh);
+    // c6：硬质珊瑚独立网格（真实网格探针把「硬」与 海葵/海胆/海星/藻斑 等软体装饰分开；软网格不参与碰撞判定）
+    if (hardCoralParts.length) {
+      const hardCoralMesh = new THREE.Mesh(mergeParts(hardCoralParts), coralMat);
+      hardCoralMesh.userData.dsfHard = 'envcoral';
+      scene.add(hardCoralMesh);
+    }
 
     // 扇珊瑚
     const fanMat = new THREE.MeshStandardMaterial({
@@ -1404,6 +1426,10 @@ window.DSF = window.DSF || {};
           col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
         }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        // c6：远景剪影石 = 可达可见石头：按其真实顶点求全高保守圆柱（原 4 倍海域扩张后落在可游动范围内，旧版无碰撞会穿模）
+        { let lmR = 0, lmY = -1e9; for (let k = 0; k < p.count; k++) { const hr = Math.hypot(p.getX(k), p.getZ(k)); if (hr > lmR) lmR = hr; if (p.getY(k) > lmY) lmY = p.getY(k); }
+          const fy = seabedY(x, z) + r * 0.35;
+          solids.push({ x: x, z: z, r: lmR * r * 1.03 + 0.02, top: fy + lmY * r * 1.03 + 0.47, c6: 'far', far: true }); }   // +0.45：zones 会把烘焙网格按真实沙面整体抬升 ≤0.3m
         farParts.push({ geo: g, matrix: trs(x, seabedY(x, z) + r * 0.35, z, 0, hash(seed, 94) * TAU, 0, r, r, r * 0.85) });
       };
       for (let i = 0; i < NF; i++) {
@@ -1422,6 +1448,7 @@ window.DSF = window.DSF || {};
       const farMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true });
       const farMesh = new THREE.Mesh(mergeParts(farParts), farMat);
       farMesh.renderOrder = 0;
+      farMesh.userData.dsfHard = 'far';
       scene.add(farMesh);
     }
 
@@ -2368,19 +2395,27 @@ window.DSF.addGlowWorld = function (scene, renderer, env, opts) {
     const shard = new THREE.ConeGeometry(0.28, 1, 4, 1, false);
     shard.translate(0, 0.5, 0);
     const haloPos = [];
+    const _crv = new THREE.Vector3();
     for (let i = 0; i < N; i++) {
       const q = scatterPoint(i, 41.9);
       const baseY = seabedY(q.x, q.z);
       const col = cols[Math.floor(hash(i, 2.9) * cols.length)];
       const ns = 4 + Math.floor(hash(i, 8.2) * 4);
+      let cR = 0, cTop = -1e9;
       for (let k = 0; k < ns; k++) {
         const a = hash(i * 4 + k, 1.5) * TAU, tilt = 0.15 + hash(i * 2 + k, 6.2) * 0.55;
         const h = 1.2 + hash(i + k, 9.3) * 3.4;
-        parts.push({ geo: shard, color: col.clone().multiplyScalar(0.7 + 0.45 * hash(k, i)), matrix: mat4(q.x + Math.cos(a) * 0.5, baseY - 0.1, q.z + Math.sin(a) * 0.5, Math.sin(a) * tilt, hash(k, i) * TAU, Math.cos(a) * tilt, 0.5 + 0.5 * hash(i, k), h, 0.5) });
+        const mtx = mat4(q.x + Math.cos(a) * 0.5, baseY - 0.1, q.z + Math.sin(a) * 0.5, Math.sin(a) * tilt, hash(k, i) * TAU, Math.cos(a) * tilt, 0.5 + 0.5 * hash(i, k), h, 0.5);
+        parts.push({ geo: shard, color: col.clone().multiplyScalar(0.7 + 0.45 * hash(k, i)), matrix: mtx });
+        // c6：发光晶簇 = 可见硬装饰：按该簇全部碎片真实顶点求保守圆柱（+0.45 顶余量：zones 会按沙面整体抬升网格）
+        const cpa = shard.attributes.position;
+        for (let vi = 0; vi < cpa.count; vi++) { _crv.fromBufferAttribute(cpa, vi).applyMatrix4(mtx); const hr = Math.hypot(_crv.x - q.x, _crv.z - q.z); if (hr > cR) cR = hr; if (_crv.y > cTop) cTop = _crv.y; }
       }
+      solids.push({ x: q.x, z: q.z, r: cR * 1.03 + 0.03, top: cTop + 0.47, c6: 'crystal', crystal: true });
       haloPos.push({ x: q.x, y: baseY + 1.4, z: q.z, c: col, s: 3.6 + hash(i, 3.1) * 3.2 });
     }
     const mesh = new THREE.Mesh(mergeParts(parts), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+    mesh.userData.dsfHard = 'crystal';
     group.add(mesh);
     // 光晕 sprite
     const tex = (() => {

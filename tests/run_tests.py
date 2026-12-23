@@ -1572,6 +1572,54 @@ def _probe_eval(case, res):
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 2200)
+    if sec == "c6_mesh":
+        fails = []
+        evs = []
+        # 真实渲染网格实游（不传送）：桌面/手机各一段真实按键+拖拽巡游；每帧 12 采样点/相机/遮挡三查
+        for nm, x, min_pts, min_zones, min_objs, min_tris in (("desktop", res.get("desktop") or {}, 10, 5, 1000, 380000),
+                                                              ("mobile", res.get("mobile") or {}, 5, 5, 500, 180000)):
+            if x.get("boot") is not True:
+                fails.append(nm + " boot timeout")
+            rr = x.get("res") or {}
+            if rr.get("err") or rr.get("__jsErr"):
+                fails.append(f"{nm} probe err={str(rr.get('err') or rr.get('__jsErr'))[:160]}")
+                continue
+            me = rr.get("mesh") or {}
+            if (me.get("objects") or 0) < min_objs or (me.get("tris") or 0) < min_tris:
+                fails.append(f"{nm} 硬网格注册不足 objects={me.get('objects')} tris={me.get('tris')} (< {min_objs}/{min_tris})")
+            bk = me.get("byKind") or {}
+            for kn in ("rock", "hcor", "wreck", "far", "crystal", "envcoral"):
+                if (bk.get(kn) or 0) < 1:
+                    fails.append(f"{nm} 硬网格缺类别 {kn}: {bk}")
+            pts = rr.get("points") or []
+            kinds = {p.get("kind") for p in pts}
+            if len(pts) < min_pts:
+                fails.append(f"{nm} 实游点数 {len(pts)} < {min_pts}")
+            if len(kinds) < min_zones:
+                fails.append(f"{nm} 覆盖海域 {sorted(kinds)} < {min_zones} 区")
+            navok = sum(1 for p in pts if p.get("navOk"))
+            if navok < max(2, len(pts) // 3):
+                fails.append(f"{nm} 导航到点 {navok}/{len(pts)} 太少（真实操作到不了石头附近）")
+            stg = {p.get("stage") for p in pts}
+            if 0 not in stg:
+                fails.append(f"{nm} 缺阶段 0 采样")
+            h = rr.get("hits") or {}
+            tot = h.get("total")
+            if tot != 0:
+                fails.append(f"{nm} 真实网格命中 {tot}：byType={h.get('byType')} byKind={h.get('byKind')} {str((h.get('events') or [])[:2])[:300]}")
+            mi = rr.get("minima") or {}
+            errs = rr.get("errors") or []
+            if errs:
+                fails.append(f"{nm} probe errors={str(errs[:2])[:200]}")
+            evs.append(f"{nm}: 硬网格 {me.get('objects')} 块/{me.get('tris')} 三角 {bk}；实游 {len(pts)} 点（{sorted(kinds)} 区，阶段 {sorted(stg)}，到点 {navok}/{len(pts)}，{rr.get('frames')} 帧/{rr.get('sampleChecks')} 点检）；命中 鱼={sum(v for k, v in (h.get('byType') or {}).items() if k.startswith('fish'))} 相机={sum(v for k, v in (h.get('byType') or {}).items() if k.startswith('cam'))} 遮挡={(h.get('byType') or {}).get('occl', 0)}；最小间隙 鱼={mi.get('fishDmin')} 相机={mi.get('camDmin')} 离沙={mi.get('camTerrainD')}")
+        errs = res.get("errors") or []
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 2200)
     return False, f"未知 probe section: {sec}"
 
 

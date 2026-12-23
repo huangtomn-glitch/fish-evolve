@@ -1,28 +1,20 @@
 # fish-evolve 统一测试报告
 
-- 时间：2026-12-22 21:45:09；分支 `fish/c5` @ `f73bc15`
-- 运行：`tests/run_tests.py --fast --no-shots`（选择 --fast）
-- 耗时：**440.8s**；基础 URL：`http://127.0.0.1:55246/index.html`
-- 汇总：**30 用例** — PASS **30** · FAIL **0** · KNOWN_FAIL **0** · SKIP **0**
+- 时间：2026-12-23 12:06:29；分支 `fish/c6` @ `e8f9929`
+- 运行：`tests/run_tests.py --only WORLD-008,WORLD-010`（选择 --only WORLD-008,WORLD-010）
+- 耗时：**341.9s**；基础 URL：`http://127.0.0.1:61549/index.html`
+- 汇总：**2 用例** — PASS **1** · FAIL **1** · KNOWN_FAIL **0** · SKIP **0**
 - 注：同一工具一次运行产出的多条用例共享该工具耗时；子报告/截图在 `tests/artifacts/run-*/`（未入库）。
 
 ## 分类统计
 
 | 类别 | 总数 | PASS | FAIL | KNOWN_FAIL | SKIP |
 |---|---:|---:|---:|---:|---:|
-| ai | 1 | 1 | 0 | 0 | 0 |
-| asset | 1 | 1 | 0 | 0 | 0 |
-| boot | 2 | 2 | 0 | 0 | 0 |
-| combat | 2 | 2 | 0 | 0 | 0 |
-| evolve | 1 | 1 | 0 | 0 | 0 |
-| quality | 1 | 1 | 0 | 0 | 0 |
-| static | 16 | 16 | 0 | 0 | 0 |
-| ui | 1 | 1 | 0 | 0 | 0 |
-| world | 5 | 5 | 0 | 0 | 0 |
+| world | 2 | 1 | 1 | 0 | 0 |
 
 ## 当前失败项（FAIL）
 
-无。
+- **WORLD-008** 探针岩石/硬质珊瑚碰撞不穿模（r3+v5.10+v6.1）：穷举可见石头+硬质珊瑚覆盖 + stage0/14/20 撞石撞珊瑚 + 鼻/尾端点 + dash 防隧穿 + 手机（world/browser）— 穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=1m；s14 stage14 len=9.08m rb=4.18 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.26m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 20 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.96m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0 鼻尾端点=0 子步=41；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.01；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT'] 位移=1.33m 最近=8.18m/9.47m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0.96m，glb 礁石 8/8；fps=13.3 | FAIL: 活石分层碰撞 77/80
 
 ## 已知失败 / 既有工具问题（KNOWN_FAIL，不计入 FAIL）
 
@@ -32,33 +24,5 @@
 
 | ID | 类别 | 级别 | 模式 | 状态 | 耗时(s) | 证据 |
 |---|---|---|---|---|---:|---|
-| STATIC-001 | static | high | auto | **PASS** | 0.34 | 18/18 node --check OK（9 root + 9 min） |
-| STATIC-002 | static | high | auto | **PASS** | 0.0 | fish 34/34, fish_m 34/34, GLB_KINDS 34; 合计 80.0MB → 32.0MB (-60.1%) |
-| STATIC-003 | static | high | auto | **PASS** | 0.0 | env 14/14, env_m 14/14; env_m 合计 7.84MB (<8.5MB), 源 37.49MB |
-| STATIC-004 | static | high | auto | **PASS** | 0.05 | 34/34 OK, 0 FAIL; tris 1314..5880; rc=0 |
-| STATIC-005 | static | high | auto | **PASS** | 0.03 | 14/14 OK, 0 CHECK; rc=0 |
-| STATIC-006 | static | high | auto | **PASS** | 1.0 | rc=0; 最大 hammerhead.glb 1.27 MB；最小 stingray.glb 0.41 MB / 校验通过：34 个 |
-| STATIC-007 | static | high | auto | **PASS** | 0.34 | rc=0; 合计 14 个: 39.31 MB -> 8.22 MB  (-79.1%) / env_m 目录 .glb 总大小: 8.22 MB（目标 < 8.50 MB） / 校验通过：14 个 |
-| STATIC-008 | static | high | auto | **PASS** | 1.28 | 9/9 min 与源重压逐字节一致 |
-| STATIC-009 | static | medium | auto | **PASS** | 0.03 | SPECIES 34/34, zh 唯一 34, 26 个规范化改名 (26); species_audit rc=0 (34 species) |
-| STATIC-010 | static | medium | auto | **PASS** | 0.0 | hammerhead z/x=0.407; shrimp(y,z)=[0.325, 0.696]; triggerfish y/x=0.73 z/x=0.272; jelly tris=4096; OK |
-| STATIC-011 | static | high | auto | **PASS** | 0.0 | fetch()+loader.parse()+有界并发(优先 2/其余 3)+fish_xs→fish_m→fish 三级回退+boot 解析闸门+perfT 均在 |
-| STATIC-012 | static | medium | auto | **PASS** | 0.0 | script 7 个均存在; 锚点 11 个; 无图鉴/路线/解锁能力剧透; ？？？仅下一形态 |
-| STATIC-013 | static | medium | auto | **PASS** | 0.0 | 18 个文件（9 源 + 8 min）全部字面量 smoothstep 满足 edge0 < edge1 |
-| STATIC-014 | static | medium | auto | **PASS** | 0.0 | 逆映射/6 波/Snell 天空/SSS 均在 |
-| STATIC-015 | static | low | auto | **PASS** | 0.0 | PRED_EDIBLE_K=1.02 vs UI predThr=1.02 |
-| STATIC-016 | static | high | auto | **PASS** | 0.79 | rc=0; fish_xs 34/34 合计 10.9MB（fish_m 32.0MB, -66%）; 最大 shark.glb 0.54 MB；最小 manta.glb 0.11 MB / 校验通过：34 个 |
-| BOOT-001 | boot | high | browser | **PASS** | 40.3 | 7/7 子项; ✔ 启动等待 1.6s; ✔ __glbReady=34 failed=0 base=assets/fish_m/ lite=True; ✔ __envGlb 14/14 ok failed=0 base=env state={'wreck': 'ok', 'staghorn': 'ok', 'brain': 'ok', 'seafan': 'ok', 'table': 'ok', 'rock_a': 'ok', 'rock_b': 'ok', 'reef_rock_a': 'ok', 're... |
-| BOOT-002 | boot | high | browser | **PASS** | 40.3 | 6/6 子项; ✔ started=True alive=True stage=0 pStage=沙丁鱼; ✔ ui nameOk=True modelOk=True nextHidden=True noCodex=True noUnlock=True xpNext=下一形态：？？？; ✔ 开局 HUD 不剧透: nextName(小丑鱼)=False unlock=False arrow=False btnCodex=False; ✔ hud=True startHidden=True; ✔ 玩家 glb=... |
-| QUALITY-001 | quality | high | browser | **PASS** | 40.3 | 5/5 子项; ✔ low: tier=low pr=0.6 db=[768, 480] rays=0 dof=0.35 shafts=10/28 water=48/1/1 exp=(48, 1, 1); ✔ medium: tier=medium pr=0.8 db=[1024, 640] rays=0.1 dof=0.6 shafts=17/28 water=64/2/2 exp=(64, 2, 2); ✔ high: tier=high pr=1 db=[1280, 800] rays=0.2 dof=... |
-| EVOLVE-001 | evolve | high | browser | **PASS** | 40.3 | 8/8 子项; ✔ stage 0→26 共 27 行; ✔ kind 与 STAGE_SEQ 一致（bad=[]）; ✔ HUD 当前形态名=STAGES 名（bad=[]）; ✔ HUD 下一形态不剧透=？？？（bad=[]）; ✔ HUD/横幅/toast 无下一形态名与能力预告（bad=[]）; ✔ 模型 kind=UI 名 kind（bad=[]）; ✔ player.len=STAGES.len（bad=[]）; ✔ 零报错 cdp=[] consoleErrors=0 pageErrors=[]... |
-| COMBAT-001 | combat | high | browser | **PASS** | 40.3 | 7/7 子项; ✔ eat: eaten 0→1 xp 0→1 score +21; ✔ eat 后 _biteT=0.66; ✔ 进食 uJaw: 静息 0.001 → max 0.869 → min 0.001（张口→咬合）; ✔ bite: hp 100→78 invuln=1.1; ✔ bite: 玩家 _jawSoft=0.4 掠食者 _biteT=0.66 predJawUniform=True; ✔ 掠食者 uJaw: 0.016 → max 0.871; ✔ 零报错 cdp=[] consol... |
-| WORLD-001 | world | high | browser | **PASS** | 40.3 | 13/13 子项; ✔ setStealth(true) → True; ✔ 系数: open terrainK=0.9 speedK low/mid/high=0.75/1/1.25; ✔ 低速 detectK kelp/coral/open=0.417/0.536/0.833（全部 <1，隐蔽比不隐蔽更难被发现）; ✔ 全部 9 格 detectK≤1（高速也不比不隐蔽 7.2m 更差）: kelp/low=0.417, kelp/mid=0.556, kelp/high=0.694, coral/low... |
-| WORLD-002 | world | high | browser | **PASS** | 40.3 | 8/8 子项; ✔ stage1 放入海藻森林 → dist=51.5 r=50 inside=False; ✔ 提示: lockShow=True text=🔒 海藻森林 · 此海域需进化到第 4 形态解锁 near=海藻森林; ✔ unlocked=False alive=True cur=🌊 当前海域：开阔海域 zoneAt=None; ✔ 向圆心游 1.4s 仍被挡: pushDist=53.79 pushInside=False pushAlive=True pushLockShow=True; ✔... |
-| AI-001 | ai | high | browser | **PASS** | 40.3 | 5/5 子项; ✔ npcEat=6 (游戏内 10.02s / 墙钟 16.5s) kinds={'tuna>octopus': 1, 'triggerfish>angel': 1, 'tuna>mahi': 1, 'grouper>butterfly': 1, 'wrasse>octopus': 1, 'wrasse>tuna': 1}; ✔ badTargets=0 npcHunts=22 npcFlee=22; ✔ 玩家未被误吞: alive=True state=player stage=0 fis... |
-| UI-001 | ui | medium | browser | **PASS** | 40.3 | 7/7 子项; ✔ 图鉴/路线 DOM 已移除: btnCodex=False codex=False chain=False startChain=False; ✔ 图鉴接口已移除: cxFish=0 apis=[]; ✔ 开始页不剧透路线: []; ✔ 开局 HUD: xpNext=下一形态：？？？ xpLabel=进化 0 / 4 xpHint=还差 4 次捕食（4 经验）可进化 xpUnlock='' noUnlock=True noNextName=True; ✔ 进化后: xpNext=下一形态：... |
-| COMBAT-003 | combat | high | browser | **PASS** | 14.18 | stills 6 种仅头端差分; near.max=0.97; eat=0.97→0.094; afterEat=0.018; bite.predMax=0.836; npcEat.max=0.869; indep=True; checks 6/6 |
-| ASSET-001 | asset | high | browser | **PASS** | 5.84 | 8/8 行; 鳍/尾像素达标 |
-| WORLD-008 | world | high | browser | **PASS** | 217.06 | 穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=1m；s14 stage14 len=9.08m rb=4.18 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.26m；flora 2 向 maxPen=0.01m；coral 2 向 maxPen=0m；硬质珊瑚 ... |
-| WORLD-009 | world | high | browser | **PASS** | 54.04 | desktop: 沙面基准误差=0m; 贴地 670 实例悬浮=0; fuzz 20 点/216 帧事件=0 maxPen=0；视觉网格 fuzz 10 点/369008 三角事件=0；lunge maxTip=0.002 maxBody=0；mobile: 沙面基准误差=0m; 贴地 312 实例悬浮=0; fuzz 10 点/80 帧事件=0 maxPen=0；视觉网格 fuzz 10 点/176550 三角事件=0；lunge maxTip=0.002 maxBody=0 |
-| WORLD-010 | world | high | browser | **PASS** | 105.48 | desktop: 279 块全量（视觉 262+沉船 17；单层保守 262、vBad=0）逐块 27900 路径 PASS 279/279 maxBody=0 maxTip=0 子步=39155；真实网格 786 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.7m；mobile: 145 块全量（视觉 128+沉船 17；单层保守 128、vBad=0）逐块 5800 路径 PASS 145/145 maxBody=0 maxTip=0 子步=5749；真实网格 384 点/0 ... |
+| WORLD-008 | world | high | browser | **FAIL** | 211.85 | 穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.74 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=1m；s14 stage14 len=9.08m rb=4.18 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=4.26m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 20 ... |
+| WORLD-010 | world | high | browser | **PASS** | 129.78 | desktop: 279 块全量（视觉 262+沉船 17；单层保守 262、vBad=0）逐块 27900 路径 PASS 279/279 maxBody=0.0001 maxTip=0.0081 子步=31538；真实网格 786 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.87m；mobile: 145 块全量（视觉 128+沉船 17；单层保守 128、vBad=0）逐块 5800 路径 PASS 145/145 maxBody=0 maxTip=0.0003 子步=59... |

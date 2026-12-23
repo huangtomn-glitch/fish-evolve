@@ -169,6 +169,7 @@
   for (let si = 0; si < S.length; si++) {
     if (used[si]) continue;
     const s = S[si];
+    if (s.c6) continue;               // c6 追加的碰撞体（wreck 体素 / 远景剪影 / 晶簇 / env 硬珊瑚）不在 c5 逐块范围（由 WORLD-011 真实网格探针逐帧验收）
     const b = mkBlock({ kind: 'wreck', cls: 'wreck', zone: 0, pos: [+s.x.toFixed(2), null, +s.z.toFixed(2)], scale: [+s.r.toFixed(2), 0, 0], hs: +s.r.toFixed(2), si: si, wreck: true });
     b.uid = wreckUid >= 0 ? wreckUid : -1;
   }
