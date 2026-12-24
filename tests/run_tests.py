@@ -2065,6 +2065,64 @@ def _probe_eval(case, res):
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 1600)
+    if sec == "surface_audit":
+        # v7.6 WORLD-013：全场景静态装饰贴地（env/glowWorld 合并网格逐部件 + zones flora/glb 实例）
+        d = res.get("desktop") or {}
+        m = res.get("mobile") or {}
+        fails = []
+        evs = []
+        # (name, res, need_total, {kind: min_n}, min_zone_kinds)
+        specs = (("desktop", d, 1900,
+                  {"env.hard": 45, "env.fan": 14, "env.kelp": 70, "env.grass": 500, "env.fgkelp": 12, "env.anemone": 5, "env.urchin": 4,
+                   "env.starfish": 4, "env.patch": 6, "gw.kelp": 250, "gw.glowcoral": 28, "gw.crystal": 110,
+                   "rd.coral": 10, "rd.grass": 70, "rd.moss": 10, "zone.flora.kelp": 300}, 17),
+                 ("mobile", m, 960,
+                  {"env.hard": 25, "env.fan": 10, "env.kelp": 35, "env.grass": 250, "env.fgkelp": 8, "gw.kelp": 120, "gw.glowcoral": 18,
+                   "gw.crystal": 60, "rd.coral": 4, "rd.grass": 24, "rd.moss": 6, "zone.flora.kelp": 130}, 15))
+        for nm, x, need_tot, need_kinds, min_coral_kinds in specs:
+            if x.get("boot") is not True:
+                fails.append(nm + " boot timeout")
+            r = x.get("res") or {}
+            if r.get("err"):
+                fails.append(f"{nm} probe err={str(r.get('err'))[:140]}")
+                continue
+            sd = r.get("sand") or {}
+            if "sand" in r and sd.get("maxDiff", 9) > 0.005:
+                fails.append(f"{nm} env.seabedY vs 渲染沙面 maxDiff={sd.get('maxDiff')}m > 0.005")
+            if r.get("float", 99) != 0:
+                fails.append(f"{nm} 装饰悬浮(底 9 点 maxGap>0.06m) {r.get('float')}/{r.get('total')} {str(r.get('list'))[:260]}")
+            if r.get("rootBad", 99) != 0:
+                fails.append(f"{nm} 根未插沙(maxGap>-0.045) {r.get('rootBad')} {str(r.get('list'))[:200]}")
+            if r.get("total", 0) < need_tot:
+                fails.append(f"{nm} 审计部件不足 {r.get('total')} < {need_tot}")
+            cats = r.get("byKind") or {}
+            for k, mn in need_kinds.items():
+                if cats.get(k, {}).get("n", 0) < mn:
+                    fails.append(f"{nm} {k} 部件 {cats.get(k, {}).get('n', 0)} < {mn}")
+            zcoral = set(k.split("zone.flora.coral.")[1] for k in cats if k.startswith("zone.flora.coral."))
+            for ck in ("branch", "brain", "table", "fan", "tube", "anemone", "soft"):
+                if ck not in zcoral:
+                    fails.append(f"{nm} 缺 zone.flora.coral.{ck}")
+            for gk in ("staghorn", "brain", "seafan", "table"):
+                if cats.get("zone.glb." + gk, {}).get("n", 0) < 1:
+                    fails.append(f"{nm} 缺 zone.glb.{gk}")
+            if len(zcoral) < 7:
+                fails.append(f"{nm} zone.flora.coral 类别不足 {len(zcoral)}")
+            for ck, cv in cats.items():
+                if cv.get("float") or cv.get("rootBad"):
+                    fails.append(f"{nm} {ck} float={cv.get('float')} rootBad={cv.get('rootBad')}")
+            worst = max([v.get("maxGap", 9) for v in cats.values()] or [9])
+            anc = r.get("byAnchor") or {}
+            evs.append(f"{nm}: 部件 {r.get('total')}（{len(cats)} 类；env.hard {cats.get('env.hard', {}).get('n')} / env.fan {cats.get('env.fan', {}).get('n')} / hood kelp {cats.get('gw.kelp', {}).get('n')} / 水晶 {cats.get('gw.crystal', {}).get('n')} / rd.coral {cats.get('rd.coral', {}).get('n')} rd.grass {cats.get('rd.grass', {}).get('n')} rd.moss {cats.get('rd.moss', {}).get('n')} / zone.flora.kelp {cats.get('zone.flora.kelp', {}).get('n')}）"
+                      f"底部9点 maxGap 最大={worst}m；悬浮(>0.06)={r.get('float')}；根未插={r.get('rootBad')}；锚定 rockbase/env/gw 悬浮={[anc.get('base', {}).get('float'), anc.get('env', {}).get('float'), anc.get('gw', {}).get('float')]}")
+        errs = res.get("errors") or []
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1600)
     if sec == "c5_every_rock":
         fails = []
         evs = []

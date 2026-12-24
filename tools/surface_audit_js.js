@@ -22,6 +22,28 @@
   const SOLIDS = E.solids || [];
   const out = { errors: [], byKind: {}, total: 0, float: 0, rootBad: 0, meshes: [], list: [], worst: [] };
 
+  // ---- 沙面基准自检：射线 vs env.seabedY（与 WORLD-012 同口径，防基准漂移）----
+  {
+    let sand = null;
+    E.scene.traverse(o => {
+      if (sand || !o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (o.parent && o.parent.name === 'reefwater') return;
+      if (o.geometry.attributes.position.count < 3000) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      if (bb.max.y < 0 && bb.max.x - bb.min.x > 300 && bb.max.z - bb.min.z > 200) sand = o;
+    });
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    let maxd = 0, n = 0;
+    for (let i = 0; i < 60; i++) {
+      const x = ((i * 37.7) % 320) - 160, z = ((i * 53.1) % 230) - 115;
+      rc.set(new THREE.Vector3(x, 20, z), down);
+      const h = sand ? rc.intersectObject(sand, false) : [];
+      if (!h.length) continue;
+      const dd = Math.abs(sb(x, z) - h[0].point.y); if (dd > maxd) maxd = dd; n++;
+    }
+    out.sand = { n: n, maxDiff: +maxd.toFixed(4) };
+  }
   // ---- 石面支撑高度：layers 多层圆柱 + 旧 {x,z,r,top}；far 剪影不计 ----
   const _sd = {};
   // 支撑面口径：zones/glb 多层圆柱（layers，实测轮廓）；env 硬珊瑚/水晶圆柱的 top 含 +0.47 余量 → 减掉；
