@@ -499,6 +499,7 @@ window.DSF = window.DSF || {};
   const SHINE_G = new THREE.SphereGeometry(1, 5, 4);
   const CONE_G = new THREE.ConeGeometry(1, 1, 6, 1, true);
   const DOT_G = new THREE.CircleGeometry(1, 6);
+  const LANTERN_GLOW_G = new THREE.SphereGeometry(1, 8, 6);   // D 组：灯笼鱼发光点（核心 + 光晕共用）
   const profR = (s, p) => {
     if (s > p.maxPos) {
       const k = Math.min(1, Math.max(0, (s - p.maxPos) / (1 - p.maxPos)));
@@ -6049,7 +6050,7 @@ window.DSF = window.DSF || {};
   //    桌面默认 assets/fish_m（512 PNG，~33MB），?lite=0 强制 1024 全量；?lite=1 强制 fish_m；?lite=xs 强制 fish_xs；
   // ④ v6.1 启动优化：fish.js 解析完即开始拉取（不等 main.js 建场景）；前 10 优先鱼并发 2、其余并发 3（去掉 30ms 间隔）；
   //    boot 期间只下载不解析（__glbWake 在 main.js 就绪后放行），避免抢主线程；进度打点 window.__perfT。
-  const GLB_KINDS = ['clown', 'tang', 'tuna', 'sardine', 'butterfly', 'angel', 'yellowtail', 'snapper', 'grouper', 'lionfish', 'puffer', 'dolphin', 'shark', 'wrasse', 'parrot', 'triggerfish', 'mahi', 'barracuda', 'golden', 'eel', 'angler', 'sunfish', 'hammerhead', 'whaleshark', 'orca', 'turtle', 'manta', 'stingray', 'jelly', 'octopus', 'squid', 'seahorse', 'crab', 'shrimp'];
+  const GLB_KINDS = ['clown', 'tang', 'tuna', 'sardine', 'butterfly', 'angel', 'yellowtail', 'snapper', 'grouper', 'lionfish', 'puffer', 'dolphin', 'shark', 'wrasse', 'parrot', 'triggerfish', 'mahi', 'barracuda', 'golden', 'eel', 'angler', 'sunfish', 'hammerhead', 'whaleshark', 'orca', 'turtle', 'manta', 'stingray', 'jelly', 'octopus', 'squid', 'seahorse', 'crab', 'shrimp', 'swordfish', 'lantern', 'humpback', 'gardeneel'];   // D 组（GP-008）：末尾追加 4 种新鱼（34→38）
   // 优先级：main.js STAGE_SEQ 开局形态（sardine→clown→butterfly→tang→wrasse→yellowtail→snapper→triggerfish…）+ PREY_POOL 早期小猎物（angel/shrimp）
   const GLB_PRIORITY = ['sardine', 'clown', 'butterfly', 'tang', 'yellowtail', 'angel', 'snapper', 'wrasse', 'shrimp', 'triggerfish'];
   const GLB_BASE_FULL = 'assets/fish/', GLB_BASE_LITE = 'assets/fish_m/', GLB_BASE_XS = 'assets/fish_xs/';
@@ -6615,6 +6616,11 @@ window.DSF = window.DSF || {};
     seahorse: { zh: '海马', name: '海马', len: 1.2, value: 10, hp: 1, speed: [0.45, 0.75], weight: 0, size: 1, build: buildSeahorse, flap: 9.0, noWag: true },
     shrimp: { zh: '日本囊对虾', name: '虾', len: 0.9, value: 3, hp: 1, speed: [1.8, 2.6], weight: 0, size: 1, build: buildShrimp, flap: 7.0, school: true },
     dolphin: { zh: '宽吻海豚', name: '海豚', len: 4.8, value: 60, hp: 4, speed: [2.4, 3.2], weight: 0, size: 3, build: buildDolphin, flap: 3.2 },
+    // ---- D 组（GP-008）4 种新鱼（glb 主模型；程序化 fallback 复用近亲 builder，仅 glb 不可用时兜底） ----
+    swordfish: { zh: '剑鱼', name: '剑鱼', len: 4.8, value: 70, hp: 3, speed: [2.9, 3.9], weight: 0, size: 3, build: buildBarracuda, flap: 7.2 },
+    lantern: { zh: '灯笼鱼', name: '灯笼鱼', len: 1.6, value: 16, hp: 1, speed: [1.3, 1.9], weight: 0, size: 2, build: buildAngler, flap: 3.4, school: true },
+    humpback: { zh: '座头鲸', name: '座头鲸', len: 11.0, value: 420, hp: 14, speed: [0.75, 1.05], weight: 0, size: 4, build: buildOrca, flap: 1.8, big: true, boss: true },
+    gardeneel: { zh: '花园鳗', name: '花园鳗', len: 1.9, value: 8, hp: 1, speed: [0.0, 0.0], weight: 0, size: 1, build: buildEel, flap: 4.0, noWag: true },
   };
   // v4.9：zh 为规范简体中文名（t1 物种审核，UI/图鉴/自检一律读 SPECIES[kind].zh）；name 为历史字段，保持原值
   for (const _k in SPECIES) { if (!SPECIES[_k].zh) SPECIES[_k].zh = SPECIES[_k].name; }
@@ -6675,6 +6681,11 @@ window.DSF = window.DSF || {};
     grouper:    { ampK: 0.55, freqK: 0.9,  tailK: 0.85, wagK: 0.42 },
     snapper:    { ampK: 0.62, freqK: 1.15, tailK: 0.88, wagK: 0.5 },
     wrasse:     { ampK: 0.78, freqK: 1.2,  tailK: 0.9,  wagK: 0.62 },
+    // D 组：剑鱼（高速僵硬尾、背鳍大）、灯笼鱼（短圆尾慢摆）、座头鲸（水平尾叶上下拍）、花园鳗（直立，自定义摆）
+    swordfish:  { ampK: 0.30, freqK: 1.55, tailK: 0.82, wagK: 0.20 },
+    lantern:    { ampK: 0.40, freqK: 0.85, tailK: 0.72, wagK: 0.40 },
+    humpback:   { ampK: 0.42, freqK: 0.55, tailK: 0.88, wagK: 0.22, vertical: 1 },
+    gardeneel:  { ampK: 0.45, freqK: 1.10, tailK: 0,    wagK: 0.35 },
   };
 
   // 姿态约束（n1）：pitch=垂直运动俯仰上限(rad)、roll=转弯侧倾上限(rad)、yawWob=摆头幅度倍率、fixedYaw=true 不随 dir 掉头
@@ -6695,6 +6706,8 @@ window.DSF = window.DSF || {};
     hammerhead: { pitch: 0.34, roll: 0.22 },
     whaleshark: { pitch: 0.32, roll: 0.20 },
     dolphin:    { pitch: 0.35, roll: 0.25 },
+    humpback:   { pitch: 0.30, roll: 0.16, yawWob: 0.6 },      // D 组：鲸类慢速，俯仰/侧倾收小
+    gardeneel:  { pitch: 0,    roll: 0,    yawWob: 0.2 },      // D 组：沙中直立（自定义分支驱动）
   };
   for (const _pk in POSE) { const _pd = POSE.default; if (POSE[_pk] !== _pd) for (const _dk in _pd) if (POSE[_pk][_dk] === undefined) POSE[_pk][_dk] = _pd[_dk]; }
 
@@ -6981,6 +6994,7 @@ window.DSF = window.DSF || {};
         pitchV: 0, _vyS: 0, _lyPrev: y, _head0: dir > 0 ? 0 : Math.PI,   // n1：平滑俯仰 / 垂向速度估计 / 上一帧 laneY / 初始朝向（水母不掉头）
         flapK: 1,
         _fleeZ: 0, _fleeYawT: 0, _fleeYaw: 0, _wasAlerted: false, _turnCd: 0,   // 受惊逃跑偏折 / 群居回头冷却
+        _fl: null, _flockAlert: false, _panicFlee: false, _seedT: 0, _glowK: 0.3, _garden: null,   // D 组：boids 快照 / 群惊（连锁标记）/ 直接威胁种子计时 / 灯笼发光强度 / 花园鳗（main.js 注入）
       };
       const swp = SWIM[kind] || {};
       f.freqK = swp.freqK || 1;
@@ -7014,7 +7028,15 @@ window.DSF = window.DSF || {};
       f.root.position.set(x, f.y, laneZ);
       f.root.rotation.y = dir > 0 ? 0 : Math.PI;
       f.root.rotation.order = 'YZX';   // n1：先体轴俯仰(Z)/滚转(X) 后偏航(Y) → roll 恒绕鱼体纵轴、pitch 恒绕侧轴（旧 XYZ 在 yaw≠0/π 时 bank 会变成抬头/低头）
+      if (kind === 'gardeneel') { f.root.rotation.order = 'ZYX'; f.root.rotation.set(0, 0, Math.PI / 2); f.speed = 0; f.baseSpeed = 0; }   // D 组：花园鳗默认直立姿态（ZYX：先直立再倾斜，自定义分支接管）
       f.root.scale.setScalar(f.scale);
+      if (kind === 'lantern') {        // D 组·灯笼鱼：下颌发光钓球（glb 模型归一化后灯泡位于体长 x≈0.467L / y≈-0.197L，见 build 报告 bbox）
+        const gm = new THREE.MeshBasicMaterial({ color: 0xffe3a0, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+        const core = new THREE.Mesh(LANTERN_GLOW_G, gm); core.position.set(f.len * 0.467, -f.len * 0.197, 0);
+        const hal = new THREE.Mesh(LANTERN_GLOW_G, gm.clone()); hal.position.copy(core.position); hal.renderOrder = 1;
+        const grp = new THREE.Group(); grp.add(core); grp.add(hal); f.root.add(grp);
+        f._glowMesh = grp; f._glowCore = core; f._glowHalo = hal; f._glowK = 0.3;
+      }
       scene.add(f.root);
       list.push(f);
       return f;
@@ -7024,6 +7046,7 @@ window.DSF = window.DSF || {};
       const i = list.indexOf(f);
       if (i >= 0) list.splice(i, 1);
       scene.remove(f.root);
+      if (f._glowCore) { f._glowCore.material.dispose(); f._glowHalo.material.dispose(); }   // D 组：灯笼鱼发光点材质（几何共享，不 dispose）
       (f.parts.mats || []).forEach(m => {
         if (m.userData && m.userData.glb) { m.dispose(); return; }   // glb 克隆材质：贴图与模板共享，只释放材质本身
         if (m.map && m.map !== FIN_TEX && m.map.dispose) m.map.dispose();
@@ -7053,29 +7076,68 @@ window.DSF = window.DSF || {};
       return isFinite(fy) ? fy + fishHalfH(f) + 0.15 : -Infinity;
     }
 
+    // ---- D 组·鱼群 boids（同类 NPC 群游）：分离 / 对齐 / 聚合，100ms 分桶（每桶重算 a._fl，≤120 条参与）----
+    //   100ms 快照：同种邻居（x±6m / y,z±3.2m）→ 群中心（聚合）· 邻居方向多数（对齐，见下方回头）· 过近邻居推开（分离，sepR≈0.95 体长）
+    //   群惊：邻居里有人 _alerted（main.js 猎物分支置位）→ a._flockAlert=true，main.js 让 4.5m 内同种同伴一起逃散；
+    //   受惊个体不参与聚合/对齐（让位给既有 flee），威胁消失后 _alerted 复位 → 重新聚回群中心。
+    let _flT = -1;
+    function flockUpdate(t) {
+      if (t - _flT < 0.1) return;
+      _flT = t;
+      let ns = 0;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (a.state !== 'swim' || !a.sp.school) continue;
+        if (a._garden) { a._fl = null; a._flockAlert = false; continue; }
+        if (ns >= 120) { a._fl = null; a._flockAlert = false; continue; }   // 上限 120 条参与 boids（其余照常游动）
+        ns++;
+        const al = a.len * (a.scale || 1);
+        const sepR2 = Math.max(0.49, al * 0.95 * al * 0.95);
+        let n = 0, cx = 0, cy = 0, cz = 0, sd = 0, sepZ = 0, sepY = 0, alert = 0;
+        for (let j = 0; j < list.length; j++) {
+          const b = list[j];
+          if (b === a || b.state !== 'swim' || b.kind !== a.kind || b._garden) continue;
+          const dx = b.x - a.x;
+          if (dx > 9 || dx < -9) continue;
+          const dy = b.laneY - a.laneY, dz = (b.laneZ !== undefined ? b.laneZ : b.z) - (a.laneZ !== undefined ? a.laneZ : a.z);
+          if (dy > 9 || dy < -9 || dz > 9 || dz < -9) continue;
+          if (dx <= 8 && dx >= -8 && dy <= 4 && dy >= -4 && dz <= 9 && dz >= -9) {
+            n++; cx += b.x; cy += b.laneY; cz += (b.laneZ !== undefined ? b.laneZ : b.z); sd += b.dir;      // n2：群中心用 laneY（不含个体 wobble）
+            if (b._seedT > 0) alert++;                     // 只统计「被玩家/NPC 直接威胁」的同伴（_seedT 由 main.js 置 0.45s，连锁逃跑者不算种子 → 威胁消失后链路自然停止）
+          }
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < sepR2) {       // 分离：太近 → 沿 y/z 推开（距离平方反比，x 由各自速度差自然拉开；dz/dy 恰为 0 时按序号奇偶分向，不锁步）
+            const w = (sepR2 - d2) / (sepR2 + 0.05), tie = ((i + j) & 1) ? 1 : -1;
+            sepZ += (dz > 0 ? 1 : dz < 0 ? -1 : tie) * w; sepY += (dy > 0 ? 1 : dy < 0 ? -1 : -tie) * w;
+          }
+        }
+        a._fl = n ? { n, cx: cx / n, cy: cy / n, cz: cz / n, sd, sepZ: Math.max(-1.5, Math.min(1.5, sepZ)), sepY: Math.max(-1.2, Math.min(1.2, sepY)), alert } : null;
+        a._flockAlert = alert > 0;
+      }
+    }
     function update(t, dt) {
       shared.uTime.value = t;
-      // ---- 群居鱼（school 属性：沙丁鱼/小丑鱼等）：同群轻拉力——laneY/laneZ 向同种鱼群中心收拢；游离且多数同伴反向时回头靠拢
+      flockUpdate(t);
+      // ---- 群居鱼（school 属性）：聚合 + 分离 + 对齐（用 100ms 快照 a._fl，逐帧只做指数缓动）
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
         if (a.state !== 'swim' || !a.sp.school) continue;
         if (a._turnCd > 0) a._turnCd -= dt;
-        let n = 0, sx = 0, sy = 0, sz = 0, sd = 0;
-        for (let j = 0; j < list.length; j++) {
-          const b = list[j];
-          if (b === a || b.state !== 'swim' || b.kind !== a.kind) continue;
-          if (Math.abs(b.x - a.x) > 9) continue;
-          const dy = b.laneY - a.laneY, dz = (b.laneZ !== undefined ? b.laneZ : b.z) - (a.laneZ !== undefined ? a.laneZ : a.z);
-          if (Math.abs(dy) > 4 || Math.abs(dz) > 4) continue;
-          n++; sx += b.x; sy += b.laneY; sz += (b.laneZ !== undefined ? b.laneZ : b.z); sd += b.dir;   // n2：群中心用 laneY（不含个体 wobble）→ 不再把别人的起伏拉进自己的 laneY
+        const fl = a._fl;
+        if (!fl || !fl.n) continue;
+        const k = 1 - Math.exp(-(a._alerted ? 0.25 : 0.9) * dt);     // 聚合轻拉力（dt 无关指数）；受惊时松手让位给逃跑
+        if (!a._alerted) {       // 聚合：向群中心收拢（速率限幅 横 ≤2.4 m/s / 垂 ≤1.2 m/s → 大半径也稳、不瞬移）
+          const kz = (fl.cz - a.laneZ) * k, ky = (fl.cy - a.laneY) * k, kx = 2.4 * dt, km = 1.2 * dt;
+          a.laneZ += Math.max(-kx, Math.min(kx, kz));
+          a.laneY += Math.max(-km, Math.min(km, ky));
         }
-        if (!n) continue;
-        const ty = sy / n, tz = sz / n, tx = sx / n;
-        const k = 1 - Math.exp(-(a._alerted ? 0.25 : 0.9) * dt);     // 轻拉力（dt 无关指数）；受惊时松手让位给逃跑
-        a.laneY += (ty - a.laneY) * k;
-        a.laneZ += (tz - a.laneZ) * k;
-        if (n >= 2 && !a._alerted && a._turnCd <= 0 && sd * a.dir < 0 && (tx - a.x) * a.dir < -1.2) {
-          a.dir = -a.dir; a._turnCd = 1.4;      // 正游离群体且多数同伴方向相反 → 回头靠拢（转向由 visYaw 惯性平滑呈现）
+        if (fl.sepZ || fl.sepY) {       // 分离：过近同伴 → 横向 ≤1.6 m/s / 垂向 ≤0.9 m/s 推开，不再叠模
+          const sk = 1 - Math.exp(-4.0 * dt);
+          a.laneZ += fl.sepZ * 2.0 * sk;
+          a.laneY += fl.sepY * 1.0 * sk;
+        }
+        if (fl.n >= 2 && !a._alerted && a._turnCd <= 0 && fl.sd * a.dir < 0 && (fl.cx - a.x) * a.dir < -1.2) {
+          a.dir = -a.dir; a._turnCd = 1.4;      // 正游离群体且多数同伴方向相反 → 回头靠拢（对齐 + 聚合；转向由 visYaw 惯性平滑呈现）
         }
       }
       for (let i = list.length - 1; i >= 0; i--) {
@@ -7084,6 +7146,22 @@ window.DSF = window.DSF || {};
           // v3.3 行为状态机：ai/aiT 由 main.js updateFishAI 维护，这里只累计驻留时间
           if (f.ai === undefined) { f.ai = 'IDLE'; f.aiT = 0; }
           f.aiT += dt;
+          if (f._garden) {   // D 组·花园鳗：沙中直立（ZYX 欧拉：绕 Z 直立 + 两个方向慢摆），root 中心 = 沙基点 + 体轴×露出长度/2
+            const gd = f._garden;
+            const rise = gd.rise === undefined ? (gd.rise = 0) : gd.rise;
+            const ex = Math.max(0.02, f.len * (f.scale || 1) * gd.expose * rise);      // 露出沙面的长度
+            const sw = 0.35 + 0.65 * rise;
+            const a1 = gd.swayA * Math.sin(t * gd.swayW + gd.ph) * sw;
+            const a2 = gd.swayB * Math.sin(t * 0.63 + gd.ph * 1.7) * sw;
+            const rz = Math.PI / 2 + a1, ry = gd.yaw + a2;
+            const vx = -Math.sin(a1) * Math.cos(ry), vy = Math.cos(a1) * Math.cos(ry), vz = -Math.sin(ry);
+            f.x = gd.baseX; f.z = gd.baseZ; f.y = gd.baseY + ex * 0.5 * vy; f.laneY = f.y; f.laneZ = gd.baseZ;
+            f.root.position.set(gd.baseX + vx * ex * 0.5, gd.baseY + vy * ex * 0.5, gd.baseZ + vz * ex * 0.5);
+            f.root.rotation.set(0, ry, rz);            // order ZYX（spawn 时设）：Rz(直立+前后摆) · Ry(侧向摆) · Rx
+            f.swimClock += f.flapBase * 0.12 * dt;      // 慢相位（不驱动骨骼；仅保持字段连续）
+            if (f.flash > 0) { f.flash -= dt; if (f.flash <= 0) { f.flash = 0; setFlash(f, false); } }
+            continue;
+          }
           // 加减速平滑：f.speed 向目标速度过渡（变化率 ≤ 12/s），受惊/冲刺爆发不再瞬变
           if (f.dash > 0) f.dash -= dt;
           const spdTgt = f.baseSpeed * (f.dash > 0 ? 1.85 : 1);
@@ -7242,6 +7320,15 @@ window.DSF = window.DSF || {};
           const minY = floorMinY(f, f.x, f.z);
           if (f.y < minY) { f.y = minY; if (f.laneY < minY) f.laneY = minY; f.root.position.y = minY; }
           if (p.glow) p.glow.material.opacity = (f.kind === 'golden' ? 0.26 : 0.3) + 0.12 * Math.sin(t * 2.4 + f.phase);
+          if (f._glowMesh) {      // D 组·灯笼鱼：下颌钓球发光点（核心 + 光晕；_glowK 由 main.js 按玩家距离写入 → 靠近更亮）
+            const gk = f._glowK === undefined ? 0.3 : f._glowK;
+            const tw = 0.86 + 0.14 * Math.sin(t * 3.1 + f.phase);
+            f._glowCore.material.opacity = Math.min(1, (0.42 + 0.58 * gk) * tw);
+            f._glowHalo.material.opacity = Math.min(0.5, (0.07 + 0.40 * gk) * tw);
+            f._glowMesh.scale.setScalar(0.86 + 0.5 * gk + 0.05 * Math.sin(t * 5.3 + f.phase));
+            f._glowCore.scale.setScalar(f.len * 0.030);
+            f._glowHalo.scale.setScalar(f.len * 0.095);
+          }
           if (f.kind === 'puffer') {
             f.inflate += (f.inflateTarget - f.inflate) * Math.min(1, dt * 8);
             f.root.scale.setScalar(f.scale * (1 + f.inflate * 0.26));

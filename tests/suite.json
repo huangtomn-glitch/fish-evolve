@@ -11,9 +11,9 @@
       "expectation": "全部 .js 与 min/*.js node --check 通过；min 目录 8 个文件齐全"
     },
     {
-      "id": "STATIC-002", "title": "鱼 GLB 资产完整性 34/34（fish + fish_m + GLB_KINDS）", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-002", "title": "鱼 GLB 资产完整性 38/38（fish + fish_m + GLB_KINDS）", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:fish_inventory", "fast": true,
-      "expectation": "assets/fish 34/34、assets/fish_m 34/34、与 fish.js GLB_KINDS 集合一致、每个 fish_m < fish"
+      "expectation": "assets/fish 38/38、assets/fish_m 38/38、与 fish.js GLB_KINDS 集合一致、每个 fish_m < fish"
     },
     {
       "id": "STATIC-003", "title": "环境 GLB 完整性 14/14（env + env_m < 8.5MB）", "category": "static", "severity": "high", "mode": "auto",
@@ -21,9 +21,9 @@
       "expectation": "assets/env 14/14（含 reef_rock_a..g）、assets/env_m 14/14、env_m 合计 < 8.5MB、逐个更小"
     },
     {
-      "id": "STATIC-004", "title": "check_glb 全量 34/34 OK（骨骼/蒙皮/无 NaN）", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-004", "title": "check_glb 全量 38/38 OK（骨骼/蒙皮/无 NaN）", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:check_glb", "fast": true,
-      "expectation": "check_glb.py 对 34 个鱼 glb 全部输出 -> OK（skins=1, skinned, nan=false）"
+      "expectation": "check_glb.py 对 38 个鱼 glb 全部输出 -> OK（skins=1, skinned, nan=false）"
     },
     {
       "id": "STATIC-005", "title": "check_env_glb 全量 14/14 OK（贴图/TANGENT/UV/NaN）", "category": "static", "severity": "high", "mode": "auto",
@@ -31,9 +31,9 @@
       "expectation": "check_env_glb.py 对 14 个环境 glb 全部 -> OK、0 个 CHECK"
     },
     {
-      "id": "STATIC-006", "title": "fish_m 精简检查 make_lite_glb --check 34/34", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-006", "title": "fish_m 精简检查 make_lite_glb --check 38/38", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:make_lite", "fast": true,
-      "expectation": "make_lite_glb.py --check --all：rc=0，校验通过 34 个，贴图 512×512"
+      "expectation": "make_lite_glb.py --check --all：rc=0，校验通过 38 个，贴图 512×512"
     },
     {
       "id": "STATIC-007", "title": "env_m 精简检查 make_env_lite --check 14/14", "category": "static", "severity": "high", "mode": "auto",
@@ -46,9 +46,9 @@
       "expectation": "8 个 min 文件 sha256 == terser -c -m 重压结果（源改了忘重压会 FAIL）"
     },
     {
-      "id": "STATIC-009", "title": "物种中文名规范：34 种 / zh 唯一 / 26 个改名 / t1 审核", "category": "static", "severity": "medium", "mode": "auto",
+      "id": "STATIC-009", "title": "物种中文名规范：38 种 / zh 唯一 / 26 个改名 / t1 审核", "category": "static", "severity": "medium", "mode": "auto",
       "runner": "static:species_names", "fast": true,
-      "expectation": "SPECIES 34 种、zh 无重复、zh!=name 恰 26 个；species_audit.py 输出 34 species"
+      "expectation": "SPECIES 38 种、zh 无重复、zh!=name 恰 26 个；species_audit.py 输出 38 species"
     },
     {
       "id": "STATIC-010", "title": "关键模型形态：锤头鲨 T 头 / 虾体高 / 小丑炮弹体高 / 水母 4096 面", "category": "static", "severity": "medium", "mode": "auto",
@@ -81,13 +81,13 @@
       "expectation": "PRED_EDIBLE_K 与 UI predThr 常量一致（均 1.02；锁定条/小地图危险阈值读 predThr）"
     },
     {
-      "id": "STATIC-016", "title": "fish_xs 超精简检查 make_lite_glb --check 34/34（256 JPEG，手机默认档）", "category": "static", "severity": "high", "mode": "auto",
+      "id": "STATIC-016", "title": "fish_xs 超精简检查 make_lite_glb --check 38/38（256 JPEG，手机默认档）", "category": "static", "severity": "high", "mode": "auto",
       "runner": "static:make_xs", "fast": true,
-      "expectation": "make_lite_glb.py --check --all --size 256 --encode jpeg --out assets/fish_xs：rc=0，校验通过 34 个（非贴图字节与原版一致、贴图 256×256 JPEG），合计 ~11.3MB（比 fish_m 512 小 65%）"
+      "expectation": "make_lite_glb.py --check --all --size 256 --encode jpeg --out assets/fish_xs：rc=0，校验通过 38 个（非贴图字节与原版一致、贴图 256×256 JPEG），合计 ~11.3MB（比 fish_m 512 小 65%）"
     },
 
     {
-      "id": "BOOT-001", "title": "f1 桌面 A_boot：零报错 / glb 34/34 / env 14/14 / audit 20/20 / 不剧透", "category": "boot", "severity": "high", "mode": "browser",
+      "id": "BOOT-001", "title": "f1 桌面 A_boot：零报错 / glb 38/38 / env 14/14 / audit 20/20 / 不剧透", "category": "boot", "severity": "high", "mode": "browser",
       "runner": "f1", "select": {"page": "desktop", "key": "A_boot"}, "fast": true,
       "expectation": "f1_regression.py 桌面 1280×800 ?q=high 的 A_boot 全部子项 PASS"
     },
@@ -203,9 +203,9 @@
       "expectation": "sardine/clown/tuna/grouper/shark/dolphin/jelly/shrimp：finPx>=1000 且 tailPx>=500"
     },
     {
-      "id": "ASSET-002", "title": "s2 全量 34 种：尾鳍比例/水平尾叶（海豚·虎鲸）/鳍/行波/转向弯身", "category": "asset", "severity": "high", "mode": "browser",
+      "id": "ASSET-002", "title": "s2 全量 38 种：尾鳍比例/水平尾叶（海豚·虎鲸）/鳍/行波/转向弯身", "category": "asset", "severity": "high", "mode": "browser",
       "runner": "s2", "select": {"variant": "full"},
-      "expectation": "34 种全行；25 鱼形 tailPx>=500 tailLenPct>=1.0；海豚/虎鲸 tailHratio<=0.45 其余>=0.6；anim 9 条 shaderWave、骨幅递增、海豚尾叶上下拍"
+      "expectation": "38 种全行；29 鱼形 tailPx>=500 tailLenPct>=1.0；海豚/虎鲸 tailHratio<=0.45 其余>=0.6；anim 9 条 shaderWave、骨幅递增、海豚尾叶上下拍"
     },
     {
       "id": "AI-003", "title": "n1 桌面真实主循环 13 种：朝向步进/俯仰跟随/转弯侧倾/不插沙", "category": "ai", "severity": "high", "mode": "browser",
@@ -279,9 +279,9 @@
       "expectation": "instances 59, rockPlan 37, hiddenProc 49, rockPlan gap max<=0, errors=[]"
     },
     {
-      "id": "ASSET-008", "title": "r1 手机 fish_m 34 种实拍对比：problems=[]、清晰度比中位>=0.85", "category": "asset", "severity": "medium", "mode": "browser",
+      "id": "ASSET-008", "title": "r1 手机 fish_m 38 种实拍对比：problems=[]、清晰度比中位>=0.85", "category": "asset", "severity": "medium", "mode": "browser",
       "runner": "r1fishm", "select": {},
-      "expectation": "r1_fish_m.py：lite 34 / full 34、problems=[]、零报错、lapRatioMedian>=0.85"
+      "expectation": "r1_fish_m.py：lite 38 / full 38、problems=[]、零报错、lapRatioMedian>=0.85"
     },
     {
       "id": "ASSET-009", "title": "glb_ingame_check.html 13 种朝向/比例页", "category": "asset", "severity": "low", "mode": "browser",
@@ -397,6 +397,14 @@
       "id": "GP-005", "title": "成就（桌面全量 / 手机面板·HUD·横幅）：16 个长期目标真实触发（吃 10 条 / 形态 5·10·15·20 / 单局 1000·5000 / 10 种鱼 / 无伤三连·受伤清零 / 甩掉 10 次 / 冲刺 100 / 顶级掠食者 / 踏遍五海）→横幅 + 存档→开始页与结算面板入口（游戏内无按钮）→面板已解锁/未解锁进度→刷新持久化", "category": "goals", "severity": "high", "mode": "browser",
       "runner": "probe", "select": {"probe": "gp_goals", "section": "gp_ach"}, "fast": true,
       "expectation": "全新 profile：开始页「🏅 成就 0/16」可见且在视口内；点开面板 16 项 /「已解锁 0 / 16」/ 面板在视口内 / 不横向滚动；Esc 关闭；#hud 内无成就按钮；初始不写 fish_evo.ach.v1；开局今日任务桌面展开、手机折叠，强制显示 #hud-me/#lock-info 后 HUD 全部块 0 重叠、0 出屏、scrollW≤vw。桌面全量：吃 10 条同种虾（真实 eatFish）→#ach-banner「成就解锁 大快朵颐」显示、state 与 localStorage 记录 eat10，2.9s 后横幅自动收起且队列清空；进化到形态 5→stage5 且无伤三连 clean3 解锁（cleanCur≥3），被咬一次→cleanCur=0、cleanBest 保留；吃 10 种不同鱼→sp10；吃虎鲸→apex；设 5000 分再吃 1 条→score1000+score5000；冲刺 100 次→dash100；把 dodges 置 9 后真实甩掉 1 次掠食者→dodge10；进化到形态 20→stage15+stage20；一局内到过 5 区→zones5；共 13 项（未解锁 eat100/sp20/sp34）。E.showOver→结算面板有「🏅 成就 13/16」按钮→点开面板 16 项 / 13 项高亮 /「已解锁 13 / 16」/ 未解锁进度 22/100、11/20、11/34 / 面板视口内 / 无横向滚动；✕ 与点遮罩都能关闭；刷新后 13 项成就、eaten=22、dashes≥100、dodges≥10、maxStage=20、scoreBest≥5000、sp=11、flags.apex/zones5=1 全在，按钮 13/16。手机：开始页/结算面板 16 项 1 列、无横向滚动、视口内；今日任务默认折叠（0 行可见）→点标题展开 3 行并记住 fold=0，折叠/展开两种状态 HUD 均 0 重叠 / 0 出屏 / scrollW≤vw；5 次进化→横幅「站稳脚跟」在 390×844 视口内并自动收起、解锁 stage5+clean3、面板「已解锁 2 / 16」；零 console/page 报错"
+    }
+    ,
+    {
+      "id": "GP-008", "title": "D 组·新鱼种 + 生态行为（桌面 1280×800 / 手机 390×844）：4 新种（剑鱼/灯笼鱼/座头鲸/花园鳗）spawn·AI·glb 38/38；鱼群 boids（聚合/分离/对齐/100ms 桶 ≤120）；群惊一起逃散→重新聚集；掠食者群猎（虎鲸/大白鲨/双髻鲨 20% 带 1–2 同种同伴一起追）；花园鳗珊瑚花园/沉船沙地成簇 12–20 条贴沙直立、靠近 3m 缩回、离开伸出；灯笼鱼深海岩廊成群 + 发光点靠近更亮；珊瑚/岩廊生态刷鱼",
+      "category": "gameplay", "severity": "high", "mode": "browser",
+      "runner": "probe", "select": {"probe": "gp_eco", "section": "gp_eco"}, "fast": true,
+      "expectation": "启动：__glbTotal=38、__glbReady=38、__glbFailed=0、4 新种 state=ok 且在 GLB_KINDS / SPECIES（剑鱼4.8 灯笼鱼1.6 座头鲸11 花园鳗1.9）；4 新种 spawn 均用 glb（f.glb 真、len/H>0）。剑鱼：体型 1.5× 玩家贴身 → ALERT→HUNT/ATTACK、_chasing=true、速度峰值 ≥5.5 且 > 巡游×1.3（speed 2.9–3.9）。灯笼鱼：eco.spawnLanternShoal 6 条全 glb + 发光点（_glowCore/_glowHalo）；远处 glowK≤0.35、core≈0.42；玩家贴到 2.8m 内 glowK≥0.85、core ≥ farCore+0.3、halo ≥ farHalo+0.2、≥4 条仍在。座头鲸：eco.spawnHumpback → glb、_cruise=true、不追（ai=IDLE、chasing=false）、体长 ≥7m、sp.len 11 > 鲸鲨 9。花园鳗：eco.spawnGardenCluster(15) 实得 12–20 条、全部 _garden、rise 升至 ≥0.4、rotation.order=ZYX 且 z≈π/2±0.4、中心高度=沙面+露出长度/2（grounded）；玩家到 2.2m 内 → 最小 rise≤0.2 且 ai=FLEE（gardenHides≥1）；离开 1.7s 后 rise≥0.6。boids：18 条沙丁鱼（16 密群+2 条 4m 外离群）flN≥16；离群者到群心距离 3.9+→≤0.65×；4 条同点（同步间距 0）1.15s 后平均间距 ≥0.2；6 条 +x 在前 + 1 条 −x 队尾 → 少数派 1.4s 内回头（dir −1→+1）。群惊：6×2 沙丁鱼、玩家贴左端 2.4m（直接受威胁 ≤2 条）→ 最大 alert 数 ≥ nearN+4 且 ≥6、flockPanics ≥5；玩家离开后 alertEnd=0、flNEnd≥2、横向离散度不增（重聚）。群猎：stage14、whaleshark 临时排除、Math.random=0.05 → spawnPredator 得 orca/shark/hammerhead 且 1≤packN≤2、eco.pack() 同伴数=packN；Math.random=0.5 → packN=0；玩家到头鱼 8m 内 → leadChase=true 且同伴 chase=true（一起追）。生态刷鱼：珊瑚花园中心触发 → 花园鳗 ≥12 条；深海岩廊中心触发 → 灯笼鱼 ≥3 条且全部带发光点。桌面+手机零页面错误",
+      "fast": true
     }
   ]
 }
