@@ -1451,3 +1451,75 @@ D
 - 稳定性小修（不改判定口径）：`LB_OFFLINE_JS` 在设 2,468 分前清鱼并冻结刷鱼/掠食者/拾取/事件计时（与 f1/gp 探针的「静默」约定一致，避免 160ms 内误吞鱼把 2,468 变 2,488）；`GP_EVENTS_JS` 宝箱碰触循环 30→70 次（≤2.8s）并保持朝宝箱，避免高负载下 1.2s 内没跑到触发帧。
 - 结果：`python3 tests/run_tests.py --fast` → **41/41 PASS**（1502.3s；零 console/page 报错；WORLD-011 801s 为最长项），归档 `tests/report_fast.{md,json}`；`--only GP-001..GP-005` 5/5 PASS，`--only UI-003,UI-005,STATIC-008,STATIC-012` 4/4 PASS。
 - 实拍（`tools/mrg2_shots.py`，自起静态服务 + mock API，零 console/CDP 报错）：`shots2/mrg2_start_{desktop,mobile}.png`（开始页：人次行「🌊 已游玩 12,480 人次 · 3,421 位探索者 · 今日 56」+ 🏆/🏅 入口）、`shots2/mrg2_game_{desktop,mobile}.png`（游戏内：今日任务 6/15 · 214/600 · 3/5 三行 + A 组道具行 🦑/🧲 秒数 + 成就横幅「无伤三连」，HUD 0 重叠）、`shots2/mrg2_ach_{desktop,mobile}.png`（结算 → 成就面板 16 项 3/16，`cw=sw`，面板在视口内）；数据 `shots2/mrg2_report.json`（截图与数据均 gitignore）。
+
+## v7.4 / gp3：C 组 —— 深海巨兽首领战 + 游戏模式（经典 / 生存 / 限时冲刺，分支 fish/gp3）
+
+> 需求：首领事件 + 三种游戏模式（开始页可选，默认经典）。只加事件/模式倍率/计时/UI 与新测试；**经典模式与改前逐位一致**（所有倍率 1、计时 0、随机序列不变），不改鱼模型 / 碰撞 / 进化数值 / 路线剧透（新增文案不含下一形态名与「→ / 解锁能力」）。
+
+### 1) 深海巨兽（首领事件，`main.js`）
+
+- **排程**：每局 `boss.nextT = rand(90,150)` 随机一次；**首次进化到 stage≥8** 时若本局尚未刷过巨兽 → `boss.nextT = rand(60,90)`（`boss.armed8` 只触发一次）；`nextT` 归零 → 预警 → 出现；**每局至多 2 只**（`BOSS.maxPerRun=2`，出满后 `nextT=1e9`、`schedule()` 拒绝）。兼容既有自动化：`game.eventT > 1e8`（静默随机事件约定）时巨兽**自动排程**一并暂停，`__evo.boss.schedule()/force()/spawnNow()` 仍可手动触发。
+- **预警 3s**：`toast('⚠ 3 秒后：深海巨兽正在逼近…')` + `audio.warn()`，此时不显示血条（`#boss-bar` 仅 active 显示）。
+- **4 种巨兽（不新建模型，沿用现有大型鱼 + 暗色变体 + 微光精灵）**：
+
+| kind | HUD 名字 | 基准体长 | ×1.8 后体长 |
+|---|---|---|---|
+| whaleshark | 深海巨兽·鲸鲨 | 9.0m | 16.2m |
+| orca | 深海巨兽·虎鲸 | 8.2m | 14.76m |
+| shark | 深海巨兽·大白鲨 | 7.4m | 13.32m |
+| squid | 深海巨兽·大王乌贼 | 5.5m（大型乌贼基准） | 9.9m |
+
+  `scale = base × 1.8 / SPECIES[kind].len`；材质颜色 ×0.58 + emissive `#2a1640` @0.22（每条鱼材质独立，不影响其它鱼），额外加 1 个暗紫 `evoTex` 柔光 Sprite（`opacity 0.2±0.08` 呼吸，蓄力时 +0.16，直径 1.5×体长）。
+- **出现**：玩家周围 17–24m 随机方位（推出礁石、夹在世界内），`fishSys.spawn` 成普通鱼体但打 `_boss=true`：不进入 `updateFishAI` 的掠食/猎物/互食分支、不进鱼-鱼分离、不参与 NPC 互食、不做 NPC 石头推挤（`resolveNpcSolids` 跳过）；由 `updateBoss(dt)` 专用 AI 驱动（`faceDir + steerLane + baseSpeed`，复用现有摆尾/转向/俯仰/贴地动画）。
+- **HP 6–10**（`Math.floor(rand(6, 11))`），HUD 顶部居中 `#boss-bar`：名字 + `hp / maxHp` + 7px 细长条（`pointer-events:none`，`#hud.has-boss` 时显示）；`#hud.has-boss` 在竖屏 ≤1100px 触发 `--top-shift`（34/46/84px）把 `#hud-tl/#hud-tr/#hud-me/#lock-info/#daily` 整列下移，`--tl-b` 自动跟随 → 手机 HUD 全块 0 重叠；矮横屏（≤520 高）改为贴在状态卡右侧同排。
+- **AI 追击**：`baseSpeed = STAGES[player.stage].speed × 1.08`（略快于玩家巡游；玩家冲刺 ×2.15 → 仍可拉开）；`steerLane(…, 4.2, 4.2)` 跟玩家 y/z；`faceDir` 带 0.7m 死区。
+- **周期性冲撞**：`chargeCd = rand(4.5,7.0)` → `warn 1.2s`（速度 ×0.55、血条 `.charging` 脉冲、`toast('⚠ 深海巨兽蓄力冲撞！快冲刺躲开')`）→ `charge 1.1s`（`baseSpeed = 巡游 ×1.75`，仍慢于玩家冲刺 ×2.15）→ `rest 0.9s` → `chargeCd = 6±0.8`。冲撞中与玩家距离 < `(player.len + fl) × 0.36`：**扣 `round(maxHp × 20%)`**（保底 6；有护盾先挡一次，与 `bitePlayer` 同规则）＋击退 + `invuln 1.1s` + 红屏/飘字/`gpOnHurt`；非冲撞期巨兽身体只把玩家推开（`0.40×(len+fl)`，不扣血；仅 `player.invuln<=0` 时推 —— 无敌帧/自动化 `invuln=1e9` 不推，避免干扰碰撞类探针），冲撞期不推 → 伤害先于推挤生效；`boss.f` 被外部从 `fishSys.list` 移除时 `updateBoss` 立刻安静收场。
+- **玩家反击**：
+  - **冲刺撞击**：`player.dashT>0` 且距离 < `0.45×(len+fl)`（`dashHitCd 0.55s`）→ **HP −1**、`hitCd=0.3`、白闪 0.12s、金色圈/气泡/「-1」飘字、血条即时刷新（`#boss-fill` 宽度）。`>2.2×` 不会被 `DASH_STUN` 眩晕（巨兽走独立逻辑）。
+  - **狂暴 / 巨力吞杀**：`frenzyT>0 || powerT>0` 且距离 < `0.45×(len+fl)` → **直接击杀**（`reason='eat'`，`eaten+1`）。
+- **击杀奖励**（dash / eat 同）：`+3000 分`（受生存 ×1.5）、`+3 经验`（满则 `evolve()`，与宝箱同规则）、46 气泡 + 36 **金色粒子**（`evoBurst(x,y,z,36,true)`，`evoBurst` 新增可选 `gold` 参数）+ 金圈 + `#scene.boss-quake` 全屏小震动 0.5s（只抖 canvas 视觉层，不动相机/碰撞/输入）+ `toast('🏆 击杀深海巨兽')` + `audio.jackpot()/hit()`；`lastKill = {reason, score, xp, kind, name, fl, gold:true, quake:true, at}`。
+- **45s 自行离去**：`boss.life=45` 到点 → 安静移除 + `toast('🌊 深海巨兽离去了')` + `lastLeave={at, by:'timeout'}` + 血条隐藏；玩家死亡/回开始页/新开局同样安静收场（`bossReset()` 于 `startGame`）。
+- **与掠食者潮互斥**：巨兽 `phase !== 'idle'`（预警或 active）时 `dynSchedule('tide')/dynStart('tide')/gp.forceDyn('tide')/gp.schedule('tide')` 全部拒绝（`nextT` 回到 3–6s 重试，`forceDyn` 返回 `null`）；掠食者潮 `warn/active` 期间 `bossSchedule()` 拒绝（`nextT=max(nextT,3)`）；自动随机事件抽到 `tide` 且巨兽在场时改抽 `storm/current/chest`。其它事件（风暴/洋流/宝箱）可与巨兽并存。
+- **调试接口 `__evo.boss`**：`consts`（全参）、`state()`（phase/kind/name/t/lead/nextT/count/armed8/hp/maxHp/life/charge/chargeT/chargeCd/dashHitCd/hitCd/f{kind,fl,x,y,z,speed,baseSpeed,visYaw}/lastKill/lastLeave/bar{show,name,hpText,fill,charging,low,rect,inView,hasClass}）、`schedule(lead)`、`force(lead=0.05)`、`spawnNow()`、`despawn(quiet)`、`setNextT(s)`、`setLife(s)`、`setChargeCd(s)`、`setHp(n)`、`placeAhead(dist, side)`、`place(x,z,y)`（测试辅助：只移动位置，不跳过任何判定）。
+
+### 2) 游戏模式（开始页可选，默认经典）
+
+- **开始页**：`.cover-cta` 内、`排行榜/成就` 行下方新增 `#mode-pick`（3 个圆角小 chip：`⚔ 经典` / `🦈 生存` / `⏱ 限时 90s`，`role=radio` + `aria-checked`）与一行说明 `#mode-desc`（`min-height` 预留，切换不抖动）；不移动现有标题/CTA/按钮。矮横屏隐藏说明行、缩小 chip。
+- **记住选择**：`localStorage['fish_evo.mode.v1'] = {v:1, mode:'classic'|'survival'|'timed'}`，点击 chip 即写；启动读取；**开局后锁定**（`setMode` 在 `game.started` 时返回 false），倍率/计时在 `startGame` 时写入 `game.modeId`（本局不变）。各模式最佳纪录：`localStorage['fish_evo.mode.best.v1'] = {classic, survival, timed}`（经典仍沿用 `dsf.evolve.v1` 的 `game.best` 并同步到 `best.classic`）。
+- **模式倍率表**（`MODES`，经典全为 1/0 → 与旧版逐位一致）：
+
+| 项 | 经典 classic | 生存 survival | 限时冲刺 timed |
+|---|---|---|---|
+| 开局安全期 `safeT` | 5.0s | **2.0s** | 5.0s |
+| 掠食者刷新间隔 | `rand(4.2,6.5)` | `rand(4.2,6.5) / 1.8`（**频率 ×1.8**，首只 `5.0/1.8≈2.78s`） | 同经典 |
+| 得分倍率 | ×1 | **×1.5**（吃鱼/进化+200/宝箱/巨兽奖励） | ×1 |
+| 掠食者潮 | 随机事件池 | **每 30s 一次**（`game.modeTideT`，到点直接 `dynStart('tide')`；被巨兽/其它事件占用则 3s 后再来） | 同经典 |
+| 其它动态事件间隔 | `rand(35,70)` | `rand(35,70) × 2`（**减半**） | 同经典 |
+| 进化上限 | 无（`isFinal=false`） | 无（不变） | 无 |
+| 时限 | 无 | 无 | **90s**（`game.time` 到点 → `showOver('time')`，不判死） |
+
+  说明：生存模式的随机事件池仍可随机抽到 `tide`（除固定 30s 潮之外）；「其它事件减半」通过 `dynGapK=2` 拉长随机排程间隔实现（`dynEnd/dynReset` 里 `rand(35,70) × modeCfg().dynGapK`）。
+- **限时冲刺**：`#mode-timer` 倒计时胶囊（`⏱ 限时 87 s`，顶部居中、`pointer-events:none`，≤10s 变红 `.low`；与巨兽条同时显示时自动垂直堆叠并把 toast 下移：桌面 `top:16%`、竖屏靠 `--tl-b` 自动跟随、矮横屏同排叠放）。到点：`showOver('time')` → 标题 `时间到！` / kicker `TIME UP`；**死亡照常结算**（`die()` → `overT` → `showOver()` → `你被吃掉了… / GAME OVER`）。`btn-again` 重开计时重置 90s。
+- **结算面板**：新增 `#o-mode`（`模式：经典 · 最佳纪录 1,234`），`#o-best` 在经典=旧 `game.best`（逻辑不变），生存/限时=该模式最佳（更高才覆盖并落盘）；`#over-kicker` / `#over-title` 加 id 供时间到切换。`E.mode.timedEnd()` 可测试直接结束。
+- **调试接口 `__evo.mode`**：`list()`、`id()`、`set(id)`（仅开始页/结算后未开局时生效）、`cfg()`（本局配置）、`state()`（id/runId/started/time/timedLeft/modeTideT/best/gameBest/saved/savedBest）、`predGap()`（`[4.2/predK, 6.5/predK]`）、`scoreK()`、`timedEnd()`。
+
+### 3) 测试与验收
+
+- `tests/suite.json` 新增 **GP-006**（深海巨兽，`probe: gp_boss / section gp_boss`）与 **GP-007**（游戏模式，`probe: gp_modes / section gp_modes`），category `gameplay`，`fast: true`；`tests/probes.py::gp_boss`（桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium` 各全新 profile，~51s）与 `gp_modes`（桌面 3 次刷新 + 手机 1 次刷新验证记住选择，~45s）；`tests/run_tests.py::_gp_eval_boss / _gp_eval_modes` + `_probe_eval` 两个 section。套件共 **82 条**（`--fast` **43 条**）。
+- **GP-006 断言**：常量（scaleK 1.8 / warnLead 3 / firstDelay[60,90] / randDelay[90,150] / maxPerRun 2 / life 45 / hpRange[6,10] / speedK 1.08 / chargeSpeedK 1.75 / chargeHit 0.2 / chargeCd 6 / reward 3000·3 / 4 kinds）；初始 `nextT∈[90,150]`、`armed8=false`；`evolve()×8` → `armed8=true` 且 `nextT∈[60,90]`；`schedule(0.35)` → warn、toast 含「深海巨兽」、血条未显示；→active：`fl = base×1.8`、HP∈[6,10]、life∈[42,45]、count=1、`#boss-bar.show` 名字/`hp / maxHp`/100% 宽度一致、顶部居中（`|cx−vw/2|≤14`、`y≤52`、宽 ≥180）、在视口内；**HUD 全块**（含 boss-bar，并强制显示 hud-me/lock-info/hidden-tag/combo-tag/toast、隐藏 hint）0 重叠 / 0 出屏 / `scrollW≤vw`（桌面+手机）；`placeAhead(12)` 1.5s 后距离减少 >1.5m、`baseSpeed = 巡游×1.08`；`dash()` 撞击 → HP−1、血条宽度=HP/最大HP（±0.8%）、`dashHitCd>0`；击杀（真实 dash 命中，余血设 2 缩短）→ `phase=idle/count=1`、`+3000 分`、`+3 经验`、`stage` 不变、toast `🏆 击杀深海巨兽`、`lastKill.reason=dash/gold/quake`、`evoParts≥20`、`#scene.boss-quake=true`、血条隐藏；第二只 count=2；`setChargeCd(0.05)` → `charge=warn` + toast「蓄力冲撞」+ 血条 `.charging`（延迟 220ms 采样）；冲撞命中：HP 减少 `= round(20%×260)=52`、hurt 红屏、invuln>0.5、hitCd>0；`powerT=8` 贴近 → `lastKill.reason=eat`、+3000/+3、eaten+1；第 3 次 `schedule()` 拒绝且 count=2；新一局 `nextT` 拨 0.25 → 自动 warn（lead=3、toast「3 秒后」）→ active（count=1、life≥40）；巨兽在场 `forceDyn('tide')` 返回 null、`schedule('tide')` 保持 idle；`setLife(0.3)` → idle、`lastLeave`、toast 含「离去了」、血条隐藏；掠食者潮 active 时 `boss.schedule()` 返回 false；零 console/page 报错。
+- **GP-007 断言**：桌面+手机开始页 3 chip（`classic/survival/timed`、默认经典 on/`aria-checked=true`、desc 含「经典」、三 chip 均在视口内、`btn-start/cover-row/mode-pick/mode-desc/cover-tips` 布局 0 重叠 0 出屏 `scrollW≤vw`、按钮可用）；点生存 → `saved={v:1,mode:'survival'}`；刷新后仍选中生存（chip/desc/saved）；生存：真实点击 `#btn-start` 同步 `safeT=2.00`、`predT=5/1.8≈2.78`、`tideT=30`、cfg（predK1.8/safe2/scoreK1.5/tideEvery30/dynGapK2/timed0）、无倒计时；`predGap=[4.2/1.8,6.5/1.8]` 且刷新后观测 `predT∈[2.0,3.7]`；吃鱼得分 20→30（×1.5）、进化 +300；`modeTideT` 拨 0.2 → dyn `active type=tide` ≥2 只、toast 含「掠食者潮」、计时回 30；`endDyn` 后 `nextT∈[70,140]`；`showOver` → `模式：生存 · 最佳纪录 N` 且 best=score=存档。经典：cfg 全默认、同步 `safeT=5/predT=5/tideT=0`、无倒计时、`dynNextT∈[35,70]`、`predGap=[4.2,6.5]` 观测 `predT∈[3.9,6.6]`、吃鱼 20（×1.5 不生效）、进化 +200、`endDyn` 后 `nextT∈[35,70]`、0.4s 内无潮、结算 `模式：经典 · 最佳纪录 …` + `GAME OVER/你被吃掉了…`。限时：`runId=timed`、`timedLeft∈[89,90]`、`#mode-timer.show`、`sec='90'`、顶部居中（`|cx−vw/2|≤14`、`y≤40`）；HUD 全块+mode-timer 0 重叠；1.1s 后 `timedLeft` 递减 >0.2；`spawnNow()` 巨兽+倒计时同时显示仍 0 重叠（桌面 toast 下移到 16%、手机顶部堆叠 84px）；`score=4321`、`time=89.4` → 结算 `时间到！/TIME UP/模式：限时冲刺 · 最佳纪录 4,321`、`o-score=4,321`、`o-best=4,321`、`savedBest.timed=4321`、计时隐藏、`started=false`；`btn-again` → 计时重置 `sec=90`、`timedLeft≥89`；`score=100` → `timedEnd()` 仍显示最佳 4,321（`bests.timed` 保持）；死亡（`bite` → `die()`）→ `你被吃掉了…/GAME OVER/模式：限时冲刺/777`；`mode.set('classic')+startGame` → 计时隐藏、无 `has-mode-timer`、cfg 回经典；桌面刷新：经典/限时选择均持久化；零 console/page 报错。
+- **结果**：`python3 tests/run_tests.py --fast`：**43/43 PASS**（1592.2s；零 console/page 报错；GP-006 48.4s / GP-007 44.4s；WORLD-011 797s 为最长项；归档 `tests/report_fast.{md,json}`）；`--only GP-006,GP-007` 2/2 PASS（GP-006 ~51s / GP-007 ~45s）。
+- **实拍**（`tools/gp3_shots.py`，自起静态服务 + 离线排行榜）：`shots2/gp3_boss.png`（桌面 1280×800：stage 8 深海巨兽·大白鲨 7/10 血条 + 舞台）、`shots2/gp3_modes.png`（桌面开始页：生存 chip 选中 + 说明行）、`shots2/gp3_boss_mobile.png`（390×844：深海巨兽·虎鲸 4/7 血条 + 手机 HUD 让位）、`shots2/gp3_modes_mobile.png`（手机开始页 chips）；`shots2/gp3_report.json`（rect/重叠/像素统计/console 错误）。四张截图 cdp/console 报错均为空、HUD 重叠均为 0；巨兽投影位于画面中心（桌面 642,509 / 手机 195,544）。
+- **文件**：`main.js`（MODES/MODE/boss + `scoreK()` + 得分乘区 + `updateBoss` + 模式排程/计时 + `showOver(reason)` + `__evo.boss/mode` + HUD 同步 + AI 跳过 `_boss`）、`index.html`（`#boss-bar`/`#mode-timer` 与 CSS、开始页 `#mode-pick`/`#mode-desc`、`#o-mode`/`#over-title`/`#over-kicker`、`--top-shift` 竖屏让位规则、`#scene.boss-quake`、版本 v7.4）、`min/main.js`（terser 重压）、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tools/gp3_shots.py`、`tests/report_fast.{md,json}`、`README.md`；截图与 `gp3_report.json` 在 `shots2/`（gitignore）。
+
+### 4) 诚实评价与限制
+
+- 巨兽沿用现有鱼的「±x 航向 + laneY/laneZ 收敛」运动模型（与掠食者同一套），不是全向 3D 寻路：玩家纯靠 z/y 方向高速绕圈时巨兽的 z 追踪上限约 4.2 m/s（冲撞 6.0 m/s），能被甩开但不会丢仇恨（不会脱战，只是追得慢）；`frenzyT/powerT` 吞杀与冲刺撞击都按「体表接触」半径 `0.45×(len+fl)` 判定，数值偏宽容（巨兽体长 10–16m 时约 6.4–9.2m），换来大体积下的手感与可测性。
+- 巨兽不做礁石碰撞（同多数 NPC 不做「被石头挡」的推挤；体型 10–16m 若做实体碰撞会被礁石群卡死），视觉上可穿过礁石/沉船；冲撞期不推挤玩家，非冲撞期只推开不扣血。
+- 每局至多 2 只 + 45s 寿命 + 3s 预警，限时 90s 模式里正常玩法几乎见不到巨兽（只有手动调试/极端快速进化到 stage 8 才可能）；这是按需求「stage≥8 后 60–90s」自然结果，未额外为限时模式提前。
+- 生存模式「每 30s 一次掠食者潮」是独立计时器直接 `dynStart('tide')`（无 6s 预警 toast 的「⚠ 掠食者潮来了」，但有「🦈 掠食者潮！」生效 toast）；被巨兽/其它事件占用时顺延 3s；随机事件池的 `tide` 仍在（除固定潮外可能偶尔多一次）。
+- 生存得分 ×1.5 只作用于玩法得分（吃鱼/进化/宝箱/巨兽），每日任务奖励分数不乘；「最佳纪录」是按模式分开的**单局最高分**，非云端记录；经典最佳仍写旧 key `dsf.evolve.v1`（`game.best`），同时同步到 `fish_evo.mode.best.v1.classic`。
+- 限时模式到点用 `showOver('time')`（不判死、不扣分），若同一帧玩家刚好死亡则死亡逻辑优先（`player.alive` 判定在 `updateSpawner` 入口）；`E.showOver()`（无参）在限时模式按死亡文案（`你被吃掉了…`）显示 —— 仅调试路径会出现。
+- CSS 让位规则依赖 `syncHudTop()` 每 0.1s 更新 `--tl-b`：顶部堆叠出现的首 0.1s 内 `#toast/#hidden-tag/#combo-tag` 可能仍按旧 `--tl-b` 定位（随后自动对齐；探针等待 750ms 后审计）。竖屏让位只作用于 `(max-width:1100px) and (orientation: portrait)`；桌面 >1100px 顶部留白足够、不移动现有 HUD。
+- `#boss-bar` / `#mode-timer` 若与 `#hint` 同时出现（开局 2.6–8s 内）在竖屏会重叠：正常玩法巨兽最早在 60s 后、限时模式 hint 2.6s 即淡出，探针审计时隐藏 hint（与既有 HUD 探针同一约定）；未为此改 hint 逻辑。
+- 未做：巨兽独立叫声/BGM、多阶段狂暴、击杀成就/每日任务（不改 B 组成就/任务池）、云端最佳纪录、手柄适配；`shots2/` 截图不入库。

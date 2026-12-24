@@ -1220,6 +1220,202 @@ def _gp_eval_stun(res):
     return ok, trunc(ev, 2000)
 
 
+def _gp_eval_boss(res):
+    """GP-006：深海巨兽（阶段 8 排程 → 预警 3s → 出现/血条 → 追击速度 → 冲刺撞击 -1 → 击杀奖励 → 冲撞 20% 伤害 → 巨力吞杀 → 每局 2 次 → 45s 离去 → 与掠食者潮互斥 → HUD 0 重叠）。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = ((res.get("boss") or {}).get(dev) or {}).get("res") or {}
+        if not isinstance(d, dict) or d.get("__jsErr"):
+            fails.append(f"{dev} jsErr={str(d.get('__jsErr') if isinstance(d, dict) else d)[:160]}")
+            continue
+        c, ini, arm, w, a = d.get("consts") or {}, d.get("initial") or {}, d.get("arm") or {}, d.get("warn") or {}, d.get("active") or {}
+        hud, ch, hd, kl = d.get("hud") or {}, d.get("chase") or {}, d.get("dashHit") or {}, d.get("kill") or {}
+        sc, cg, ea, m2 = d.get("second") or {}, d.get("charge") or {}, d.get("eat") or {}, d.get("max2") or {}
+        arm2, au, au2, lv, x1, x2 = d.get("arm2") or {}, d.get("auto") or {}, d.get("auto2") or {}, d.get("leave") or {}, d.get("mutex1") or {}, d.get("mutex2") or {}
+        kinds = c.get("kinds") or []
+        if not (c.get("scaleK") == 1.8 and c.get("warnLead") == 3 and c.get("firstDelay") == [60, 90] and c.get("randDelay") == [90, 150] and c.get("maxPerRun") == 2
+                and c.get("life") == 45 and c.get("hpRange") == [6, 10] and c.get("speedK") == 1.08 and c.get("chargeSpeedK") == 1.75 and c.get("chargeHit") == 0.2
+                and c.get("chargeCd") == 6 and c.get("rewardScore") == 3000 and c.get("rewardXp") == 3 and len(kinds) == 4):
+            fails.append(f"{dev} 巨兽常量 {c}")
+        names = {k.get("kind"): k.get("name") for k in kinds}
+        if sorted(k.get("kind") for k in kinds) != ["orca", "shark", "squid", "whaleshark"] or names != {"whaleshark": "深海巨兽·鲸鲨", "orca": "深海巨兽·虎鲸", "shark": "深海巨兽·大白鲨", "squid": "深海巨兽·大王乌贼"}:
+            fails.append(f"{dev} 巨兽种类 {kinds}")
+        if not (ini.get("phase") == "idle" and ini.get("count") == 0 and ini.get("armed8") is False and 90 <= GP_N(ini.get("nextT")) <= 150):
+            fails.append(f"{dev} 初始排程 {ini}")
+        if not (arm.get("stage") == 8 and arm.get("armed8") is True and arm.get("count") == 0 and 60 <= GP_N(arm.get("nextT")) <= 90):
+            fails.append(f"{dev} stage≥8 排程 {arm}")
+        if not (w.get("ret") is True and w.get("phase") == "warn" and abs(GP_N(w.get("lead")) - 0.35) < 0.01 and w.get("toastShow") is True and "深海巨兽" in str(w.get("toast")) and w.get("barShow") is False):
+            fails.append(f"{dev} 预警 {w}")
+        base = next((k.get("base") for k in kinds if k.get("kind") == a.get("kind")), None)
+        bar = a.get("bar") or {}
+        if not (a.get("seen") is True and a.get("phase") == "active" and a.get("count") == 1 and base and abs(GP_N(a.get("fl")) - base * 1.8) <= 0.05
+                and a.get("name") == names.get(a.get("kind"))
+                and a.get("hp") == a.get("maxHp") and 6 <= GP_N(a.get("hp")) <= 10 and 42 <= GP_N(a.get("life")) <= 45 and "出现了" in str(a.get("toast"))):
+            fails.append(f"{dev} 出现 {str(a)[:260]}")
+        r = bar.get("rect") or [0, 0, 0, 0]
+        cx_ok = abs((r[0] + r[2] * 0.5) - GP_N(a.get("vw"), 1280) * 0.5) <= 14
+        if not (bar.get("show") is True and bar.get("name") == a.get("name") and bar.get("hpText") == f"{a.get('hp')} / {a.get('maxHp')}" and bar.get("fill") == "100%"
+                and bar.get("inView") is True and bar.get("hasClass") is True and r[1] <= 52 and cx_ok and r[2] >= 180):
+            fails.append(f"{dev} 血条 {bar} vw={a.get('vw')}")
+        if not (hud.get("rects", {}).get("boss-bar") and not (hud.get("overlaps") or []) and not (hud.get("outOfView") or []) and GP_N(hud.get("scrollW"), 9999) <= GP_N(hud.get("vw"), 0)):
+            fails.append(f"{dev} HUD 重叠 overlaps={hud.get('overlaps')} oov={hud.get('outOfView')} scrollW={hud.get('scrollW')}/{hud.get('vw')} keys={list((hud.get('rects') or {}).keys())}")
+        if not (GP_N(ch.get("d1"), 99) < GP_N(ch.get("d0"), 0) - 1.5 and abs(GP_N(ch.get("baseSpeed")) - GP_N(ch.get("spd")) * 1.08) <= 0.05
+                and ch.get("speedK") == 1.08 and ch.get("chargeSpeedK") == 1.75 and GP_N(ch.get("spd"), 0) * 1.08 < GP_N(ch.get("spd"), 0) * 2.15):
+            fails.append(f"{dev} 追击/速度 {ch}")
+        if not (hd.get("hp") is not None and hd.get("hpBefore") == hd.get("maxHp") and hd.get("hp") == hd.get("hpBefore") - 1 and hd.get("hpText") == f"{hd.get('hp')} / {hd.get('maxHp')}"
+                and abs(float(str(hd.get("fill", "0")).replace("%", "") or 0) - GP_N(hd.get("hp")) / max(1, GP_N(hd.get("maxHp"), 1)) * 100) <= 0.8 and GP_N(hd.get("dashHitCd")) > 0):
+            fails.append(f"{dev} 冲刺撞击 {hd}")
+        lk = kl.get("lastKill") or {}
+        if not (kl.get("phase") == "idle" and kl.get("count") == 1 and lk.get("reason") == "dash" and lk.get("score") == 3000 and lk.get("xp") == 3 and lk.get("gold") is True and lk.get("quake") is True
+                and kl.get("scoreDelta") == 3000 and kl.get("xpDelta") == 3 and kl.get("stageDelta") == 0 and kl.get("toast") == "🏆 击杀深海巨兽" and kl.get("barShow") is False and kl.get("barHasClass") is False
+                and GP_N(kl.get("evoParts")) >= 20 and GP_N(kl.get("fxKids")) >= 1 and kl.get("quakeClass") is True):
+            fails.append(f"{dev} 击杀 {str(kl)[:300]}")
+        if not (sc.get("sched") is True and sc.get("seen") is True and sc.get("phase") == "active" and sc.get("count") == 2 and 6 <= GP_N(sc.get("hp")) <= 10):
+            fails.append(f"{dev} 第二只 {sc}")
+        ws, hp = cg.get("warnSeen") or {}, cg.get("hit") or {}
+        if not (ws.get("charge") == "warn" and "蓄力冲撞" in str(ws.get("toast")) and ws.get("charging") is True):
+            fails.append(f"{dev} 冲撞预警 {ws}")
+        if not (hp and abs((GP_N(hp.get("maxHp")) - GP_N(hp.get("hp"))) - GP_N(cg.get("expectDmg"))) <= 0.6 and cg.get("expectDmg") == round(GP_N(hp.get("maxHp")) * 0.2) and hp.get("hurt") is True and GP_N(hp.get("invuln")) > 0.5 and GP_N(hp.get("hitCd")) > 0):
+            fails.append(f"{dev} 冲撞伤害 {hp} expect={cg.get('expectDmg')}")
+        ek = ea.get("lastKill") or {}
+        if not (ea.get("phase") == "idle" and ea.get("count") == 2 and ek.get("reason") == "eat" and ek.get("score") == 3000 and ek.get("xp") == 3 and ea.get("scoreDelta") == 3000
+                and ea.get("xp") == 3 and ea.get("eatenDelta") == 1 and ea.get("toast") == "🏆 击杀深海巨兽" and ea.get("barShow") is False):
+            fails.append(f"{dev} 巨力吞杀 {str(ea)[:260]}")
+        if not (m2.get("phase") == "idle" and m2.get("count") == 2 and m2.get("canSchedule") is False and GP_N(m2.get("nextT"), 9) <= 0.1):
+            fails.append(f"{dev} 每局至多 2 次 {m2}")
+        if not (arm2.get("armed8") is True and 60 <= GP_N(arm2.get("nextT")) <= 90 and arm2.get("count") == 0):
+            fails.append(f"{dev} 新局排程 {arm2}")
+        if not (au and au.get("phase") == "warn" and au.get("lead") == 3 and "3 秒后" in str(au.get("toast")) and "深海巨兽" in str(au.get("toast"))):
+            fails.append(f"{dev} 自动预警 {au}")
+        if not (au2 and au2.get("phase") == "active" and au2.get("count") == 1 and GP_N(au2.get("life")) >= 40 and "出现了" in str(au2.get("toast")) and au2.get("barShow") is True):
+            fails.append(f"{dev} 自动出现 {au2}")
+        if not (x1.get("tideForce") is None and x1.get("dynType") != "tide" and x1.get("dynPhase") == "idle" and str(x1.get("sched", "")).startswith("idle")):
+            fails.append(f"{dev} 巨兽在场时掠食者潮被互斥 {x1}")
+        if not (lv.get("phase") == "idle" and lv.get("count") == 1 and lv.get("lastLeave") and lv.get("barShow") is False and "离去了" in str(lv.get("toast"))):
+            fails.append(f"{dev} 45s 离去 {lv}")
+        if not (x2.get("tide") == "tide" and x2.get("dynType") == "tide" and x2.get("bossSched") is False and x2.get("bossPhase") == "idle"):
+            fails.append(f"{dev} 掠食者潮期间不刷巨兽 {x2}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(f"{dev}: 巨兽 {a.get('name')} 体长 {a.get('fl')}m（×1.8）HP {a.get('hp')}/{a.get('maxHp')}；距离 {ch.get('d0')}→{ch.get('d1')}m 速度 ×{ch.get('speedK')}（冲撞 ×{ch.get('chargeSpeedK')}）；"
+                   f"冲刺命中 {hd.get('hpBefore')}→{hd.get('hp')}（血条 {hd.get('fill')}）；击杀 +{kl.get('scoreDelta')} 分 +{kl.get('xpDelta')} 经验 金色粒子 {kl.get('evoParts')} 震动={kl.get('quakeClass')}；"
+                   f"冲撞扣 {cg.get('expectDmg')}（20% of {hp.get('maxHp')}）；巨力吞杀 +{ea.get('scoreDelta')} 吃={ea.get('eatenDelta')}；每局第 3 次 canSchedule={m2.get('canSchedule')}；"
+                   f"自动 3s 预警→出现；45s 到期「{lv.get('toast')}」；互斥 tideForce={x1.get('tideForce')}/bossSched={x2.get('bossSched')}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2400)
+
+
+def _gp_eval_modes(res):
+    """GP-007：游戏模式（经典不变 / 生存 掠食者 ×1.8·安全期 2s·每 30s 掠食者潮·得分 ×1.5 / 限时 90s 倒计时与结算·最佳纪录）＋ 开始页 chip 记住选择 + HUD 0 重叠。"""
+    fails, evs = [], []
+    exp_modes = ["classic", "survival", "timed"]
+    for dev in ("desktop", "mobile"):
+        rec = ((res.get("modes") or {}).get(dev) or {})
+        d0 = rec.get("page0") or {}
+        rl1 = rec.get("reload1") or {}
+        sv, cl, td = rec.get("survival") or {}, rec.get("classic") or {}, rec.get("timed") or {}
+        if not isinstance(d0, dict) or d0.get("__jsErr"):
+            fails.append(f"{dev} page0 jsErr={str(d0)[:120]}")
+            continue
+        chips = d0.get("chips") or []
+        lay = d0.get("layout") or {}
+        if not (d0.get("mode") == "classic" and d0.get("ids") == exp_modes and [x.get("data") for x in chips] == exp_modes and [x.get("on") for x in chips] == [True, False, False]
+                and all(x.get("inView") for x in chips) and chips[0].get("checked") == "true" and d0.get("saved") is None
+                and "经典" in str(d0.get("desc")) and d0.get("startDisabled") is False and "进入深海" in str(d0.get("startText"))):
+            fails.append(f"{dev} 开始页模式 chip {str(d0)[:300]}")
+        if not (not (lay.get("overlaps") or []) and not (lay.get("outOfView") or []) and GP_N(lay.get("scrollW"), 9999) <= GP_N(lay.get("vw"), 0)
+                and lay.get("rects", {}).get("mode-pick") and lay.get("rects", {}).get("btn-start")):
+            fails.append(f"{dev} 开始页布局重叠 {str(lay)[:260]}")
+        if not (rec.get("clickSurv") == {"v": 1, "mode": "survival"} and rl1.get("mode") == "survival" and [x.get("on") for x in (rl1.get("chips") or [])] == [False, True, False]
+                and "生存" in str(rl1.get("desc")) and rl1.get("saved") == {"v": 1, "mode": "survival"}):
+            fails.append(f"{dev} 记住选择(生存) click={rec.get('clickSurv')} reload={str(rl1)[:200]}")
+        # ---- 生存 ----
+        sst, spred, seat, sevo, stide, stn, sov = sv.get("start") or {}, sv.get("pred") or {}, sv.get("eat") or {}, sv.get("evo") or {}, sv.get("tide") or {}, sv.get("tideNext") or {}, sv.get("over") or {}
+        cfg = sst.get("cfg") or {}
+        if not (sv.get("picked") == "survival" and sst.get("runId") == "survival" and cfg.get("predK") == 1.8 and cfg.get("safe") == 2 and cfg.get("scoreK") == 1.5
+                and cfg.get("tideEvery") == 30 and cfg.get("dynGapK") == 2 and cfg.get("timed") == 0):
+            fails.append(f"{dev} 生存配置 {cfg}")
+        if not (abs(GP_N(sst.get("safeT")) - 2.0) <= 0.05 and abs(GP_N(sst.get("predT")) - 5 / 1.8) <= 0.08 and abs(GP_N(sst.get("tideT")) - 30) <= 0.05 and sst.get("timer") is False):
+            fails.append(f"{dev} 生存开局值 {sst}")
+        gap = spred.get("gap") or [0, 0]
+        if not (abs(gap[0] - 4.2 / 1.8) < 0.01 and abs(gap[1] - 6.5 / 1.8) < 0.01 and 2.0 <= GP_N(spred.get("observed"), 0) <= 3.7 and abs(GP_N(spred.get("predT0")) - 5 / 1.8) < 0.02):
+            fails.append(f"{dev} 生存掠食者刷新 {spred}")
+        if not (seat.get("gain") == seat.get("expect") and seat.get("gain") != seat.get("unscaled") and seat.get("unscaled") == 20 and seat.get("gain") == 30 and sevo.get("delta") == 300):
+            fails.append(f"{dev} 生存得分 ×1.5 eat={seat} evo={sevo}")
+        if not (stide.get("tideEvery") == 30 and stide.get("phase") == "active" and stide.get("type") == "tide" and GP_N(stide.get("tide")) >= 2 and "掠食者潮" in str(stide.get("toast")) and 25 <= GP_N(stide.get("tideT")) <= 30):
+            fails.append(f"{dev} 生存每 30s 掠食者潮 {stide}")
+        if not (70 <= GP_N(stn.get("nextT")) <= 140 and stn.get("gapK") == 2):
+            fails.append(f"{dev} 生存事件减半 nextT {stn}")
+        if not (sov.get("visible") is True and "模式：生存" in str(sov.get("mode")) and "最佳纪录" in str(sov.get("mode")) and sov.get("best") == sov.get("score")
+                and (sov.get("savedBest") or {}).get("survival") == int(str(sov.get("score")).replace(",", ""))):
+            fails.append(f"{dev} 生存结算 {str(sov)[:240]}")
+        # ---- 经典 ----
+        c0, csn, cpred, ceat, cevo, cd, cov = cl.get("start0") or {}, cl.get("startSync") or {}, cl.get("pred") or {}, cl.get("eat") or {}, cl.get("evo") or {}, cl.get("dynNext") or {}, cl.get("over") or {}
+        ccfg = c0.get("cfg") or {}
+        if not (ccfg.get("predK") == 1 and ccfg.get("safe") == 5 and ccfg.get("scoreK") == 1 and ccfg.get("tideEvery") == 0 and ccfg.get("dynGapK") == 1 and ccfg.get("timed") == 0
+                and c0.get("timer") is False and 35 <= GP_N(c0.get("dynNextT")) <= 70 and c0.get("tideT") == 0 and c0.get("runId") == "classic"):
+            fails.append(f"{dev} 经典配置 {c0}")
+        if not (csn.get("safeT") == 5 and csn.get("predT") == 5 and csn.get("tideT") == 0 and csn.get("timer") is False):
+            fails.append(f"{dev} 经典开局值 {csn}")
+        cgap = cpred.get("gap") or [0, 0]
+        if not (cgap == [4.2, 6.5] and 3.9 <= GP_N(cpred.get("observed"), 0) <= 6.6 and cpred.get("predT0") == 5):
+            fails.append(f"{dev} 经典掠食者刷新 {cpred}")
+        if not (ceat.get("gain") == ceat.get("expect") and ceat.get("gain") == 20 and ceat.get("scaled") == 30 and cevo.get("delta") == 200):
+            fails.append(f"{dev} 经典得分不变 eat={ceat} evo={cevo}")
+        if not (35 <= GP_N(cd.get("nextT")) <= 70 and cd.get("gapK") == 1 and (cl.get("noTide") or {}).get("phase") == "idle"
+                and "模式：经典" in str(cov.get("mode")) and "最佳纪录" in str(cov.get("mode")) and cov.get("title") == "你被吃掉了…" and cov.get("kicker") == "GAME OVER"):
+            fails.append(f"{dev} 经典结算/事件 {cov} {cl.get('noTide')}")
+        # ---- 限时冲刺 ----
+        tt, hud, hb, tick = td.get("timer0") or {}, td.get("hud") or {}, td.get("hudBoth") or {}, td.get("tick") or {}
+        up, ag, ago, db, dd, bc = td.get("timeUp") or {}, td.get("again") or {}, td.get("againOver") or {}, td.get("deathBite") or {}, td.get("death") or {}, td.get("backClassic") or {}
+        tr = tt.get("rect") or {}
+        if not (tt.get("runId") == "timed" and 89 <= GP_N(tt.get("timedLeft")) <= 90 and tt.get("show") is True and tt.get("sec") == "90" and "has-mode-timer" in str(tt.get("hudClass"))
+                and tr.get("vis") is True and abs((GP_N(tr.get("x"), 0) + GP_N(tr.get("w"), 0) * 0.5) - GP_N(tt.get("vw"), 390) * 0.5) <= 14 and GP_N(tr.get("y"), 99) <= 40):
+            fails.append(f"{dev} 限时倒计时胶囊 {tt}")
+        if not (hud.get("rects", {}).get("mode-timer") and not (hud.get("overlaps") or []) and not (hud.get("outOfView") or []) and GP_N(hud.get("scrollW"), 9999) <= GP_N(hud.get("vw"), 0)):
+            fails.append(f"{dev} 限时 HUD 重叠 {hud.get('overlaps')} {hud.get('outOfView')}")
+        if not (GP_N(tick.get("dropped")) > 0.2):
+            fails.append(f"{dev} 倒计时未递减 {tick}")
+        if not (hb.get("barShow") is True and hb.get("timerShow") is True and not (hb.get("overlaps") or []) and not (hb.get("outOfView") or []) and hb.get("rects", {}).get("mode-timer") and hb.get("rects", {}).get("boss-bar")):
+            fails.append(f"{dev} 限时+巨兽 HUD 重叠 {hb.get('overlaps')} {hb.get('outOfView')} bar={hb.get('barShow')} timer={hb.get('timerShow')}")
+        if not (up.get("shown") is True and up.get("title") == "时间到！" and up.get("kicker") == "TIME UP" and "模式：限时冲刺" in str(up.get("mode")) and "最佳纪录" in str(up.get("mode"))
+                and up.get("score") == "4,321" and up.get("best") == "4,321" and "4,321" in str(up.get("mode")) and (up.get("savedBest") or {}).get("timed") == 4321
+                and up.get("started") is False and up.get("timerShow") is False):
+            fails.append(f"{dev} 限时到点结算 {str(up)[:320]}")
+        if not (ag.get("overHidden") is True and ag.get("timerShow") is True and ag.get("sec") == "90" and GP_N(ag.get("timedLeft")) >= 89 and ag.get("runId") == "timed"):
+            fails.append(f"{dev} 再来一次计时重置 {ag}")
+        if not (ago.get("visible") is True and ago.get("score") == "100" and ago.get("best") == "4,321" and "最佳纪录 4,321" in str(ago.get("mode")) and (ago.get("bests") or {}).get("timed") == 4321):
+            fails.append(f"{dev} 最佳纪录保留 {ago}")
+        if not (dd.get("shown") is True and dd.get("title") == "你被吃掉了…" and dd.get("kicker") == "GAME OVER" and "模式：限时冲刺" in str(dd.get("mode")) and dd.get("score") == "777" and dd.get("best") == "4,321"):
+            fails.append(f"{dev} 限时模式死亡照常结算 {str(dd)[:260]}")
+        if not (db.get("alive") is False and bc.get("id") == "classic" and bc.get("runId") == "classic" and bc.get("timerShow") is False and "has-mode-timer" not in str(bc.get("hudClass"))
+                and (bc.get("cfg") or {}).get("timed") == 0 and (bc.get("cfg") or {}).get("predK") == 1):
+            fails.append(f"{dev} 回到经典 {bc}")
+        if dev == "desktop":
+            rl2, rl3 = rec.get("reload2") or {}, rec.get("reload3") or {}
+            if not (rl2.get("mode") == "classic" and [x.get("on") for x in (rl2.get("chips") or [])] == [True, False, False] and rec.get("clickTimed") == {"v": 1, "mode": "timed"}
+                    and rl3.get("mode") == "timed" and [x.get("on") for x in (rl3.get("chips") or [])] == [False, False, True] and rec.get("clickClassic") == {"v": 1, "mode": "classic"}):
+                fails.append(f"desktop 记住选择(经典→限时) rl2={str(rl2)[:160]} clickTimed={rec.get('clickTimed')} rl3={str(rl3)[:160]}")
+        if td.get("errors") or sv.get("errors") or cl.get("errors"):
+            fails.append(f"{dev} 页面错误 {str((td.get('errors') or sv.get('errors') or cl.get('errors'))[:2])[:200]}")
+        evs.append(f"{dev}: 开始页 chips={[x.get('text') for x in chips]} 默认经典；点生存→刷新仍选中；生存 安全期 {sst.get('safeT')}s / 掠食者间隔 {spred.get('gap')}→观测 {spred.get('observed')}s / 得分 {seat.get('unscaled')}→{seat.get('gain')}（进化 +{sevo.get('delta')}）/ 掠食者潮 {stide.get('type')}×{stide.get('tide')} 30s / 事件间隔 {stn.get('nextT')}s；"
+                   f"经典 安全期 {csn.get('safeT')}s / 掠食者 {cpred.get('observed')}s / 得分 {ceat.get('gain')}（进化 +{cevo.get('delta')}）/ 无倒计时；限时 倒计时 {tt.get('sec')}s→{up.get('title')} 得分 {up.get('score')} 最佳 {up.get('best')} 存档 {up.get('savedBest')} / 再来一次 {ag.get('sec')}s 低分仍显示 {ago.get('best')} / 死亡 {dd.get('title')} {dd.get('score')}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2600)
+
+
 def _probe_eval(case, res):
     sel = case.get("select") or {}
     sec = sel.get("section")
@@ -1255,6 +1451,10 @@ def _probe_eval(case, res):
         return _gp_daily_eval(res)
     if sec == "gp_ach":
         return _gp_ach_eval(res)
+    if sec == "gp_boss":
+        return _gp_eval_boss(res)
+    if sec == "gp_modes":
+        return _gp_eval_modes(res)
     if sec == "shaft_black":
         s = res or {}
         n = s.get("black")

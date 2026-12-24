@@ -2009,13 +2009,15 @@ GP_EVENTS_JS = r"""(async () => {
   out.storm = { type: st0.type, phase: st0.phase, dur: st0.dur, n: st0.storm, data: st0.data,
     edible: sf0.length ? sf0.every((f) => f.fl <= E.preyThr()) : false,
     radii: sf0.length ? [Math.min(...sf0.map((f) => f.r)), Math.max(...sf0.map((f) => f.r))] : [0, 0] };
-  const f0 = sf0[0] ? sf0[0] : null, a0 = f0 ? f0.a : 0;
+  // 稳定性：按「同一批鱼（对象身份）」采样绕圈，取 Δa 最大的一条（不再用过滤数组下标 0 —— 个别鱼贴到礁石被顶住/顺序变化时会被误测成没动）
   const angOf = (f) => Math.atan2(f.z - st0.data.cz, f.x - st0.data.cx);
-  const p0 = f0 ? angOf(f0) : 0;
+  const baseStorm = E.fishSys.list.filter((f) => f._storm).map((f) => ({ f: f, a: f._storm.a, x: f.x, z: f.z, ang: angOf(f) }));
   await sleep(2000);
-  const sf1 = gp.stormFish(), f1 = sf1[0] || null;
-  out.stormMove = { dA: f1 ? +Math.abs(f1.a - a0).toFixed(2) : 0, moved: f0 && f1 ? +Math.hypot(f1.x - f0.x, f1.z - f0.z).toFixed(2) : 0,
-    angleMoved: f0 && f1 ? +Math.abs(angOf(f1) - p0).toFixed(2) : 0, still: sf1.length };
+  const sf1 = gp.stormFish();
+  let sBest = null;
+  for (const b of baseStorm) { const f = b.f; if (f.state !== 'swim' || !f._storm) continue; const dA = Math.abs(f._storm.a - b.a), mv = Math.hypot(f.x - b.x, f.z - b.z);
+    if (dA > 0.15 && (!sBest || mv > sBest.moved)) sBest = { dA: +dA.toFixed(2), moved: +mv.toFixed(2), angleMoved: +Math.abs(angOf(f) - b.ang).toFixed(2) }; }
+  out.stormMove = { dA: sBest ? sBest.dA : 0, moved: sBest ? sBest.moved : 0, angleMoved: sBest ? sBest.angleMoved : 0, still: sf1.length };
   gp.setDynT(st0.dur - 0.15); await sleep(650);
   out.stormEnd = { phase: gp.dyn().phase, storm: gp.dyn().storm, nextT: gp.dyn().nextT, curOn: gp.dyn().cur.on };
   // (3) 掠食者潮：3 只掠食者 20–30m 外刷出
@@ -2490,6 +2492,406 @@ GP_M_FLOW = GP_HELPERS + r"""(async () => {
 })()"""
 
 
+# --------------------------------------------------------------------------- v7.4 C 组：深海巨兽（GP-006）/ 游戏模式（GP-007）
+GP3_SHARED = r"""
+  var __p3$ = (id) => document.getElementById(id);
+  var __p3sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  var __p3wait = async (fn, ms, step) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { const v = fn(); if (v) return v; await __p3sleep(step || 80); } return null; };
+  var __p3rect = (id) => { const e = document.getElementById(id); if (!e) return null; const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    return { x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), vis: cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity >= 0.05 && r.width > 2 && r.height > 2 }; };
+  var __p3audit = (ids) => { const out = {}; for (const id of ids) { const r = __p3rect(id); if (r && r.vis) out[id] = r; }
+    const keys = Object.keys(out), overlaps = [];
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+      const a = out[keys[i]], b = out[keys[j]], ea = __p3$(keys[i]), eb = __p3$(keys[j]);
+      if (ea.contains(eb) || eb.contains(ea)) continue;
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ox > 1 && oy > 1) overlaps.push([keys[i], keys[j], +ox.toFixed(1), +oy.toFixed(1)]); }
+    const vw = innerWidth, vh = innerHeight, outOfView = [];
+    for (const k of keys) { const a = out[k]; if (a.x < -0.5 || a.y < -0.5 || a.x + a.w > vw + 0.5 || a.y + a.h > vh + 0.5) outOfView.push(k); }
+    return { rects: out, overlaps: overlaps, outOfView: outOfView, scrollW: document.documentElement.scrollWidth, vw: vw, vh: vh }; };
+  var __p3HudIds = ['hud-tl', 'hud-tr', 'hud-me', 'hidden-tag', 'combo-tag', 'toast', 'lock-info', 'move-pad', 'zoom-pad', 'btn-dash', 'btn-stealth', 'mm-wrap', 'daily'];
+  var __p3showHud = (on) => {
+    const $ = __p3$;
+    if (on) {
+      const hm = $('hud-me'); if (hm) { hm.classList.add('show'); $('hud-nick').textContent = '深海旅人#1234'; $('hud-rank').textContent = '#12'; }
+      const ht = $('hidden-tag'); if (ht) { ht.textContent = '🫥 隐蔽中 · 体力 -10/s · 约 26s · 海藻 ×1.8 · 被察觉约 9.2m'; ht.style.transition = 'none'; ht.style.opacity = '1'; ht.classList.add('show'); }
+      const ct = $('combo-tag'); if (ct) { ct.innerHTML = '连吃 ×6<small>得分 ×1.75</small>'; ct.style.transition = 'none'; ct.style.opacity = '1'; ct.classList.add('show'); }
+      const t = $('toast'); if (t) { t.textContent = '⚠ 深海巨兽蓄力冲撞！快冲刺躲开'; t.style.transition = 'none'; t.style.opacity = '1'; t.classList.add('show'); }
+      const h = $('hint'); if (h) h.style.display = 'none';
+      const li = $('lock-info'); if (li) { li.textContent = '🎯 龙胆石斑鱼 · 12.4m · 危险'; li.style.transition = 'none'; li.style.opacity = '1'; li.classList.add('show'); }
+    } else {
+      const ht = $('hidden-tag'); if (ht) ht.classList.remove('show');
+      const ct = $('combo-tag'); if (ct) ct.classList.remove('show');
+      const li = $('lock-info'); if (li) li.classList.remove('show');
+      const t = $('toast'); if (t) { t.style.opacity = ''; t.style.transition = ''; }
+    }
+  };
+  var __p3arena = (E) => { let best = null; for (let k = 0; k < 900; k++) { const ang = k * 2.399963, rr = k === 0 ? 0 : 3 * Math.sqrt(k); const x = Math.round(48 + Math.cos(ang) * rr), z = Math.round(-68 + Math.sin(ang) * rr); if (Math.abs(x) > 92 || Math.abs(z) > 92) continue; let clear = 99; for (const so of E.solids) { const dd = Math.hypot(x - so.x, z - so.z) - so.r; if (dd < clear) clear = dd; } for (const c of E.covers) { const dd = Math.hypot(x - c.x, z - c.z) - c.r; if (dd < clear) clear = dd; } if (clear > 12) { best = { x: x, z: z }; break; } } return best || { x: 48, z: -68 }; };
+"""
+
+GP3_BOSS_JS = GP3_SHARED + r"""(async () => {
+  const $ = __p3$, sleep = __p3sleep, wait = __p3wait, E = window.__evo, P = E.player, G = E.game, B = E.boss, gp = E.gp;
+  const out = {};
+  const arena = __p3arena(E);
+  const release = () => $('scene').dispatchEvent(new PointerEvent('pointerup', { pointerId: 0, bubbles: true, clientX: 0, clientY: 0 }));
+  const clean = async (freezeEvent) => {
+    gp.clearPickups(); gp.endDyn(true);
+    for (const f of E.fishSys.list.slice()) E.fishSys.remove(f);
+    G.spawnT = 1e9; G.predT = 1e9; G.pickupT = 1e9; if (freezeEvent) G.eventT = 1e9; G.safeT = 0;
+    P.inkT = 0; P.magnetT = 0; P.vitalT = 0; P.powerT = 0; P.frenzyT = 0; P.shieldT = 0;
+    P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 5.0; P.vx = P.vy = P.vz = 0;
+    P.invuln = 1e9; P.hp = P.maxHp; P.stamina = 100; P.dashCd = 0; P.dashT = 0; P.combo = 0; P.comboT = 0;
+    release(); await sleep(220);
+  };
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(150);
+  E.mode.set('classic');
+  E.startGame(); await sleep(400);
+  await clean(true);
+  out.consts = B.consts;
+  out.initial = { phase: B.state().phase, nextT: B.state().nextT, count: B.state().count, armed8: B.state().armed8 };
+  for (let i = 0; i < 8; i++) { E.evolve(); await sleep(40); }
+  await sleep(200);
+  P.invuln = 1e9; P.hp = P.maxHp; P.stamina = 100;
+  out.arm = { stage: P.stage, len: +P.len.toFixed(2), armed8: B.state().armed8, nextT: B.state().nextT, count: B.state().count, phase: B.state().phase, need: P.need, maxHp: P.maxHp };
+  // (1) 预警（3s 参数）→ 出现 + 血条
+  B.setNextT(999);
+  const s0 = B.schedule(0.35);
+  await sleep(60);
+  out.warn = { ret: s0, phase: B.state().phase, lead: B.state().lead, toast: $('toast').textContent, toastShow: $('toast').classList.contains('show'), barShow: B.state().bar.show };
+  const act = await wait(() => { const s = B.state(); return s.phase === 'active' ? s : null; }, 3500, 80);
+  await sleep(140);
+  const st = B.state();
+  out.active = { phase: st.phase, kind: st.kind, name: st.name, fl: st.f && st.f.fl, hp: st.hp, maxHp: st.maxHp, life: st.life, count: st.count, bar: st.bar, toast: $('toast').textContent,
+    seen: !!act, vw: innerWidth, vh: innerHeight };
+  // HUD 重叠审计：巨兽血条 + 全部 HUD 块（桌面 / 手机）
+  __p3showHud(true);
+  await sleep(800);
+  out.hud = __p3audit(__p3HudIds.concat(['boss-bar']));
+  __p3showHud(false);
+  B.setChargeCd(999);
+  // (2) 追击 + 速度（略快于玩家巡游 ×1.08；慢于冲刺 ×2.15）
+  B.placeAhead(12);
+  await sleep(140);
+  const c0 = B.state(), d0 = Math.hypot(c0.f.x - P.x, c0.f.y - P.y, c0.f.z - P.z);
+  await sleep(1500);
+  const c1 = B.state(), d1 = Math.hypot(c1.f.x - P.x, c1.f.y - P.y, c1.f.z - P.z);
+  out.chase = { d0: +d0.toFixed(2), d1: +d1.toFixed(2), spd: +E.STAGES[P.stage].speed.toFixed(2), baseSpeed: c1.f.baseSpeed, speed: c1.f.speed, speedK: B.consts.speedK, chargeSpeedK: B.consts.chargeSpeedK };
+  // (3) 冲刺撞击扣 1 点
+  P.dashT = 0; P.dashCd = 0; P.stamina = 100;
+  B.placeAhead(5.5); await sleep(60);
+  const hpA = B.state().hp; E.dash();
+  const hitS = await wait(() => { const s = B.state(); return s.hp < hpA ? s : null; }, 1800, 60);
+  out.dashHit = hitS ? { hpBefore: hpA, hp: hitS.hp, maxHp: hitS.maxHp, fill: hitS.bar.fill, hpText: hitS.bar.hpText, dashHitCd: hitS.dashHitCd } : { hpBefore: hpA, phase: B.state().phase };
+  // (4) 击杀（余血设为 2 缩短流程；每次命中也走真实 dash 撞击判定）→ +3000 分 +3 经验 + 金色粒子/震动 + toast
+  B.setHp(2);
+  const sc0 = P.score, xp0 = P.xp, st0 = P.stage;
+  let kill = null;
+  for (let k = 0; k < 8 && !kill; k++) {
+    if (B.state().phase !== 'active') { kill = B.state(); break; }
+    P.dashT = 0; P.dashCd = 0; P.stamina = 100; B.placeAhead(5.5); await sleep(120);
+    if (B.state().phase !== 'active') { kill = B.state(); break; }
+    const hpB = B.state().hp; E.dash();
+    const kk = await wait(() => { const s = B.state(); return s.phase !== 'active' ? s : (s.hp < hpB ? { hp: s.hp } : null); }, 1500, 60);
+    if (kk && kk.phase === 'idle') kill = kk;
+  }
+  await sleep(60);
+  const ks = kill || B.state();
+  out.kill = { phase: ks.phase, count: ks.count, lastKill: ks.lastKill, scoreDelta: P.score - sc0, xp: P.xp, xpDelta: P.xp - xp0, stageDelta: P.stage - st0, toast: $('toast').textContent,
+    barShow: ks.bar.show, barHasClass: ks.bar.hasClass, evoParts: E.evoParts.length, fxKids: $('fx').children.length, quakeClass: $('scene').classList.contains('boss-quake') };
+  // (5) 第二只：周期性冲撞预警 → 撞到扣 20% 最大生命 → 巨力吞杀
+  B.setNextT(999); const sch2 = B.schedule(0.2);
+  const a2 = await wait(() => { const s = B.state(); return s.phase === 'active' ? s : null; }, 2500, 80);
+  await sleep(100);
+  const s2 = B.state();
+  out.second = { sched: sch2, seen: !!a2, phase: s2.phase, count: s2.count, hp: s2.hp, maxHp: s2.maxHp, kind: s2.kind };
+  P.invuln = 0; P.hp = P.maxHp; P.shieldT = 0; P.stealth = false;
+  B.setChargeCd(0.05); B.placeAhead(9);
+  let warnSeen = null, hitP = null;
+  for (let i = 0; i < 110; i++) {
+    await sleep(80); const s = B.state();
+    if (!warnSeen && s.charge === 'warn') { await sleep(220); warnSeen = { charge: s.charge, toast: $('toast').textContent, charging: B.state().bar.charging }; }
+    if (P.hp < P.maxHp) { hitP = { hp: +P.hp.toFixed(1), maxHp: P.maxHp, invuln: +P.invuln.toFixed(2), hurt: $('hurt').classList.contains('on'), charge: s.charge, hitCd: s.hitCd }; break; }
+  }
+  out.charge = { warnSeen: warnSeen, hit: hitP, expectDmg: Math.round(P.maxHp * 0.2) };
+  P.invuln = 1e9; P.hp = P.maxHp; P.powerT = 8; P.xp = 0;
+  const sc2 = P.score, eaten0 = P.eaten;
+  B.placeAhead(4);
+  await wait(() => B.state().phase !== 'active', 1800, 80);
+  await sleep(100);
+  out.eat = { phase: B.state().phase, count: B.state().count, lastKill: B.state().lastKill, scoreDelta: P.score - sc2, xp: P.xp, eatenDelta: P.eaten - eaten0, toast: $('toast').textContent, barShow: B.state().bar.show };
+  P.powerT = 0;
+  // (6) 每局至多 2 次
+  B.setNextT(0.05); await sleep(900);
+  out.max2 = { nextT: B.state().nextT, count: B.state().count, phase: B.state().phase, canSchedule: B.schedule(0.2) };
+  // (7) 新一局：首次进化到 stage≥8 → 60–90s 排程；拨到 0.25 → 3s 预警 → 出现 → 45s 寿命（拨到 0.3）自行离去；与掠食者潮互斥
+  E.startGame(); await sleep(350);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  G.spawnT = 1e9; G.predT = 1e9; G.pickupT = 1e9; G.safeT = 0;
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 5.0; P.vx = P.vy = P.vz = 0; P.invuln = 1e9; release(); await sleep(200);
+  for (let i = 0; i < 8; i++) { E.evolve(); await sleep(35); }
+  const arm2 = B.state();
+  out.arm2 = { armed8: arm2.armed8, nextT: arm2.nextT, count: arm2.count };
+  B.setNextT(0.25);
+  out.auto = await wait(() => { const s = B.state(); return s.phase === 'warn' ? { phase: s.phase, lead: s.lead, t: s.t, toast: $('toast').textContent } : null; }, 2500, 80);
+  out.auto2 = await wait(() => { const s = B.state(); return s.phase === 'active' ? { phase: s.phase, count: s.count, life: s.life, toast: $('toast').textContent, barShow: B.state().bar.show } : null; }, 9000, 100);
+  B.setChargeCd(999);
+  out.mutex1 = { tideForce: gp.forceDyn('tide'), dynType: gp.dyn().type, dynPhase: gp.dyn().phase, sched: gp.schedule('tide', 1), phase: gp.dyn().phase };
+  B.setLife(0.3);
+  await wait(() => { const s = B.state(); return s.phase === 'idle' && s.lastLeave ? s : null; }, 3000, 80);
+  await sleep(80);
+  out.leave = { phase: B.state().phase, count: B.state().count, lastLeave: B.state().lastLeave, toast: $('toast').textContent, barShow: B.state().bar.show };
+  out.mutex2 = { tide: gp.forceDyn('tide'), dynType: gp.dyn().type, bossSched: B.schedule(0.2), bossPhase: B.state().phase };
+  gp.endDyn(true);
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP3_MODES_PAGE = GP3_SHARED + r"""(async () => {
+  const $ = __p3$, sleep = __p3sleep, E = window.__evo;
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(250);
+  const chips = [...document.querySelectorAll('#mode-pick .mode-chip')].map(b => { const r = b.getBoundingClientRect();
+    return { data: b.getAttribute('data-mode'), on: b.classList.contains('on'), checked: b.getAttribute('aria-checked'), text: b.textContent.trim(),
+      rect: [+r.x.toFixed(1), +r.y.toFixed(1), +r.width.toFixed(1), +r.height.toFixed(1)], inView: r.x >= -0.5 && r.y >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }; });
+  const lay = __p3audit(['btn-start', 'btn-lb-start', 'btn-ach-start', 'mode-pick', 'mode-desc', 'cover-tips']);
+  return JSON.stringify({ mode: E.mode.id(), ids: E.mode.list().map(x => x.id), names: E.mode.list().map(x => x.name), chips: chips, desc: $('mode-desc').textContent,
+    saved: E.mode.state().saved, layout: lay, startText: $('btn-start').textContent.trim(), startDisabled: $('btn-start').disabled });
+})()"""
+
+GP3_MODES_RELOAD = GP3_SHARED + r"""(async () => {
+  const $ = __p3$, sleep = __p3sleep, E = window.__evo;
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(250);
+  const chips = [...document.querySelectorAll('#mode-pick .mode-chip')].map(b => ({ data: b.getAttribute('data-mode'), on: b.classList.contains('on'), checked: b.getAttribute('aria-checked') }));
+  return JSON.stringify({ mode: E.mode.id(), chips: chips, desc: $('mode-desc').textContent, saved: E.mode.state().saved, startDisabled: $('btn-start').disabled, startText: $('btn-start').textContent.trim() });
+})()"""
+
+GP3_SURVIVAL_JS = GP3_SHARED + r"""(async () => {
+  const $ = __p3$, sleep = __p3sleep, E = window.__evo, P = E.player, G = E.game, gp = E.gp;
+  if (!$('name-card').classList.contains('hidden')) $('btn-name-skip').click();
+  await sleep(150);
+  const out = { picked: E.mode.id() };
+  const arena = __p3arena(E);
+  $('btn-start').click();                              // 真实按钮 → startGame（同步取值）
+  out.start = { safeT: +G.safeT.toFixed(2), predT: +G.predT.toFixed(2), tideT: +G.modeTideT.toFixed(2), cfg: E.mode.cfg(),
+    runId: E.mode.state().runId, timer: $('mode-timer').classList.contains('show'), hudClass: $('hud').className, dynNextT: +gp.dyn().nextT.toFixed(2) };
+  await sleep(350);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  G.spawnT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0; P.invuln = 1e9;
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.5; P.vx = P.vy = P.vz = 0;
+  await sleep(220);
+  // 掠食者刷新间隔 = rand(4.2, 6.5) / 1.8
+  G.predT = 0.05;
+  let obs = null; for (let i = 0; i < 45; i++) { await sleep(70); if (G.predT > 0.5) { obs = +G.predT.toFixed(2); break; } }
+  out.pred = { gap: E.mode.predGap().map(x => +x.toFixed(3)), observed: obs, predT0: +(5 / 1.8).toFixed(2) };
+  // 得分 ×1.5（吃鱼 / 进化）
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  P.powerT = 0; P.frenzyT = 0; P.combo = 0; P.comboT = 0; P.xp = 0; P.score = 0;
+  const sh = E.spawnAt('shrimp', (P.len * 0.5) / E.fishSys.SPECIES.shrimp.len, P.x + 2, P.y, 1, P.z);
+  const fl = sh.len * sh.scale;
+  E.eat(sh, fl);
+  out.eat = { fl: +fl.toFixed(2), gain: P.score, expect: Math.round((Math.round(fl * 12) + 10) * 1.5), unscaled: Math.round((Math.round(fl * 12) + 10)) };
+  const sc0 = P.score; E.evolve();
+  out.evo = { delta: P.score - sc0 };
+  // 每 30s 一次掠食者潮 + 其它事件减半（dynGapK 2）
+  G.modeTideT = 0.2; await sleep(700);
+  out.tide = { tideEvery: E.mode.cfg().tideEvery, phase: gp.dyn().phase, type: gp.dyn().type, tide: gp.dyn().tide, toast: $('toast').textContent, tideT: +G.modeTideT.toFixed(1) };
+  gp.endDyn(true); await sleep(120);
+  out.tideNext = { nextT: +gp.dyn().nextT.toFixed(1), gapK: E.mode.cfg().dynGapK };
+  // 结算：模式名 + 最佳纪录
+  E.showOver(); await sleep(160);
+  out.over = { visible: !$('over').classList.contains('hidden'), title: $('over-title').textContent, mode: $('o-mode').textContent, best: $('o-best').textContent, score: $('o-score').textContent, bests: E.mode.state().best, savedBest: E.mode.state().savedBest };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP3_CLASSIC_JS = GP3_SHARED + r"""(async () => {
+  const $ = __p3$, sleep = __p3sleep, E = window.__evo, P = E.player, G = E.game, gp = E.gp;
+  const out = {};
+  const arena = __p3arena(E);
+  E.mode.set('classic');
+  E.startGame(); await sleep(350);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  G.spawnT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0; P.invuln = 1e9;
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.5; P.vx = P.vy = P.vz = 0;
+  await sleep(220);
+  // 经典：开局值、结算口径与旧版完全一致
+  out.reload = null;
+  out.start0 = { cfg: E.mode.cfg(), runId: E.mode.state().runId, timer: $('mode-timer').classList.contains('show'), hudClass: $('hud').className, gap: E.mode.predGap().map(x => +x.toFixed(3)), dynNextT: +gp.dyn().nextT.toFixed(2), tideT: +G.modeTideT.toFixed(2) };
+  // 重开一局取同步开局值（safeT / predT）
+  E.startGame();
+  out.startSync = { safeT: +G.safeT.toFixed(2), predT: +G.predT.toFixed(2), tideT: +G.modeTideT.toFixed(2), timer: $('mode-timer').classList.contains('show') };
+  await sleep(350);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  G.spawnT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0; P.invuln = 1e9;
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.5; P.vx = P.vy = P.vz = 0;
+  await sleep(220);
+  G.predT = 0.05;
+  let obs = null; for (let i = 0; i < 45; i++) { await sleep(70); if (G.predT > 0.5) { obs = +G.predT.toFixed(2); break; } }
+  out.pred = { gap: E.mode.predGap().map(x => +x.toFixed(3)), observed: obs, predT0: 5 };
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  P.powerT = 0; P.frenzyT = 0; P.combo = 0; P.comboT = 0; P.xp = 0; P.score = 0;
+  const sh = E.spawnAt('shrimp', (P.len * 0.5) / E.fishSys.SPECIES.shrimp.len, P.x + 2, P.y, 1, P.z);
+  const fl = sh.len * sh.scale;
+  E.eat(sh, fl);
+  out.eat = { fl: +fl.toFixed(2), gain: P.score, expect: Math.round((Math.round(fl * 12) + 10)), scaled: Math.round((Math.round(fl * 12) + 10) * 1.5) };
+  const sc0 = P.score; E.evolve();
+  out.evo = { delta: P.score - sc0 };
+  gp.endDyn(true); await sleep(120);
+  out.dynNext = { nextT: +gp.dyn().nextT.toFixed(1), gapK: E.mode.cfg().dynGapK };
+  await sleep(400);
+  out.noTide = { phase: gp.dyn().phase, type: gp.dyn().type };
+  E.showOver(); await sleep(160);
+  out.over = { visible: !$('over').classList.contains('hidden'), title: $('over-title').textContent, kicker: $('over-kicker').textContent, mode: $('o-mode').textContent, best: $('o-best').textContent, score: $('o-score').textContent, savedBest: E.mode.state().savedBest, bests: E.mode.state().best };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+GP3_TIMED_JS = GP3_SHARED + r"""(async () => {
+  const $ = __p3$, sleep = __p3sleep, wait = __p3wait, E = window.__evo, P = E.player, G = E.game;
+  const out = {};
+  const arena = __p3arena(E);
+  E.mode.set('timed');
+  E.startGame();
+  await wait(() => { const el = $('mode-timer'); return el && el.classList.contains('show') && +getComputedStyle(el).opacity >= 0.05 ? 1 : 0; }, 2500, 80);   // 等胶囊淡入完成（重负载下 CSS transition 可能滞后）
+  await sleep(120);
+  const t0 = E.mode.state();
+  out.timer0 = { runId: t0.runId, timedLeft: t0.timedLeft, show: $('mode-timer').classList.contains('show'), sec: $('mode-timer-sec').textContent, hudClass: $('hud').className, rect: __p3rect('mode-timer'), vw: innerWidth };
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  G.spawnT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.predT = 1e9; G.safeT = 0; P.invuln = 1e9;
+  P.x = arena.x; P.z = arena.z; P.y = E.env.seabedY(arena.x, arena.z) + 4.5; P.vx = P.vy = P.vz = 0;
+  await sleep(250);
+  // HUD 重叠审计（倒计时胶囊 + 其它 HUD 块）
+  __p3showHud(true); await sleep(800);
+  out.hud = __p3audit(__p3HudIds.concat(['mode-timer']));
+  __p3showHud(false);
+  // 倒计时递减
+  const s1 = E.mode.state().timedLeft; await sleep(1100); const s2 = E.mode.state().timedLeft;
+  out.tick = { s1: s1, s2: s2, dropped: +(s1 - s2).toFixed(2) };
+  // 限时 + 巨兽同时显示：HUD 仍不重叠（手机顶部堆叠 84px 让位）
+  E.boss.spawnNow(); await sleep(900);
+  __p3showHud(true); await sleep(900);
+  out.hudBoth = __p3audit(__p3HudIds.concat(['mode-timer', 'boss-bar']));
+  out.hudBoth.barShow = E.boss.state().bar.show; out.hudBoth.timerShow = $('mode-timer').classList.contains('show');
+  __p3showHud(false);
+  E.boss.despawn(true); await sleep(500);
+  // 90 秒到点：结算（时间到 + 模式名 + 最佳纪录）
+  P.score = 4321; G.time = 89.4;
+  const ov = await wait(() => !$('over').classList.contains('hidden') ? 1 : 0, 5000, 100);
+  await sleep(140);
+  out.timeUp = { shown: !!ov, title: $('over-title').textContent, kicker: $('over-kicker').textContent, mode: $('o-mode').textContent, best: $('o-best').textContent, score: $('o-score').textContent,
+    savedBest: E.mode.state().savedBest, bests: E.mode.state().best, started: E.game.started, timerShow: $('mode-timer').classList.contains('show') };
+  // 再来一次：计时重置 90 → 低分结束仍显示最佳纪录
+  $('btn-again').click(); await sleep(420);
+  const t1 = E.mode.state();
+  out.again = { overHidden: $('over').classList.contains('hidden'), timerShow: $('mode-timer').classList.contains('show'), sec: $('mode-timer-sec').textContent, timedLeft: t1.timedLeft, runId: t1.runId };
+  P.score = 100; E.mode.timedEnd(); await sleep(260);
+  out.againOver = { visible: !$('over').classList.contains('hidden'), title: $('over-title').textContent, mode: $('o-mode').textContent, best: $('o-best').textContent, score: $('o-score').textContent, bests: E.mode.state().best };
+  // 限时模式死亡照常结算（不是「时间到」）
+  $('btn-again').click(); await sleep(380);
+  for (const f of E.fishSys.list.slice()) if (f !== P.f) E.fishSys.remove(f);
+  G.spawnT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.predT = 1e9; G.safeT = 0;
+  P.score = 777; P.hp = 5; P.invuln = 0; P.shieldT = 0; P.stealth = false;
+  const sha = E.spawnAt('shark', 1.0, P.x + 4, P.y, 1, P.z);
+  E.bite(sha, sha.len * sha.scale);
+  out.deathBite = { hp: +P.hp.toFixed(1), alive: P.alive };
+  const dv = await wait(() => !$('over').classList.contains('hidden') ? 1 : 0, 5000, 100);
+  out.death = { shown: !!dv, title: $('over-title').textContent, kicker: $('over-kicker').textContent, mode: $('o-mode').textContent, score: $('o-score').textContent, best: $('o-best').textContent, timerShow: $('mode-timer').classList.contains('show') };
+  // 回到经典：倒计时消失、HUD 类清除、配置回到默认
+  E.mode.set('classic'); E.startGame(); await sleep(360);
+  out.backClassic = { id: E.mode.id(), runId: E.mode.state().runId, timerShow: $('mode-timer').classList.contains('show'), hudClass: $('hud').className, cfg: E.mode.cfg() };
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+
+async def gp_boss(base_index, root_url):
+    """GP-006：深海巨兽（桌面 1280×800 ?q=high + 手机 390×844 ?q=medium，各全新 profile）。
+    阶段 8 排程 → 预警 3s → 出现 + 血条 → 追击速度 → 冲刺撞击 -1 → 击杀奖励 → 第二只冲撞 20% 伤害 → 巨力吞杀 → 每局至多 2 次 → 45s 离去 → 与掠食者潮互斥 → HUD 0 重叠。"""
+    import urllib.parse
+    off = urllib.parse.quote(LB_API_OFFLINE, safe="")
+    out = {"probe": "gp_boss", "boss": {}, "errors": []}
+    for dev, w, h, q in (("desktop", 1280, 800, "high"), ("mobile", 390, 844, "medium")):
+        b = Browser(w, h, f"gp3-boss-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(base_index + "?q=" + q + "&lb=" + off)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.8)
+            rec["res"] = await b.ev(GP3_BOSS_JS)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        out["boss"][dev] = rec
+        r = rec.get("res")
+        if not isinstance(r, dict) or r.get("__jsErr"):
+            out["errors"].append(f"{dev}/boss: " + str((r or {}).get("__jsErr") if isinstance(r, dict) else rec.get("err"))[:220])
+        if rec.get("err") or rec.get("boot") is not True:
+            out["errors"].append(f"{dev}: boot={rec.get('boot')} err={str(rec.get('err'))[:160]}")
+        if rec.get("errors"):
+            out["errors"] += [f"{dev}: {str(x)[:160]}" for x in rec["errors"][:4]]
+    return out
+
+
+async def gp_modes(base_index, root_url):
+    """GP-007：游戏模式（经典 / 生存 / 限时冲刺 90s）。桌面 + 手机：开始页 3 chip + 记住上次选择（刷新后仍选中）；
+    经典与旧版一致；生存 掠食者间隔 ÷1.8 / 安全期 2s / 每 30s 掠食者潮 / 得分 ×1.5 / 事件间隔 ×2；限时 90s 倒计时 + 到点结算 + 最佳纪录 + 死亡照常结算；HUD 0 重叠。"""
+    import urllib.parse
+    off = urllib.parse.quote(LB_API_OFFLINE, safe="")
+    url = base_index + "?q=high&lb=" + off
+    out = {"probe": "gp_modes", "modes": {}, "errors": []}
+    click_surv = "(document.querySelector('#mode-pick .mode-chip[data-mode=\"survival\"]').click(), JSON.stringify(window.__evo.mode.state().saved))"
+    click_classic = "(document.querySelector('#mode-pick .mode-chip[data-mode=\"classic\"]').click(), JSON.stringify(window.__evo.mode.state().saved))"
+    click_timed = "(document.querySelector('#mode-pick .mode-chip[data-mode=\"timed\"]').click(), JSON.stringify(window.__evo.mode.state().saved))"
+    for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+        b = Browser(w, h, f"gp3-modes-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.8)
+            rec["page0"] = await b.ev(GP3_MODES_PAGE)
+            rec["clickSurv"] = await b.ev(click_surv)
+            await b.goto(url)
+            rec["boot2"] = await _wait_boot(b)
+            await asyncio.sleep(0.8)
+            rec["reload1"] = await b.ev(GP3_MODES_RELOAD)
+            rec["survival"] = await b.ev(GP3_SURVIVAL_JS)
+            rec["classic"] = await b.ev(GP3_CLASSIC_JS)
+            rec["timed"] = await b.ev(GP3_TIMED_JS)
+            if dev == "desktop":
+                await b.goto(url)
+                rec["boot3"] = await _wait_boot(b)
+                await asyncio.sleep(0.8)
+                rec["reload2"] = await b.ev(GP3_MODES_RELOAD)
+                rec["clickTimed"] = await b.ev(click_timed)
+                await b.goto(url)
+                rec["boot4"] = await _wait_boot(b)
+                await asyncio.sleep(0.8)
+                rec["reload3"] = await b.ev(GP3_MODES_RELOAD)
+                rec["clickClassic"] = await b.ev(click_classic)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        out["modes"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"{dev}: {str(x)[:160]}" for x in rec["errors"][:4]]
+        if rec.get("err"):
+            out["errors"].append(f"{dev}: err={str(rec.get('err'))[:200]}")
+        for k in ("survival", "classic", "timed", "page0", "reload1"):
+            v = rec.get(k)
+            if not isinstance(v, dict) or v.get("__jsErr"):
+                out["errors"].append(f"{dev}/{k}: " + str((v or {}).get("__jsErr") if isinstance(v, dict) else v)[:200])
+    return out
+
+
 async def gp1(base_index, root_url):
     """A 组（GP-001/002/003）：新道具（墨汁隐身 / 磁力珠 / 活力气泡 / 巨力珠）· 动态事件（鱼群风暴 / 掠食者潮 / 洋流 / 宝箱）· 冲刺撞击眩晕。
     桌面 1280×800 ?q=high 与手机 390×844 ?q=medium 各跑一轮（同会话顺序：pickups → events → stun）。"""
@@ -2595,7 +2997,7 @@ async def gp_goals(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals}
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes}
 
 
 async def _run(name, base_index, root_url):

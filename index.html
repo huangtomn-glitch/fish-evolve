@@ -673,6 +673,75 @@
   @media (orientation: landscape) and (max-height: 520px) {
     #daily { left: calc(min(252px, 42vw) + 24px); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); width: 200px; }
   }
+
+  /* ---------- C 组（gp3）：深海巨兽血条 + 限时冲刺倒计时胶囊（HUD 顶部居中，pointer-events:none 无视对象） ---------- */
+  #mode-timer { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 9; display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 14px; border-radius: 999px; font-size: 12px; letter-spacing: 1px; color: #d9f6ff; white-space: nowrap; opacity: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(16, 52, 76, 0.84), rgba(3, 20, 34, 0.92)); border: 1px solid rgba(126, 232, 250, 0.42);
+    box-shadow: 0 8px 22px rgba(0, 8, 16, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12); transition: opacity 0.2s ease; }
+  #mode-timer.show { opacity: 1; }
+  #mode-timer b { font-size: 15px; font-weight: 900; color: #ffe08a; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(255, 190, 80, 0.4); }
+  #mode-timer.low { border-color: rgba(255, 110, 120, 0.7); }
+  #mode-timer.low b { color: #ff8a95; }
+  #boss-bar { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 9; width: min(360px, 40vw); padding: 5px 12px 7px;
+    border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    background: linear-gradient(180deg, rgba(38, 12, 44, 0.86), rgba(14, 4, 20, 0.94)); border: 1px solid rgba(214, 140, 255, 0.45);
+    box-shadow: 0 8px 24px rgba(0, 8, 16, 0.45), 0 0 22px rgba(170, 90, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.10); }
+  #boss-bar.show { opacity: 1; }
+  #mode-timer.show ~ #boss-bar { top: calc(max(12px, env(safe-area-inset-top)) + 36px); }
+  @media (min-width: 1101px) { #hud.has-boss.has-mode-timer ~ #toast { top: 16%; } }   /* 桌面：倒计时+巨兽条同时显示时 toast 下移，避免叠到血条底边 */
+  #boss-bar .boss-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  #boss-name { font-size: 12px; font-weight: 900; letter-spacing: 1.5px; color: #ffe1a8; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7), 0 0 12px rgba(255, 190, 90, 0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #boss-hp { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; color: #ffd6da; font-variant-numeric: tabular-nums; }
+  #boss-bar .boss-track { height: 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.14); overflow: hidden; box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.6); }
+  #boss-fill { height: 100%; width: 100%; border-radius: 999px; transition: width 0.2s var(--ease);
+    background: linear-gradient(90deg, #ff3d63 0%, #ff6a4f 45%, #ffb347 100%); box-shadow: 0 0 10px rgba(255, 110, 90, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+  #boss-bar.low #boss-fill { background: linear-gradient(90deg, #ff2447 0%, #ff5d6c 60%, #ffa07a 100%); }
+  #boss-bar.charging { border-color: rgba(255, 120, 110, 0.85); animation: bossChargePulse 0.35s ease-in-out infinite alternate; }
+  @keyframes bossChargePulse { from { box-shadow: 0 8px 24px rgba(0, 8, 16, 0.45), 0 0 16px rgba(255, 90, 80, 0.22); } to { box-shadow: 0 8px 24px rgba(0, 8, 16, 0.45), 0 0 28px rgba(255, 90, 80, 0.55); } }
+  .o-mode { margin: -12px 0 14px; font-size: 12px; letter-spacing: 1px; color: rgba(210, 240, 252, 0.78); }
+  /* 击杀巨兽：全屏小震动（只抖 canvas 视觉层，不动相机/碰撞/输入） */
+  #scene.boss-quake { animation: bossQuake 0.5s linear; }
+  @keyframes bossQuake { 0% { transform: translate(0, 0); } 15% { transform: translate(-5px, 3px); } 30% { transform: translate(4px, -3px); } 45% { transform: translate(-3px, -2px); } 60% { transform: translate(3px, 2px); } 75% { transform: translate(-2px, 1px); } 100% { transform: translate(0, 0); } }
+  /* 开始页：模式 chip（CTA 下方小圆角按钮 + 一行说明；不挤掉现有布局） */
+  .mode-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .mode-chip { pointer-events: auto; cursor: pointer; font-family: var(--font); font-size: 12px; font-weight: 800; letter-spacing: 1px; color: rgba(214, 240, 255, 0.82);
+    padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(170, 230, 255, 0.28); background: linear-gradient(180deg, rgba(40, 86, 112, 0.42), rgba(5, 22, 38, 0.55));
+    -webkit-tap-highlight-color: transparent; transition: transform 0.14s var(--ease), border-color 0.2s ease, color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease; }
+  .mode-chip:hover { border-color: rgba(204, 244, 255, 0.56); color: #f0fbff; }
+  .mode-chip:active { transform: scale(0.95); }
+  .mode-chip.on { color: #3a2300; border-color: rgba(255, 228, 160, 0.78); background: linear-gradient(180deg, #ffe9a8 0%, #ffcb5c 42%, #ffa726 100%);
+    box-shadow: 0 6px 18px rgba(255, 160, 20, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+  .mode-chip:focus-visible { outline: 2px solid #fff6d8; outline-offset: 2px; }
+  .mode-desc { min-height: 1.4em; font-size: 11px; letter-spacing: 0.05em; line-height: 1.4; color: rgba(190, 228, 246, 0.66); text-shadow: 0 1px 6px rgba(0, 8, 16, 0.8); text-align: center; max-width: 92vw; }
+  /* 竖屏（含手机/平板 ≤1100）：巨兽条/倒计时放顶部居中，整列 HUD 让位（--top-shift 由 #hud 状态类驱动；--tl-b 随之自动更新） */
+  @media (max-width: 1100px) and (orientation: portrait) {
+    #hud { --top-shift: 0px; }
+    #hud.has-mode-timer { --top-shift: 34px; }
+    #hud.has-boss { --top-shift: 46px; }
+    #hud.has-boss.has-mode-timer { --top-shift: 84px; }
+    #mode-timer, #boss-bar { top: max(10px, env(safe-area-inset-top)); width: min(360px, 74vw); }
+    #mode-timer.show ~ #boss-bar { top: calc(max(10px, env(safe-area-inset-top)) + 36px); }
+    #hud #hud-tl, #hud #hud-tr { top: calc(max(12px, env(safe-area-inset-top)) + var(--top-shift)); }
+    #hud #hud-me { top: calc(max(12px, env(safe-area-inset-top)) + 50px + var(--top-shift)); }
+    #hud #daily { top: calc(max(12px, env(safe-area-inset-top)) + 126px + var(--top-shift)); }
+  }
+  @media (min-width: 561px) and (max-width: 1100px) and (orientation: portrait) {
+    #hud #lock-info { top: calc(max(12px, env(safe-area-inset-top)) + 88px + var(--top-shift)); }
+  }
+  @media (max-width: 560px) and (orientation: portrait) {
+    #hud #daily { top: calc(max(12px, env(safe-area-inset-top)) + 84px + var(--top-shift)); }
+    .mode-chip { font-size: 11px; padding: 5px 12px; }
+    .mode-desc { font-size: 10px; }
+  }
+  /* 矮横屏（手机横屏）：顶部留白够 → 巨兽条/倒计时贴在状态卡右侧同排，不压状态卡与分数 */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #mode-timer, #boss-bar { left: calc(min(252px, 42vw) + 24px); right: auto; transform: none; top: max(10px, env(safe-area-inset-top)); width: min(220px, 27vw); }
+    #mode-timer.show ~ #boss-bar { top: calc(max(10px, env(safe-area-inset-top)) + 34px); }
+    .mode-desc { display: none; }
+    .mode-pick { gap: 6px; }
+    .mode-chip { padding: 4px 10px; font-size: 10.5px; }
+  }
 </style>
 </head>
 <body>
@@ -717,8 +786,14 @@
 <div id="flash"></div>
 
 <div id="hud" class="hidden">
+  <!-- C 组（gp3）：限时冲刺倒计时胶囊 + 深海巨兽血条（HUD 顶部居中，pointer-events:none） -->
+  <div id="mode-timer"><span aria-hidden="true">⏱</span><span>限时</span><b id="mode-timer-sec">90</b><span>s</span></div>
+  <div id="boss-bar" aria-live="off">
+    <div class="boss-top"><span id="boss-name">深海巨兽</span><span id="boss-hp">0 / 0</span></div>
+    <div class="boss-track"><div id="boss-fill"></div></div>
+  </div>
   <div id="hud-tl" class="glass">
-    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v7.3</span></div>
+    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v7.4</span></div>
     <div id="zone-cur">🌊 当前海域：<b>核心珊瑚礁</b></div>
     <div class="hpbar"><div id="hpfill"></div><span id="hptext">100</span></div>
     <div class="strow"><span class="st-lab">体力</span><div class="stbar"><div id="stfill"></div></div><span id="sttext">100</span></div>
@@ -775,23 +850,31 @@
         <button id="btn-lb-start" type="button" class="btn-ghost cover-lb">🏆 排行榜</button>
         <button id="btn-ach-start" type="button" class="btn-ghost cover-lb">🏅 成就 <span class="ach-btn-n">0/16</span></button>
       </div>
+      <!-- C 组（gp3）：三种游戏模式小 chip（经典 / 生存 / 限时 90s；记住上次选择） -->
+      <div class="mode-pick" id="mode-pick" role="radiogroup" aria-label="游戏模式">
+        <button type="button" class="mode-chip on" data-mode="classic" role="radio" aria-checked="true">⚔ 经典</button>
+        <button type="button" class="mode-chip" data-mode="survival" role="radio" aria-checked="false">🦈 生存</button>
+        <button type="button" class="mode-chip" data-mode="timed" role="radio" aria-checked="false">⏱ 限时 90s</button>
+      </div>
+      <div class="mode-desc" id="mode-desc">经典：原汁原味，无时限自由进化</div>
       <p class="cover-tips"><span><b>WASD</b> / 拖动画面 游动</span><i>·</i><span>点鱼 锁定追踪</span><i>·</i><span>点空白 冲刺</span><i>·</i><span><b>H</b> 隐蔽</span></p>
     </div>
   </div>
   <div id="cover-plays" class="cover-plays hidden"></div>
-  <div class="cover-ver">v7.3 · DEEP SEA</div>
+  <div class="cover-ver">v7.4 · DEEP SEA</div>
 </div>
 
 <div id="over" class="overlay hidden">
   <div class="panel">
-    <div class="kicker">GAME OVER</div>
-    <h2 class="over-title">你被吃掉了…</h2>
+    <div class="kicker" id="over-kicker">GAME OVER</div>
+    <h2 class="over-title" id="over-title">你被吃掉了…</h2>
     <div class="stats">
       <div><b id="o-eaten">0</b><span>吞下的鱼</span></div>
       <div><b id="o-form">小丑鱼</b><span>最终形态</span></div>
       <div><b id="o-score">0</b><span>得分</span></div>
       <div><b id="o-best">0</b><span>最高分</span></div>
     </div>
+    <div id="o-mode" class="o-mode">模式：经典 · 最佳纪录 0</div>
     <div id="o-rank" class="o-rank"></div>
     <div class="over-btns">
       <button id="btn-again" class="btn-main">再 来 一 次</button>

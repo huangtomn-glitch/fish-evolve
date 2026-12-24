@@ -39,6 +39,10 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
   - `WORLD-008`（探针岩石碰撞不穿模）：r3 活石多层圆柱 + 鱼体包围球 0.46L / H/2 + 空间哈希 + 迭代推出（v6.1：3→6 轮，密集珊瑚丛里大鱼 3 轮不够）+ NPC 后置解算；**v5.10**：① 穷举审计所有可见岩石（桌面 95 = 活石 80 + glb 礁石 14 + flora 中石 1；手机 46 = 37+8+1）逐顶点核对碰撞层覆盖，无碰撞/覆盖不足=0（修复了被保留可见的 <1.2m flora 中石无碰撞 + glb rock_a/b 层 y 范围未含倾斜）；② flora/coral 每类 2 向游泳实测、传送到石心须被推出（活石/coral/flora）；③ 玩家/NPC 碰撞子步（单帧位移 >0.6m 拆 ≤0.6m 重放）防 dash 隧穿，stage0/14 水平+斜向俯冲 dash 实测穿透 0；**v6.1**：④ 硬质珊瑚入碰撞——glb brain/table/staghorn（桌面 22 / 手机 10 实例）与 flora 程序化 branch/brain/table/tube（≥0.6m；桌面 145 / 手机 72 实例）按世界顶点轮廓 16 带剖面逐实例补多层圆柱（×1.02，含倾斜/非均匀缩放）；seafan、海草、anemone、soft、fan 保持可穿；⑤ 穷举审计扩到 262 块（桌面 80+14+1+22+145）/ 128 块（手机 37+8+1+10+72），逐顶点 bad=0；⑥ 7 类硬质珊瑚样本 stage0/14/20 直游（手机 0/14）+ dash 水平/斜向俯冲，maxPen/鼻尾端点<=0.01，至少 5 类贴到轮廓；⑦ 长体防穿模：中心球推出时额外检查鼻/尾两端点（±0.5L、圆头半径 0.04L）是否入圆柱，入则整体沿径向推出；渲染朝向（速度方向回写 yaw）定稿后再按最终 yaw 复核一次；原地转身（中心球贴轮廓转一圈）鼻/尾端点=0；掠食者鼻尾端点<=0.05；断言穿透<=0.01m、最小间隙>=-0.01、俯冲落顶/掠食者/glb 礁石/glb 硬质珊瑚/手机对齐；纯确定性无重试（~220s）；
   - `COMBAT-005`（探针吃鱼镜头）：采样前清掉玩家 9m 内野生鱼（原来偶尔顺手吞了一条路过的 → eaten+2），断言 1≤eaten≤2；
   - 其它浏览器组首次失败不自动重跑（j1/s2/r1env/w4/v9/r2/r1_fish_m），若遇 Chrome 启动偶发失败直接重跑该用例。
+- **C 组（v7.4）稳定性小修（不改判定口径）**：
+  - `GP-002` 风暴绕圈：原用过滤后数组下标 0 在 2s 后重取，个别风暴鱼贴到礁石被 `resolveNpcSolids` 顶住或顺序变化时会误报「没动」→ 改为按**同一批鱼（对象身份）**采样，取 `Δa>0.15` 中位移最大的一条（`dA`/`moved`/`angleMoved` 阈值不变）；
+  - `GP-007` 倒计时胶囊：等待 `#mode-timer.show` 且 computed opacity ≥0.05 后再采样（重负载下 CSS transition 可能滞后，原 350ms 固定等待偶发 `vis=false`）；
+  - 巨兽（C 组新增）在既有碰撞探针（`rock_collision`/`c4_fuzz`/`c5`/`c6` 不静默 `eventT`，会进化到 stage≥8）里可能自然刷出：`updateBoss` 的非冲撞推挤只在 `player.invuln<=0` 时生效（探针 `invuln=1e9` 不受影响），且 `boss.f` 被探针清场从 `fishSys.list` 移除时立即安静收场。
 - `--no-shots` 只影响 `f1_regression.py`（其余工具没有该开关，截图仍写入 `tests/artifacts/`）。
 
 ## suite.json 规范（怎么加用例）
@@ -75,7 +79,7 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 | `lb_api` | `tests/lb_api_check.py --json` | v6.7 排行榜 API 验收（LB-001，--fast）：本机 127.0.0.1:8790 全量 + 公网 funnel 写入/读回 + 清理 `lbtest-*`；环境变量 `LB_LOCAL_URL` / `LB_PUBLIC_URL` / `LB_FILE` 可覆盖 |
 | `plays_api` | `tests/plays_api_check.py --json` | v7.1 游玩人次 API 验收（PL-001，--fast）：本机 127.0.0.1:8790 全量（幂等/匿名/跨日/损坏重建/并发 10 写/限流 10 次每 10s/与排行榜隔离）+ 公网 funnel 读/写/读回 + 结束时恢复 `fish_stats.json` 原状；环境变量 `PLAY_LOCAL_URL` / `PLAY_PUBLIC_URL` / `PLAY_STATS_FILE` / `PLAY_LB_FILE` 可覆盖 |
 | `glbpage` | `tests/probes.py::glb_ingame` | legacy 页面（等 KINDS 13 种 `__glbState=ok/fail` 后再量；长度容差 4.5%） |
-| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision` / `lb_ui`） | `select.section`：hud / camera / floor / eat / codex（v5.7 图鉴已移除 → 断言无图鉴/不剧透）/ perf / separation / predator / hud_views / shaft_black / rock_collision / lb_login / lb_offline / lb_plays；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含）；`lb_ui`（v6.7/v7.1）自起 `tests/lb_mock.py` mock 排行榜 + 人次 API，跑桌面+手机各一轮：LB-002 首次登记/刷新不再弹/HUD 昵称/结算 POST/排行榜（得分·体长·刷新·关闭·改名卡·0 重叠），LB-003 端口不通时的离线回退，LB-004 开始页底部/排行榜头部的「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」+ 开局 POST /plays + 刷新 + 再来一次（`--fast` 含，共用一次执行） |
+| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision` / `lb_ui` / `gp1` / `gp_goals` / `gp_boss` / `gp_modes`） | `select.section`：hud / camera / floor / eat / codex（v5.7 图鉴已移除 → 断言无图鉴/不剧透）/ perf / separation / predator / hud_views / shaft_black / rock_collision / lb_login / lb_offline / lb_plays；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含）；`lb_ui`（v6.7/v7.1）自起 `tests/lb_mock.py` mock 排行榜 + 人次 API，跑桌面+手机各一轮：LB-002 首次登记/刷新不再弹/HUD 昵称/结算 POST/排行榜（得分·体长·刷新·关闭·改名卡·0 重叠），LB-003 端口不通时的离线回退，LB-004 开始页底部/排行榜头部的「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」+ 开局 POST /plays + 刷新 + 再来一次（`--fast` 含，共用一次执行） |
 
 新增探针：在 `tests/probes.py` 写 `async def xxx(base_index, root_url)` 返回 dict，注册进 `PROBES`，再在 `run_tests.py::_probe_eval` 加一个 `section` 分支。
 
@@ -96,15 +100,15 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           80 条用例定义（--fast 41 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003 与 B 组 GP-004/GP-005）
+  suite.json           82 条用例定义（--fast 43 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003、B 组 GP-004/GP-005 与 C 组 GP-006 深海巨兽 / GP-007 游戏模式）
   lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
   plays_api_check.py   PL-001：游玩人次 API 验收（本机 8790 + 公网 funnel，幂等/匿名/跨日/损坏/并发/限流/隔离，测试后恢复 fish_stats.json）
   lb_mock.py           LB-002/LB-003/LB-004 与截图用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142）
-  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval 判定）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals）
+  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval、GP-006/GP-007 由 _gp_eval_boss/_gp_eval_modes 判定）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / gp_boss / gp_modes）
   ../tools/gp2_shots.py  GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
   report.md / report.json   最近一次运行报告（入库；合并后 --fast 41 条全 PASS，旧 --all 全量归档见 report_all.*）
   report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
-  report_fast.*             --fast 实跑存档（41 条：PASS 41 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..003 与 GP-004/GP-005）
+  report_fast.*             --fast 实跑存档（43 条：PASS 43 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..007）
   artifacts/                运行产物（gitignore）
 ```

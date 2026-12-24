@@ -1073,8 +1073,38 @@ window.DSF = window.DSF || {};
     return 1 + CUR_K * clamp((vx * cur.x + vz * cur.z) / sp, -1, 1);
   }
   const ZONE_COLOR = { wreck: [222, 170, 102], kelp: [79, 208, 122], coral: [255, 127, 159], canyon: [127, 140, 255], core: [95, 224, 224] };
-  const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, safeT: 0, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null };
+  // ---------- C 组（gp3）：游戏模式（经典 / 生存 / 限时冲刺）—— 默认经典：所有倍率 1 / 计时 0 → 与旧行为逐位一致 ----------
+  const MODE_KEY = 'fish_evo.mode.v1', MODE_BEST_KEY = 'fish_evo.mode.best.v1';
+  const MODES = {
+    classic: { name: '经典', desc: '经典：原汁原味，无时限自由进化', predK: 1, safe: 5.0, scoreK: 1, tideEvery: 0, dynGapK: 1, timed: 0 },
+    survival: { name: '生存', desc: '生存：掠食者刷新 ×1.8 · 安全期 2s · 每 30s 掠食者潮 · 得分 ×1.5', predK: 1.8, safe: 2.0, scoreK: 1.5, tideEvery: 30, dynGapK: 2, timed: 0 },
+    timed: { name: '限时冲刺', desc: '限时冲刺：90 秒内吃 / 进化 / 得分，结束结算最佳纪录', predK: 1, safe: 5.0, scoreK: 1, tideEvery: 0, dynGapK: 1, timed: 90 },
+  };
+  const MODE = { id: 'classic', best: { classic: 0, survival: 0, timed: 0 } };
+  try { const m = JSON.parse(localStorage.getItem(MODE_KEY) || 'null'); if (m && MODES[m.mode]) MODE.id = m.mode; } catch (e) { /* ignore */ }
+  try { const b = JSON.parse(localStorage.getItem(MODE_BEST_KEY) || 'null'); if (b && typeof b === 'object') for (const k of Object.keys(MODE.best)) if (Number.isFinite(b[k]) && b[k] > 0) MODE.best[k] = Math.round(b[k]); } catch (e) { /* ignore */ }
+  function modeCfg() { return MODES[game.modeId] || MODES.classic; }     // 本局配置（开局时锁定；经典全部为 1/0）
+  function scoreK() { return modeCfg().scoreK; }
+  function saveMode() { try { localStorage.setItem(MODE_KEY, JSON.stringify({ v: 1, mode: MODE.id })); } catch (e) { /* ignore */ } }
+  function saveModeBest() { try { localStorage.setItem(MODE_BEST_KEY, JSON.stringify(MODE.best)); } catch (e) { /* ignore */ } }
+  // ---------- C 组（gp3）：深海巨兽首领（体型 = 现有大型鱼体长 ×1.8 + 暗色 + 微光；不新建模型） ----------
+  const BOSS_KINDS = [
+    { kind: 'whaleshark', name: '深海巨兽·鲸鲨', base: 9.0 },
+    { kind: 'orca', name: '深海巨兽·虎鲸', base: 8.2 },
+    { kind: 'shark', name: '深海巨兽·大白鲨', base: 7.4 },
+    { kind: 'squid', name: '深海巨兽·大王乌贼', base: 5.5 },
+  ];
+  const BOSS = {
+    scaleK: 1.8, warnLead: 3, firstDelay: [60, 90], randDelay: [90, 150], maxPerRun: 2, life: 45, hpRange: [6, 10],
+    speedK: 1.08, chargeSpeedK: 1.75, chargeCd: 6.0, chargeWarn: 1.2, chargeDur: 1.1, chargeHit: 0.20, chargeRangeK: 0.36,
+    dashHitCd: 0.55, dashRangeK: 0.45, rewardScore: 3000, rewardXp: 3,
+  };
+  const boss = { phase: 'idle', kind: null, name: '', t: 0, lead: 0, nextT: rand(90, 150), count: 0, armed8: false, hp: 0, maxHp: 0, life: 0,
+    f: null, glow: null, charge: 'none', chargeT: 0, chargeCd: 0, dashHitCd: 0, hitCd: 0, flashT: 0, lastKill: null, lastLeave: null };
+  const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, safeT: 0, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null,
+    modeId: 'classic', timedLeft: 0, modeTideT: 0 };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Number.isFinite(s.best)) game.best = s.best; } catch (e) { /* ignore */ }
+  game.modeId = MODE.id;
 
   // ---------- 玩家鱼 ----------
   function makePlayerFish() {
@@ -1413,10 +1443,10 @@ window.DSF = window.DSF || {};
     x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
   })();
   const evoParts = [];
-  function evoBurst(x, y, z, n) {
+  function evoBurst(x, y, z, n, gold) {
     const cnt = n || 24;
     for (let i = 0; i < cnt && evoParts.length < 48; i++) {
-      const mat = new THREE.SpriteMaterial({ map: evoTex, color: i % 3 === 0 ? 0xffd166 : 0x8ff0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+      const mat = new THREE.SpriteMaterial({ map: evoTex, color: (gold || i % 3 === 0) ? 0xffd166 : 0x8ff0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
       const sp = new THREE.Sprite(mat);
       const a = Math.random() * TAU, cp = Math.random() * 2 - 1, sp2 = Math.sqrt(Math.max(0, 1 - cp * cp));
       const spd = 2.2 + Math.random() * 3.2;
@@ -1742,6 +1772,7 @@ window.DSF = window.DSF || {};
   function npcVision(fl) { return clamp(6.5 + fl * 1.2, 6.5, 22); }   // visionRange：体型越大看得越远
   function npcCanEat(pred, prey) {
     if (!pred || !prey || pred === prey) return false;
+    if (pred._boss || prey._boss) return false;                  // C 组：深海巨兽不被 NPC 吃、也不吃 NPC
     if (pred.state !== 'swim' || prey.state !== 'swim') return false;
     if (prey === player.f) return false;                         // 只吃 state==='swim' 的 NPC，绝不吃玩家
     if (pred.kind === prey.kind) return false;
@@ -1776,6 +1807,7 @@ window.DSF = window.DSF || {};
     for (let i = 0; i < n; i++) {
       const a = list[i];
       if (a.state !== 'swim' || a === player.f) { a._hunt = null; a._npcThreat = null; continue; }
+      if (a._boss) { a._hunt = null; a._npcThreat = null; continue; }   // C 组：深海巨兽不参与 NPC 互食
       const afl = a.len * (a.scale || 1);
       // 1) 分桶：较大的 NPC 在 visionRange 内找最近的可吃小 NPC（_huntCd 每帧在 updateFishAI 里递减）
       if (a._chasing || (a._counterT || 0) > 0 || afl < NPC_MIN_HUNTER) { a._hunt = null; }
@@ -1864,7 +1896,7 @@ window.DSF = window.DSF || {};
     const list = fishSys.list;
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
-      if (f.state !== 'swim' || f === player.f) continue;
+      if (f.state !== 'swim' || f === player.f || f._boss) continue;   // C 组：巨兽不做 NPC 石头推挤（避免巨型身体被卡在礁石间）
       const fl = f.len * (f.scale || 1), nbodyR = fl * 0.46 + 0.06, nhalfH = solidBodyHalfH(f);
       const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
       f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
@@ -1921,7 +1953,7 @@ window.DSF = window.DSF || {};
     }
     for (let ii = 0; ii < _aiList.length; ii++) {
       const f = _aiList[ii];
-      if (f.state !== 'swim' || f === player.f) continue;
+      if (f.state !== 'swim' || f === player.f || f._boss) continue;   // C 组：深海巨兽走 updateBoss 专用 AI，不进通用掠食/猎物/互食分支
       const fl = f.len * f.scale;
       const dx = f.x - player.x, dy = f.y - player.y, dz = f.z - player.z, d = Math.hypot(dx, dy, dz);
       // ---- NPC 互食：暂停进食 → 追猎更小 NPC（玩家优先；不抢玩家 1.0m 内 / 已锁定的猎物） ----
@@ -2126,7 +2158,7 @@ window.DSF = window.DSF || {};
     }
     // 鱼与鱼之间不要叠在一起/穿模：互相推开（并稍微错开高度与水深）
     _sepList.length = 0;
-    for (let i = 0; i < list.length; i++) { const f = list[i]; if (f.state === 'swim' && f !== player.f) _sepList.push(f); }
+    for (let i = 0; i < list.length; i++) { const f = list[i]; if (f.state === 'swim' && f !== player.f && !f._boss) _sepList.push(f); }
     const sepList = _sepList;
     for (let i = 0; i < sepList.length; i++) {
       const a = sepList[i], sa = a.scale || 1, ra = a.len * sa * 0.46;
@@ -2185,7 +2217,7 @@ window.DSF = window.DSF || {};
     player.comboT = 2.6;
     if (player.combo > player.bestCombo) player.bestCombo = player.combo;
     const cmult = 1 + Math.min(player.combo - 1, 15) * 0.15;
-    const gain = Math.round((Math.round(fl * 12) + 10) * cmult);
+    const gain = Math.round((Math.round(fl * 12) + 10) * cmult * scoreK());   // C 组：生存模式得分 ×1.5（经典 ×1 → 与原式逐位相同）
     player.score += gain;
     gpOnEat(f, fl);                                            // v7.3 B：每日任务/成就（只读事件 + 记录）
     player.hp = Math.min(player.maxHp, player.hp + 1);
@@ -2213,7 +2245,7 @@ window.DSF = window.DSF || {};
     player.xp = 0; player.need = st.need; player.maxHp = st.hp;
     player.hp = Math.min(player.maxHp, player.hp + Math.round(st.hp * 0.35));
     player.invuln = Math.max(player.invuln, 1.4);
-    player.score += 200;
+    player.score += Math.round(200 * scoreK());                // C 组：生存模式得分 ×1.5（经典 200 不变）
     makePlayerFish();
     const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     const ev = $('evolve');
@@ -2237,6 +2269,9 @@ window.DSF = window.DSF || {};
       toast('👑 海洋食物链顶端！再进化 → 远古形态');
     }
     gpOnEvolve();                                              // v7.3 B：每日任务/成就（进化计数/无伤连击/形态成就）
+    if (player.stage >= 8 && !boss.armed8 && boss.count === 0 && boss.phase === 'idle') {   // C 组：首次进化到 stage≥8 → 60–90s 后深海巨兽来袭
+      boss.armed8 = true; boss.nextT = rand(BOSS.firstDelay[0], BOSS.firstDelay[1]);
+    }
     hudDirty = true;
   }
   let evolveTimer = 0;
@@ -2779,7 +2814,7 @@ window.DSF = window.DSF || {};
   function openChest() {
     if (!chest.active || chest.opened) return;
     chest.opened = true; chest.openT = 0;
-    const sc = Math.round(rand(400, 1200)), xpGain = 1 + (Math.random() < 0.35 ? 1 : 0);   // +分数（400–1200） +1 次进化经验（35% 额外 +1）
+    const sc = Math.round(rand(400, 1200) * scoreK()), xpGain = 1 + (Math.random() < 0.35 ? 1 : 0);   // +分数（400–1200 × 模式得分倍率） +1 次进化经验（35% 额外 +1）
     player.score += sc; player.xp += xpGain;
     floatText('+' + sc, chest.x, chest.y + 1.9, chest.z, 'big');
     floatText('+' + xpGain + ' 经验', chest.x, chest.y + 1.45, chest.z, 'xp');
@@ -2811,11 +2846,14 @@ window.DSF = window.DSF || {};
     }
   }
   function dynSchedule(type, lead) {
+    if (type === 'tide' && boss.phase !== 'idle') { dyn.nextT = rand(3, 6); return false; }   // C 组：与深海巨兽互斥（同时只一个）
     dyn.phase = 'warn'; dyn.type = type;
     dyn.lead = lead === undefined || lead === null ? (type === 'tide' ? DYN_TIDE_LEAD : DYN_WARN_LEAD) : lead; dyn.t = dyn.lead;
     toast(DYN_WARN[type] || '⚠ 异动将至'); audio.warn();
+    return true;
   }
   function dynStart(type) {
+    if (type === 'tide' && boss.phase !== 'idle') return false;   // C 组：深海巨兽在场/预警时不出掠食者潮
     if (dyn.phase === 'active') dynEnd(true);
     dyn.type = type; dyn.phase = 'active'; dyn.t = 0; dyn.dur = rand(DYN_DUR[0], DYN_DUR[1]); dyn.data = null;
     if (type === 'storm') {
@@ -2874,11 +2912,19 @@ window.DSF = window.DSF || {};
       else if (type === 'chest') toast('💎 宝箱沉入沙中');
     }
     dyn.phase = 'idle'; dyn.type = null; dyn.t = 0; dyn.dur = 0; dyn.data = null; dyn.lead = 0;
-    dyn.nextT = rand(DYN_GAP[0], DYN_GAP[1]);
+    dyn.nextT = rand(DYN_GAP[0], DYN_GAP[1]) * modeCfg().dynGapK;   // 生存模式其它事件频率减半（经典 ×1 不变）
   }
-  function dynReset() { dynEnd(true); dyn.nextT = rand(DYN_GAP[0], DYN_GAP[1]); }
+  function dynReset() { dynEnd(true); dyn.nextT = rand(DYN_GAP[0], DYN_GAP[1]) * modeCfg().dynGapK; }
   function updateDynEvents(dt) {
     if (!(game.started && player.alive)) { if (dyn.phase === 'active') dynEnd(true); return; }
+    const _mc = modeCfg();
+    if (_mc.tideEvery) {                                  // C 组·生存模式：每 30s 一次掠食者潮（与巨兽互斥，占用则 3s 后再来）
+      game.modeTideT -= dt;
+      if (game.modeTideT <= 0) {
+        if (dyn.phase === 'idle' && boss.phase === 'idle') { dynStart('tide'); game.modeTideT = _mc.tideEvery; }
+        else game.modeTideT = 3;
+      }
+    }
     if (dyn.phase === 'active') {
       dyn.t += dt;
       if (dyn.type === 'chest') updateChest(dt);
@@ -2888,7 +2934,197 @@ window.DSF = window.DSF || {};
     if (dyn.phase === 'warn') { dyn.t -= dt; if (dyn.t <= 0) dynStart(dyn.type); return; }
     if (game.eventT > 1e8) return;                        // 兼容：既有自动化静默事件（eventT=1e9）→ 不自动排程
     dyn.nextT -= dt;
-    if (dyn.nextT <= 0) dynSchedule(DYN_TYPES[Math.floor(Math.random() * DYN_TYPES.length)]);
+    if (dyn.nextT <= 0) {
+      let ty = DYN_TYPES[Math.floor(Math.random() * DYN_TYPES.length)];
+      if (ty === 'tide' && boss.phase !== 'idle') ty = Math.random() < 0.5 ? 'storm' : (Math.random() < 0.5 ? 'current' : 'chest');   // 巨兽在场 → 改抽其它事件
+      dynSchedule(ty);
+    }
+  }
+
+  // ---------- C 组（gp3）·深海巨兽（首领事件）：预警 3s → 出现 45s → 冲刺撞击扣血 / 狂暴·巨力吞杀 → 奖励 / 自行离去 ----------
+  //  与掠食者潮互斥（同时只一个）；每局至多 2 次；首次进化到 stage≥8 后 60–90s 触发，否则随机 90–150s 一次；不改任何既有数值。
+  let bossQuakeTimer = 0;
+  function bossBusy() { return boss.phase !== 'idle'; }
+  function bossReset() {
+    if (boss.f) { try { fishSys.remove(boss.f); } catch (e) { /* ignore */ } }
+    if (boss.glow) { if (boss.glow.parent) boss.glow.parent.remove(boss.glow); if (boss.glow.material) boss.glow.material.dispose(); }
+    boss.phase = 'idle'; boss.kind = null; boss.name = ''; boss.t = 0; boss.lead = 0; boss.nextT = rand(BOSS.randDelay[0], BOSS.randDelay[1]);
+    boss.count = 0; boss.armed8 = false; boss.hp = 0; boss.maxHp = 0; boss.life = 0; boss.f = null; boss.glow = null;
+    boss.charge = 'none'; boss.chargeT = 0; boss.chargeCd = 0; boss.dashHitCd = 0; boss.hitCd = 0; boss.flashT = 0; boss.lastKill = null; boss.lastLeave = null;
+    syncBossHud();
+  }
+  function bossSchedule(lead) {
+    if (boss.phase !== 'idle' || boss.count >= BOSS.maxPerRun) return false;
+    if (dyn.phase !== 'idle' && dyn.type === 'tide') { boss.nextT = Math.max(boss.nextT, 3); return false; }   // 掠食者潮期间不刷巨兽（互斥）
+    boss.phase = 'warn'; boss.lead = lead === undefined || lead === null ? BOSS.warnLead : Math.max(0, lead); boss.t = boss.lead; boss.kind = null; boss.name = '';
+    toast('⚠ ' + (boss.lead >= 1 ? Math.ceil(boss.lead) + ' 秒后：' : '') + '深海巨兽正在逼近…');
+    audio.warn();
+    syncBossHud(); hudDirty = true;
+    return true;
+  }
+  function bossSpawn() {
+    if (boss.phase !== 'warn') return false;
+    const def = BOSS_KINDS[Math.floor(Math.random() * BOSS_KINDS.length)];
+    const sp = fishSys.SPECIES[def.kind];
+    const scale = def.base * BOSS.scaleK / sp.len;
+    const ang = rand(0, TAU), dist = rand(17, 24);
+    let x = clamp(player.x + Math.cos(ang) * dist, -WORLD.halfW + 6, WORLD.halfW - 6);
+    let z = clamp(player.z + Math.sin(ang) * dist, -WORLD.halfD + 6, WORLD.halfD - 6);
+    const y = clamp(player.y + rand(-2, 2), env.seabedY(x, z) + 5, WORLD.yMax - 3);
+    const q = dynPushOutSolids(x, z, y, 6);
+    x = q.x; z = q.z;
+    const f = fishSys.spawn(def.kind, { x: x, y: y, z: z, dir: player.x >= x ? 1 : -1, scale: scale });
+    if (!f) { boss.phase = 'idle'; boss.nextT = 3; return false; }
+    f._boss = true; f._bossName = def.name; f._spd = f.baseSpeed; f._chasing = false; f._restT = 0; f._hunt = null; f._npcThreat = null; f._alerted = false;
+    f.wobA = 0.12; f.wobZ = 0.12; f.catchR = f.len * scale * 0.5; f._dirCd = 0;
+    for (const m of (f.parts.mats || [])) {                    // 暗色变体（每条鱼材质独立）+ 微光
+      if (m.color) m.color.multiplyScalar(0.58);
+      if (m.emissive) { m.emissive.setHex(0x2a1640); m.emissiveIntensity = 0.22; if (m.userData) { m.userData.baseHex = 0x2a1640; m.userData.baseEm = 0.22; } }
+    }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: evoTex, color: 0x9a6bff, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(f.len * scale * 1.5); glow.renderOrder = 14;
+    f.root.add(glow);
+    boss.f = f; boss.glow = glow; boss.kind = def.kind; boss.name = def.name;
+    boss.maxHp = boss.hp = Math.floor(rand(BOSS.hpRange[0], BOSS.hpRange[1] + 1));   // 6–10 点
+    boss.life = BOSS.life; boss.t = boss.life; boss.phase = 'active'; boss.count += 1;
+    boss.charge = 'none'; boss.chargeT = 0; boss.chargeCd = rand(4.5, 7.0); boss.dashHitCd = 0; boss.hitCd = 0; boss.flashT = 0;
+    if (boss.count >= BOSS.maxPerRun) boss.nextT = 1e9;
+    toast('🌊 ' + def.name + ' 出现了！冲刺撞击它，或在狂暴/巨力下吞掉它');
+    audio.shark();
+    env.bubbleBurst(f.x, f.y, f.z, 30);
+    syncBossHud(); hudDirty = true;
+    return true;
+  }
+  function bossDespawn(quiet, reason) {
+    const wasActive = boss.phase === 'active';
+    if (boss.f) { try { fishSys.remove(boss.f); } catch (e) { /* ignore */ } }
+    if (boss.glow) { if (boss.glow.parent) boss.glow.parent.remove(boss.glow); if (boss.glow.material) boss.glow.material.dispose(); }
+    boss.f = null; boss.glow = null; boss.phase = 'idle'; boss.kind = null; boss.name = ''; boss.t = 0; boss.lead = 0;
+    boss.charge = 'none'; boss.chargeT = 0; boss.hp = 0; boss.maxHp = 0; boss.life = 0;
+    if (wasActive && reason === 'leave') { boss.lastLeave = { at: +game.time.toFixed(2), by: 'timeout' }; if (!quiet) toast('🌊 深海巨兽离去了'); }
+    if (boss.count < BOSS.maxPerRun) boss.nextT = rand(BOSS.randDelay[0], BOSS.randDelay[1]); else boss.nextT = 1e9;
+    syncBossHud(); hudDirty = true;
+  }
+  function bossKill(reason) {
+    if (boss.phase !== 'active' || !boss.f) return false;
+    const f = boss.f, x = f.x, y = f.y, z = f.z, fl = f.len * f.scale;
+    const scAdd = Math.round(BOSS.rewardScore * scoreK());
+    player.score += scAdd; player.xp += BOSS.rewardXp;
+    if (reason === 'eat') player.eaten += 1;
+    floatText('+' + scAdd, x, y + fl * 0.28, z, 'big');
+    floatText('+' + BOSS.rewardXp + ' 经验', x, y + fl * 0.2, z, 'xp');
+    env.bubbleBurst(x, y, z, 46);
+    evoBurst(x, y, z, 36, true);                               // 金色粒子
+    ringAt(x, y, z, 0xffd166, 6.5);
+    game.shake = 0.2;
+    const scEl = $('scene'); if (scEl) { scEl.classList.remove('boss-quake'); void scEl.offsetWidth; scEl.classList.add('boss-quake'); clearTimeout(bossQuakeTimer); bossQuakeTimer = setTimeout(() => scEl.classList.remove('boss-quake'), 520); }
+    toast('🏆 击杀深海巨兽');
+    audio.jackpot(); audio.hit();
+    boss.lastKill = { reason: reason, score: scAdd, xp: BOSS.rewardXp, kind: boss.kind, name: boss.name, at: +game.time.toFixed(2), fl: +fl.toFixed(2), gold: true, quake: true };
+    if (boss.f) { try { fishSys.remove(boss.f); } catch (e) { /* ignore */ } }
+    if (boss.glow) { if (boss.glow.parent) boss.glow.parent.remove(boss.glow); if (boss.glow.material) boss.glow.material.dispose(); }
+    boss.f = null; boss.glow = null; boss.phase = 'idle'; boss.kind = null; boss.name = ''; boss.t = 0; boss.lead = 0; boss.hp = 0; boss.maxHp = 0; boss.life = 0; boss.charge = 'none'; boss.chargeT = 0;
+    boss.nextT = boss.count < BOSS.maxPerRun ? rand(BOSS.randDelay[0], BOSS.randDelay[1]) : 1e9;
+    syncBossHud(); hudDirty = true;
+    if (player.xp >= player.need) evolve();
+    return true;
+  }
+  function bossHitPlayer(f, fl, d, dx, dy, dz) {
+    if (player.invuln > 0 || !player.alive) return;
+    boss.hitCd = 1.2;
+    if (player.stealth) setStealth(false, '🫥 受到攻击，隐蔽解除');
+    if (player.shieldT > 0) {                                   // 护盾挡一次（与 bitePlayer 同规则）
+      player.shieldT = Math.max(0, player.shieldT - 1.5); player.invuln = 0.9;
+      const dd = d || 1; player.vx = dx / dd * 12; player.vy = dy / dd * 9; player.vz = dz / dd * 12;
+      player.hurtT = 0.22; if (player.f) fishSys.setFlash(player.f, true); ringAt(player.x, player.y, player.z, 0x7ff0ff, 3.5);
+      audio.warn(); floatText('护盾!', player.x, player.y + player.len * 0.35, player.z); hudDirty = true;
+      return;
+    }
+    const dmg = Math.max(6, Math.round(player.maxHp * BOSS.chargeHit));   // 被冲撞：扣 20% 最大生命
+    player.hp -= dmg; player.invuln = 1.1; player.hitFlash = 1.1;
+    gpOnHurt();
+    const dd = d || 1;
+    player.vx = dx / dd * 17; player.vy = dy / dd * 13; player.vz = dz / dd * 17;
+    player.biteKick = Math.max(player.biteKick || 0, 0.8);
+    game.shake = 0.16;
+    const hurt = $('hurt'); hurt.classList.remove('on'); void hurt.offsetWidth; hurt.classList.add('on');
+    audio.hit(); audio.warn();
+    floatText('-' + dmg + '  HP ' + Math.max(0, player.hp), player.x, player.y + player.len * 0.35, player.z, 'red');
+    env.bubbleBurst(player.x, player.y, player.z, 10);
+    hudDirty = true;
+    if (player.hp <= 0) die();
+  }
+  function bossPlaceAhead(dist, side) {                        // 测试/调试：把巨兽放到玩家正前方 dist 米（±x 轴向，同高度；不跳过任何战斗判定）
+    const f = boss.f; if (!f) return null;
+    const x = clamp(player.x + (side === -1 ? -dist : dist), -WORLD.halfW + 6, WORLD.halfW - 6);
+    const z = clamp(player.z, -WORLD.halfD + 6, WORLD.halfD - 6);
+    const y = clamp(player.y, env.seabedY(x, z) + 3, WORLD.yMax - 3);
+    f.x = x; f.z = f.laneZ = z; f.y = f.laneY = y; f._lyPrev = y; f._dirCd = 0;
+    f.dir = player.x >= x ? 1 : -1; f.visYaw = f.dir > 0 ? 0 : Math.PI; f.speed = f.baseSpeed;
+    f.root.position.set(f.x, f.y, f.z);
+    return { x: +f.x.toFixed(2), y: +f.y.toFixed(2), z: +f.z.toFixed(2), dist: +Math.hypot(f.x - player.x, f.y - player.y, f.z - player.z).toFixed(2) };
+  }
+  function updateBoss(dt) {
+    if (!(game.started && player.alive)) { if (boss.phase !== 'idle') bossDespawn(true, 'quiet'); return; }
+    if (boss.phase === 'idle') {
+      if (boss.count >= BOSS.maxPerRun || game.eventT > 1e8) return;   // 兼容：既有自动化静默随机事件（eventT=1e9）→ 巨兽自动排程也暂停（schedule/force 仍可手动触发）
+      boss.nextT -= dt;
+      if (boss.nextT <= 0) bossSchedule();
+      return;
+    }
+    if (boss.phase === 'warn') { boss.t -= dt; if (boss.t <= 0) bossSpawn(); return; }
+    const f = boss.f;
+    if (!f || f.state !== 'swim' || fishSys.list.indexOf(f) < 0) { bossDespawn(true, 'lost'); return; }   // 被外部移除（调试/清场）→ 安静收场
+    const fl = f.len * f.scale, spd = STAGES[player.stage].speed;
+    const dx = f.x - player.x, dy = f.y - player.y, dz = f.z - player.z, d = Math.hypot(dx, dy, dz);
+    if (f._dirCd > 0) f._dirCd -= dt;
+    boss.life -= dt; boss.t = Math.max(0, boss.life);
+    if (boss.dashHitCd > 0) boss.dashHitCd -= dt;
+    if (boss.hitCd > 0) boss.hitCd -= dt;
+    if (boss.flashT > 0) { boss.flashT -= dt; if (boss.flashT <= 0) fishSys.setFlash(f, false); }
+    if (boss.life <= 0) { bossDespawn(false, 'leave'); return; }
+    if (boss.glow) boss.glow.material.opacity = 0.2 + 0.08 * Math.sin(T * 3.1) + (boss.charge === 'warn' ? 0.16 : 0);
+    // 周期性冲撞：warn 1.2s 蓄力预警 → charge 1.1s 高速冲撞 → rest 0.9s → 冷却 6s(±0.8)
+    if (boss.charge === 'none') {
+      boss.chargeCd -= dt;
+      if (boss.chargeCd <= 0 && d < 24) { boss.charge = 'warn'; boss.chargeT = BOSS.chargeWarn; toast('⚠ 深海巨兽蓄力冲撞！快冲刺躲开'); audio.warn(); }
+    } else if (boss.charge === 'warn') {
+      boss.chargeT -= dt; if (boss.chargeT <= 0) { boss.charge = 'charge'; boss.chargeT = BOSS.chargeDur; }
+    } else if (boss.charge === 'charge') {
+      boss.chargeT -= dt; if (boss.chargeT <= 0) { boss.charge = 'rest'; boss.chargeT = 0.9; }
+    } else {
+      boss.chargeT -= dt; if (boss.chargeT <= 0) { boss.charge = 'none'; boss.chargeCd = BOSS.chargeCd + rand(-0.8, 0.8); }
+    }
+    const hx = player.x - f.x;
+    faceDir(f, hx >= 0 ? 1 : -1, hx, 0.7);
+    if (boss.charge === 'charge') {
+      steerLane(f, player.y, player.z, 6.5, 6.0, dt);
+      f.baseSpeed = spd * BOSS.chargeSpeedK; f.dash = 0;
+      if (player.alive && boss.hitCd <= 0 && d < (player.len + fl) * BOSS.chargeRangeK) bossHitPlayer(f, fl, d, dx, dy, dz);
+    } else {
+      steerLane(f, player.y, player.z, 4.2, 4.2, dt);
+      f.baseSpeed = spd * BOSS.speedK * (boss.charge === 'warn' ? 0.55 : 1);   // 略快于玩家巡游 ×1.08，远慢于玩家冲刺 ×2.15
+    }
+    // 玩家冲刺撞击：每次扣 1 点（共 6–10 点）
+    if (player.alive && player.dashT > 0 && boss.dashHitCd <= 0 && d < (player.len + fl) * BOSS.dashRangeK) {
+      boss.dashHitCd = BOSS.dashHitCd; boss.flashT = 0.12; fishSys.setFlash(f, true);
+      boss.hp -= 1; boss.hitCd = Math.max(boss.hitCd, 0.3);
+      floatText('-1', f.x, f.y + fl * 0.32, f.z, 'big');
+      env.bubbleBurst(f.x, f.y, f.z, 10);
+      ringAt(f.x, f.y, f.z, 0xffd166, 3.2);
+      audio.hit();
+      syncBossHud(); hudDirty = true;
+      if (boss.hp <= 0) { bossKill('dash'); return; }
+    }
+    // 狂暴 / 巨力：贴上即吞掉 → 直接击杀
+    if (player.alive && (player.frenzyT > 0 || player.powerT > 0) && d < (player.len + fl) * BOSS.dashRangeK) { bossKill('eat'); return; }
+    // 巨兽身体挡住玩家：非冲撞只推开、不扣血（冲撞期不推 → 让「撞到扣 20%」先于推挤生效；无敌帧/自动化 invuln=1e9 时也不推，避免干扰碰撞类测试）
+    if (player.alive && boss.charge !== 'charge' && player.invuln <= 0 && d > 0.001 && d < (player.len + fl) * 0.40) {
+      const push = (player.len + fl) * 0.40 - d;
+      player.x = clamp(player.x - dx / d * push, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
+      player.z = clamp(player.z - dz / d * push, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
+      if (player.vx * dx + player.vz * dz < 0) { player.vx *= 0.3; player.vz *= 0.3; }
+    }
   }
 
   // ---------- 连吃提示 ----------
@@ -2909,6 +3145,21 @@ window.DSF = window.DSF || {};
     if (!hudTlEl) return;
     const b = Math.round(hudTlEl.offsetTop + hudTlEl.offsetHeight);   // 布局盒（不含入场 translate 动画/transform），--tl-b 不会在面板入场时抖一下
     if (b > 0 && b !== hudTlB) { hudTlB = b; document.documentElement.style.setProperty('--tl-b', b + 'px'); }
+  }
+  // C 组（gp3）：深海巨兽血条（HUD 顶部居中：名字 + 细长条 + 无视对象 pointer-events:none）
+  function syncBossHud() {
+    const el = $('boss-bar'); if (!el) return;
+    const on = !!(boss.phase === 'active' && boss.f);
+    el.classList.toggle('show', on);
+    const hudEl = $('hud'); if (hudEl) hudEl.classList.toggle('has-boss', on);
+    if (on) {
+      const nm = $('boss-name'), hp = $('boss-hp'), fill = $('boss-fill');
+      if (nm) nm.textContent = boss.name || '深海巨兽';
+      if (hp) hp.textContent = boss.hp + ' / ' + boss.maxHp;
+      if (fill) fill.style.width = (clamp(boss.hp / Math.max(1, boss.maxHp), 0, 1) * 100).toFixed(1) + '%';
+      el.classList.toggle('low', boss.hp / Math.max(1, boss.maxHp) <= 0.34);
+      el.classList.toggle('charging', boss.charge === 'warn' || boss.charge === 'charge');
+    } else el.classList.remove('low', 'charging');
   }
   window.addEventListener('resize', syncHudTop);
   if (window.ResizeObserver) { try { new ResizeObserver(syncHudTop).observe(hudTlEl); } catch (e) {} }
@@ -2985,6 +3236,19 @@ window.DSF = window.DSF || {};
     const db = $('btn-dash');
     db.classList.toggle('ready', player.dashCd <= 0 && player.stamina >= DASH_MIN_STAMINA);
     db.style.opacity = player.dashCd > 0 ? String(0.5 + 0.5 * (1 - player.dashCd / 1.8)) : (player.stamina >= DASH_MIN_STAMINA ? '1' : '0.55');
+    // C 组：巨兽血条 + 限时冲刺倒计时胶囊（顶部居中；经典模式不显示计时）
+    syncBossHud();
+    const mt = $('mode-timer');
+    if (mt) {
+      const mc = modeCfg(), show = !!(game.started && mc.timed);
+      mt.classList.toggle('show', show);
+      if (show) {
+        const left = Math.max(0, Math.ceil(mc.timed - game.time));
+        const secEl = $('mode-timer-sec'); if (secEl) secEl.textContent = String(left);
+        mt.classList.toggle('low', left <= 10);
+      }
+      const hudEl = $('hud'); if (hudEl) hudEl.classList.toggle('has-mode-timer', show);
+    }
     syncHudTop();
   }
 
@@ -3020,10 +3284,14 @@ window.DSF = window.DSF || {};
     lbPlayPing();                                              // v7.3：真正开局 → 静默上报 1 次人次（未登录不发；失败不阻断）
     for (const f of fishSys.list.slice()) fishSys.remove(f);
     resetPlayer();
-    clearPickups();                                              // 池化：回收 sprite 不做 dispose
+    clearPickups();
+    game.modeId = MODE.id;                                       // C 组：本局模式开局锁定（经典 / 生存 / 限时冲刺）
+    const _mc = modeCfg();
+    bossReset();
     dynReset();
-    game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 5.0; game.shake = 0;
-    game.safeT = 5.0;                                          // 开局安全期 5s：期间掠食者不主动猎杀（刷鱼照常），第一条掠食者在安全期结束时刷出
+    game.started = true; game.time = 0; game.overT = -1; game.spawnT = 0.1; game.predT = 5.0 / _mc.predK; game.shake = 0;
+    game.safeT = _mc.safe;                                     // 开局安全期：经典 5s；生存模式 2s（期间掠食者不主动猎杀，第一条掠食者在安全期结束时/前刷出）
+    game.modeTideT = _mc.tideEvery; game.timedLeft = _mc.timed;
     game.punch = 0; game.evoZoomT = 0; game.evoZoomBase = null; cam.evoK = 1; game.eventT = rand(11, 15); game.pickupT = 5;
     // v5.9.1：开始页彻底退出渲染与命中（.hidden=display:none!important + inline display:none + aria-hidden），
     // 且 #start 已无 backdrop-filter —— 避免 iOS Safari 遗留合成层把进入游戏后的画面盖黑/糊住
@@ -3043,16 +3311,30 @@ window.DSF = window.DSF || {};
     if (window.__perfT && window.__perfT.gameStart == null) window.__perfT.gameStart = Math.round(performance.now());
   }
   let hintTimer = 0;
-  function showOver() {
+  function showOver(reason) {
     game.started = false;
+    { const mtEl = $('mode-timer'); if (mtEl) mtEl.classList.remove('show', 'low'); const hudEl = $('hud'); if (hudEl) hudEl.classList.remove('has-mode-timer'); }   // C 组：结算立即收起倒计时胶囊（不依赖下一帧 HUD 刷新）
     $('o-eaten').textContent = String(player.eaten);
     $('o-form').textContent = STAGES[player.stage].name;
     $('o-score').textContent = Math.round(player.score).toLocaleString('en-US');
-    if (player.score > game.best) {
-      game.best = Math.round(player.score);
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ best: game.best })); } catch (e) { /* ignore */ }
+    const mc = modeCfg(), timedUp = reason === 'time' && mc.timed > 0;
+    const tEl = $('over-title'), kEl = $('over-kicker');
+    if (tEl) tEl.textContent = timedUp ? '时间到！' : '你被吃掉了…';
+    if (kEl) kEl.textContent = timedUp ? 'TIME UP' : 'GAME OVER';
+    let modeBest;
+    if (game.modeId === 'classic') {                           // 经典：完全沿用旧逻辑（game.best / SAVE_KEY）
+      if (player.score > game.best) {
+        game.best = Math.round(player.score);
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify({ best: game.best })); } catch (e) { /* ignore */ }
+      }
+      modeBest = game.best;
+      if (modeBest > MODE.best.classic) { MODE.best.classic = Math.round(modeBest); saveModeBest(); }
+    } else {                                                   // 生存 / 限时：按模式各记最佳纪录
+      if (player.score > MODE.best[game.modeId]) { MODE.best[game.modeId] = Math.round(player.score); saveModeBest(); }
+      modeBest = MODE.best[game.modeId];
     }
-    $('o-best').textContent = Math.round(game.best).toLocaleString('en-US');
+    $('o-best').textContent = Math.round(modeBest).toLocaleString('en-US');
+    const om = $('o-mode'); if (om) om.textContent = '模式：' + mc.name + ' · 最佳纪录 ' + Math.round(modeBest).toLocaleString('en-US');
     $('over').classList.remove('hidden');
     lbOnGameOver();                                            // v7.3：记本机历史 + 自动 POST 成绩（失败静默，面板显示离线）
     gpOnGameOver();                                            // v7.3 B：成就/每日任务落盘 + 结算时再核一次
@@ -3061,6 +3343,8 @@ window.DSF = window.DSF || {};
   // ---------- 刷鱼节奏 ----------
   function updateSpawner(dt) {
     game.time += dt;
+    const _mc = modeCfg();
+    if (_mc.timed && game.time >= _mc.timed) { game.time = _mc.timed; showOver('time'); return; }   // C 组·限时冲刺：90 秒到点结算（不判死）
     // 离镜头太远的鱼回收，世界不会越积越多
     for (let i = fishSys.list.length - 1; i >= 0; i--) {
       const f = fishSys.list[i];
@@ -3083,7 +3367,7 @@ window.DSF = window.DSF || {};
     }
     game.predT -= dt;
     if (game.predT <= 0 && game.safeT <= 0) {
-      game.predT = rand(4.2, 6.5);               // 原 5.5~8.5s：玩家附近掠食者刷新频次 +~30%
+      game.predT = rand(4.2, 6.5) / _mc.predK;   // 原 5.5~8.5s → 4.2~6.5s；C 组·生存模式再 ÷1.8（刷新频率 ×1.8；经典 ÷1 不变）
       let preds = 0;   // 只数「能猎杀玩家」的掠食者（体长 > 玩家 ×1.02），上限 3 条，避免满屏掠食者
       for (let i = 0; i < fishSys.list.length; i++) {
         const f = fishSys.list[i];
@@ -3214,7 +3498,7 @@ window.DSF = window.DSF || {};
       const dm = dist <= 16 ? Math.max(1, Math.round(dist)) : 0, lk = f === lock;
       if (f._lblDm !== dm || f._lblLk !== lk) {
         f._lblDm = dm; f._lblLk = lk;
-        f._lblName = (lk ? '🎯 ' : '') + (f.sp.zh || f.sp.name) + (dm ? ' ' + dm + 'm' : '');
+        f._lblName = (lk ? '🎯 ' : '') + (f._boss ? (f._bossName || '深海巨兽') : (f.sp.zh || f.sp.name)) + (dm ? ' ' + dm + 'm' : '');
       }
       it.name = f._lblName;
       it.lock = lk; it.big = f.len * sc > player.len * 1.12; it.small = f.len * sc < player.len * 0.9; it.far = dist > 15;
@@ -3273,6 +3557,7 @@ window.DSF = window.DSF || {};
       updateSpawner(dt);
       updateFishAI(dt);
     }
+    updateBoss(dt);                                            // C 组：深海巨兽（预警/出现/冲撞/血条/离去；未开局或死亡时安静收场）
     if (game.overT > 0) { game.overT -= dt; if (game.overT <= 0) showOver(); }
     // 360° 环绕相机：平滑跟随玩家；鱼游动时（3 秒没手动转视角）镜头缓慢绕到鱼尾后方
     {
@@ -4203,6 +4488,26 @@ window.DSF = window.DSF || {};
     document.addEventListener('visibilitychange', () => { if (document.hidden) { gpDailySave(true); gpAchSave(true); } });
   }
 
+  // ---------- C 组（gp3）：开始页模式选择（小 chip；记住上次选择；开局后锁定） ----------
+  function modeUiSync() {
+    const pick = $('mode-pick');
+    if (pick) for (const b of pick.querySelectorAll('.mode-chip')) {
+      const on = b.getAttribute('data-mode') === MODE.id;
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    const de = $('mode-desc'); if (de) de.textContent = (MODES[MODE.id] || MODES.classic).desc;
+  }
+  function setMode(id) {
+    if (!MODES[id] || game.started) return false;              // 只在开始页可选（开局后锁定，避免中途改倍率）
+    MODE.id = id; saveMode(); modeUiSync();
+    return true;
+  }
+  function modeInit() {
+    const pick = $('mode-pick');
+    if (pick) for (const b of pick.querySelectorAll('.mode-chip')) b.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); setMode(b.getAttribute('data-mode')); };
+    modeUiSync();
+  }
+
   // ---------- 事件绑定 ----------
   $('btn-start').onclick = startGame;
   $('btn-again').onclick = startGame;
@@ -4215,6 +4520,7 @@ window.DSF = window.DSF || {};
   updateHUD();
   lbInit();                                                    // v7.3：排行榜/昵称（读 localStorage、绑定按钮、首次弹登记卡、后台拉榜位）
   gpInit();                                                    // v7.3 B：每日任务/成就（读 localStorage、折叠默认、绑定开始页/结算入口）
+  modeInit();                                                  // C 组：开始页模式 chip（经典 / 生存 / 限时冲刺；记住上次选择）
   collectEnvParticles();                                        // 收集海洋雪 / 发光浮游微粒（画质档位裁剪用）
   if (Q_PARAM) applyQuality(Q_PARAM, 'url');                    // ?q=low|medium|high
   else applyQuality(IS_MOBILE ? 'medium' : 'high', 'auto');     // 默认 auto：手机 medium / 桌面 high
@@ -4351,6 +4657,45 @@ window.DSF = window.DSF || {};
       stormFish: () => fishSys.list.filter((f) => f._storm).map((f) => ({ kind: f.kind, x: +f.x.toFixed(2), y: +f.y.toFixed(2), z: +f.z.toFixed(2), fl: +(f.len * f.scale).toFixed(2), a: +f._storm.a.toFixed(3), w: +f._storm.w.toFixed(3), r: +f._storm.r.toFixed(2) })),
       stun: () => fishSys.list.filter((f) => (f._stunT || 0) > 0).map((f) => ({ kind: f.kind, fl: +(f.len * f.scale).toFixed(2), stunT: +f._stunT.toFixed(2), speed: +f.speed.toFixed(2), chasing: !!f._chasing, ai: f.ai })),
       stunT: DASH_STUN_T, stunK: DASH_STUN_K, magnetR: MAGNET_R, inkK: INK_K, curK: CUR_K, curForce: CUR_FORCE,
+    },
+    // C 组（gp3）：深海巨兽（首领事件）与游戏模式（GP-006 / GP-007 自动化验收 + 截图脚本用）
+    boss: {
+      consts: Object.assign({}, BOSS, { kinds: BOSS_KINDS.map((k) => ({ kind: k.kind, name: k.name, base: k.base })) }),
+      state: () => ({
+        phase: boss.phase, kind: boss.kind, name: boss.name, t: +boss.t.toFixed(2), lead: +boss.lead.toFixed(2), nextT: +boss.nextT.toFixed(2),
+        count: boss.count, armed8: !!boss.armed8, hp: boss.hp, maxHp: boss.maxHp, life: +boss.life.toFixed(2),
+        charge: boss.charge, chargeT: +boss.chargeT.toFixed(2), chargeCd: +boss.chargeCd.toFixed(2), dashHitCd: +boss.dashHitCd.toFixed(2), hitCd: +boss.hitCd.toFixed(2),
+        f: boss.f && boss.f.state === 'swim' ? { kind: boss.f.kind, fl: +(boss.f.len * boss.f.scale).toFixed(2), x: +boss.f.x.toFixed(2), y: +boss.f.y.toFixed(2), z: +boss.f.z.toFixed(2),
+          speed: +boss.f.speed.toFixed(2), baseSpeed: +boss.f.baseSpeed.toFixed(2), visYaw: +boss.f.visYaw.toFixed(2) } : null,
+        lastKill: boss.lastKill ? Object.assign({}, boss.lastKill) : null, lastLeave: boss.lastLeave ? Object.assign({}, boss.lastLeave) : null,
+        bar: (() => { const el = $('boss-bar'); if (!el) return null; const r = el.getBoundingClientRect();
+          return { show: el.classList.contains('show'), name: $('boss-name') ? $('boss-name').textContent : '', hpText: $('boss-hp') ? $('boss-hp').textContent : '',
+            fill: $('boss-fill') ? $('boss-fill').style.width : '', charging: el.classList.contains('charging'), low: el.classList.contains('low'),
+            rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)], inView: r.x >= -0.5 && r.y >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5,
+            hasClass: document.getElementById('hud').classList.contains('has-boss') }; })(),
+      }),
+      schedule: (lead) => bossSchedule(lead),
+      force: (lead) => bossSchedule(lead === undefined ? 0.05 : lead),
+      spawnNow: () => { if (boss.phase === 'idle' && boss.count < BOSS.maxPerRun) { if (bossSchedule(0.01)) return bossSpawn(); } return false; },
+      despawn: (quiet) => { bossDespawn(quiet !== false, 'manual'); return boss.phase; },
+      setNextT: (s) => { boss.nextT = s; return boss.nextT; },
+      setLife: (s) => { boss.life = s; boss.t = s; return boss.life; },
+      setChargeCd: (s) => { boss.chargeCd = s; return boss.chargeCd; },
+      setHp: (n) => { if (boss.phase === 'active') { boss.hp = clamp(n, 1, boss.maxHp); syncBossHud(); } return boss.hp; },
+      placeAhead: (dist, side) => bossPlaceAhead(dist, side),
+      place: (x, z, y) => { if (!boss.f) return null; const f = boss.f; f.x = x; f.z = f.laneZ = z; f.y = f.laneY = y === undefined ? player.y : y; f._lyPrev = f.y; f._dirCd = 0;
+        f.dir = player.x >= x ? 1 : -1; f.visYaw = f.dir > 0 ? 0 : Math.PI; f.speed = f.baseSpeed; f.root.position.set(f.x, f.y, f.z); return { x: f.x, y: f.y, z: f.z }; },
+    },
+    mode: {
+      list: () => Object.keys(MODES).map((k) => ({ id: k, name: MODES[k].name, desc: MODES[k].desc, cfg: Object.assign({}, MODES[k]) })),
+      id: () => MODE.id,
+      set: (id) => setMode(id),
+      cfg: () => Object.assign({}, modeCfg()),
+      state: () => ({ id: MODE.id, runId: game.modeId, started: game.started, time: +game.time.toFixed(2), timedLeft: Math.max(0, +(modeCfg().timed - game.time).toFixed(2)),
+        modeTideT: +game.modeTideT.toFixed(2), best: Object.assign({}, MODE.best), gameBest: game.best, saved: gpLsGet(MODE_KEY), savedBest: gpLsGet(MODE_BEST_KEY) }),
+      predGap: () => [4.2 / modeCfg().predK, 6.5 / modeCfg().predK],
+      scoreK: () => scoreK(),
+      timedEnd: () => { if (game.started && modeCfg().timed) showOver('time'); return !game.started; },
     },
     getLock: () => lock, setLock: (f) => { lock = f || null; updateLockInfo(true); },
     ghosts, evoParts, updateLockInfo, spawnDashGhost, evoBurst,
