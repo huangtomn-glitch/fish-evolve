@@ -1845,7 +1845,8 @@ def _probe_eval(case, res):
                 if not ({0, 14} <= mhs):
                     fails.append(f"手机硬质珊瑚直游 stages={sorted(mhs)} 缺 0/14")
                 if mhmp > 0.01 or mhtip > 0.01:
-                    fails.append(f"手机硬质珊瑚直游 maxPen={mhmp} tipPen={mhtip}")
+                    worst = max(mhr, key=lambda x: max(x.get("maxPen", 0), x.get("tipPen", 0)))
+                    fails.append(f"手机硬质珊瑚直游 maxPen={mhmp} tipPen={mhtip} worst={str(worst)[:260]}")
                 mtouch = set(x.get("kind") for x in mhr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
                 if len(mtouch) < 5:
                     fails.append(f"手机硬质珊瑚直游贴面 kinds {len(mtouch)} < 5: {sorted(mtouch)}")
@@ -1921,6 +1922,50 @@ def _probe_eval(case, res):
                 elif r.get("maxTip", 9) > 0.02 or r.get("maxBody", 9) > 0.02:
                     fails.append(f"{nm} lunge 穿透 {r}")
             evs.append(f"{nm}: 沙面基准误差={sd.get('maxDiff')}m; 贴地 {fl.get('total')} 实例悬浮={fl.get('float')}; fuzz {fz.get('points')} 点/{fz.get('frames')} 帧事件={len(fz.get('events') or [])} maxPen={fz.get('maxPen')}；视觉网格 fuzz {vf.get('points')} 点/{vf.get('tri')} 三角事件={len(vf.get('events') or [])}；lunge maxTip={max([r.get('maxTip', 0) for r in lg if not r.get('err')] or [0])} maxBody={max([r.get('maxBody', 0) for r in lg if not r.get('err')] or [0])}")
+        errs = res.get("errors") or []
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1600)
+    if sec == "ground_audit":
+        d = res.get("desktop") or {}
+        m = res.get("mobile") or {}
+        fails = []
+        evs = []
+        for nm, x, need_tot, need_glb, need_fg, need_kelp, need_flora in (("desktop", d, 660, 25, 50, 300, 570), ("mobile", m, 300, 10, 10, 140, 270)):
+            if x.get("boot") is not True:
+                fails.append(nm + " boot timeout")
+            r = x.get("res") or {}
+            if r.get("err"):
+                fails.append(f"{nm} probe err={str(r.get('err'))[:140]}")
+                continue
+            sd = r.get("sand") or {}
+            if sd.get("maxDiff", 9) > 0.005:
+                fails.append(f"{nm} env.seabedY vs 渲染沙面 maxDiff={sd.get('maxDiff')}m > 0.005")
+            if r.get("float", 99) != 0:
+                fails.append(f"{nm} 严格贴地(底部9点 maxGap>0.06m) 悬浮 {r.get('float')}/{r.get('total')} {str(r.get('list'))[:240]}")
+            if r.get("total", 0) < need_tot:
+                fails.append(f"{nm} 审计实例不足 {r.get('total')} < {need_tot}")
+            cats = r.get("summary") or {}
+            glb_n = sum(v.get("n", 0) for k, v in cats.items() if k.startswith("glb:"))
+            fg_n = sum(v.get("n", 0) for k, v in cats.items() if k.startswith("fg:"))
+            fl_n = sum(v.get("n", 0) for k, v in cats.items() if k.startswith("flora:"))
+            kelp_n = sum(v.get("n", 0) for k, v in cats.items() if k.endswith("kelp"))
+            coral_kinds = set(k.split("coral.")[1] for k in cats if "coral." in k)
+            if glb_n < need_glb: fails.append(f"{nm} glb 珊瑚实例 {glb_n} < {need_glb}")
+            if fg_n < need_fg: fails.append(f"{nm} v10 前景环带实例 {fg_n} < {need_fg}")
+            if fl_n < need_flora: fails.append(f"{nm} flora 实例 {fl_n} < {need_flora}")
+            if kelp_n < need_kelp: fails.append(f"{nm} 海草/海带实例 {kelp_n} < {need_kelp}")
+            for ck in ("branch", "brain", "table", "fan", "tube", "anemone", "soft"):
+                if ck not in coral_kinds: fails.append(f"{nm} 缺 coral.{ck} 类别")
+            st = r.get("seat") or {}
+            if st.get("maxSink", 0) > 0.6001:
+                fails.append(f"{nm} seat maxSink={st.get('maxSink')} > 0.6")
+            maxg = max([v.get("maxGap", 9) for v in cats.values()] or [9])
+            evs.append(f"{nm}: 实例 {r.get('total')}（glb {glb_n} / fg {fg_n} / flora {fl_n}；kelp {kelp_n}；coral 7 类齐）底部9点 maxGap 最大={maxg}m，悬浮(>0.06)={r.get('float')}；seat 下压 {st.get('adj')}/{st.get('n')} 实例 maxSink={st.get('maxSink')}m overflow={len(st.get('overflow') or [])}")
         errs = res.get("errors") or []
         if errs:
             fails.append("errors=" + str(errs[:2]))

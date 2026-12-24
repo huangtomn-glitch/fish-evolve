@@ -33,6 +33,10 @@ try:
     C6_MESH_JS = open(os.path.join(ROOT, "tools", "c6_mesh_js.js"), encoding="utf-8").read()
 except Exception:
     C6_MESH_JS = None
+try:
+    GROUND_JS = open(os.path.join(ROOT, "tools", "ground_audit_js.js"), encoding="utf-8").read()
+except Exception:
+    GROUND_JS = None
 
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
@@ -2997,7 +3001,40 @@ async def gp_goals(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes}
+# --------------------------------------------------------------------------- v7.4 strict ground audit (WORLD-012)
+# 严格悬浮探针（比 WORLD-009 的 bbox 底中心判定更严）：每个珊瑚/海葵/管海绵/海草实例的底部圆周 9 点
+# （环心 + 8 方位，本地底部环 y<=minY+3% 高度 → 乘以实例世界矩阵，含倾斜/非均匀缩放/rotY）分别对 sandH(x,z)：
+#   maxGap = max(pointY − sand(x,z))；>0.06m 记悬浮。分类 glb 珊瑚 / flora InstancedMesh / v10 前景环带（单列）；
+#   同时返回 zones 摆放期 seatY 统计（adj / maxSink / overflow）。桌面 1280×800 ?q=high + 手机 390×844 ?q=medium。
+
+async def _ground_session(base_index, w, h, q, tag):
+    if not GROUND_JS:
+        return {"boot": False, "res": {"err": "ground_audit_js.js missing"}, "errors": ["missing ground js"]}
+    b = Browser(w, h, tag)
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=" + q)
+        boot = await _wait_boot(b)
+        await asyncio.sleep(0.5)
+        r = await b.ev(GROUND_JS)
+        if not isinstance(r, dict):
+            r = {"err": str(r)[:400]}
+        return {"boot": boot, "res": r, "errors": _errs(b)}
+    finally:
+        await b.close()
+
+
+async def ground_audit(base_index, root_url):
+    out = {"probe": "ground_audit", "errors": []}
+    d = await _ground_session(base_index, 1280, 800, "high", "ground-desk")
+    m = await _ground_session(base_index, 390, 844, "medium", "ground-mob")
+    out["desktop"] = d
+    out["mobile"] = m
+    out["errors"] = (d.get("errors") or []) + ["[mobile] " + e for e in (m.get("errors") or [])]
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit}
 
 
 async def _run(name, base_index, root_url):

@@ -79,6 +79,7 @@
       wreckFallback: ENVGLB.wreckFallback, tier: ENVGLB.tier, shadows: Object.assign({}, ENVGLB.shadows), err: ENVGLB.err,
       base: ENVGLB.base, lite: ENVGLB.lite, fallback: ENVGLB.fallback, dir: Object.assign({}, ENVGLB.dir),
       foreground: ENVGLB.foreground ? Object.assign({}, ENVGLB.foreground) : null,
+      seat: ENVGLB.seat ? { n: ENVGLB.seat.n, adj: ENVGLB.seat.adj, maxSink: ENVGLB.seat.maxSink, overflow: ENVGLB.seat.overflow.slice(0, 8) } : null,
     }),
   };
 
@@ -211,17 +212,74 @@
     if (sandMeshRef) env.seabedY = sandH;
     env.sandY = sandH; window.__sandY = sandH;
     const sb = (x, z) => env.seabedY(x, z);
+    // ============================================================ v7.4 严格贴地座位（WORLD-012）
+    //   c4 只比「包围盒底中心 vs 沙面」，斜坡/起伏处中心贴地但一侧翘起的实例漏检（桌面 106/670、手机 48/312 实测）。
+    //   这里与 tests 严格探针同一口径：取几何底部环（本地 y<=minY+3%高度 的顶点）的环心+8 方位圆周 = 9 个本地采样点，
+    //   乘以实例世界矩阵（含倾斜/非均匀缩放/rotY），maxGap = max(pointY − sandH(x,z))。
+    //   摆放时把 y 下压 maxGap + 0.02m（斜坡高侧对齐沙面、低侧略嵌入）；最多下压 0.6m，超出记 overflow（疑似位置错）。
+    const SEAT_MARGIN = 0.02, SEAT_MAX_SINK = 0.6;
+    ENVGLB.seat = { n: 0, adj: 0, maxSink: 0, overflow: [] };
+    const seatRingCache = new Map();
+    function ringOfFlat(flat) {
+      const n = flat.length / 3 | 0;
+      let y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i < n; i++) { const y = flat[i * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const yb = y0 + Math.max(0.012, 0.03 * (y1 - y0));
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let i = 0; i < n; i++) {
+        if (flat[i * 3 + 1] > yb) continue;
+        const x = flat[i * 3], z = flat[i * 3 + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      let R = 0;
+      for (let i = 0; i < n; i++) {
+        if (flat[i * 3 + 1] > yb) continue;
+        const d = Math.hypot(flat[i * 3] - cx, flat[i * 3 + 2] - cz); if (d > R) R = d;
+      }
+      return { cx: cx, y0: y0, cz: cz, R: R };
+    }
+    function seatRingGeo(geo) {
+      let r = seatRingCache.get(geo);
+      if (r) return r;
+      const pa = geo.attributes.position, n = pa.count, flat = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { flat[i * 3] = pa.getX(i); flat[i * 3 + 1] = pa.getY(i); flat[i * 3 + 2] = pa.getZ(i); }
+      r = ringOfFlat(flat); seatRingCache.set(geo, r);
+      return r;
+    }
+    function seatMaxGap(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order) {
+      E.set(tx, rotY, tz, order || 'YXZ'); Q.setFromEuler(E);
+      M.compose(V.set(x, y, z), Q, SC.set(sx, sy, sz));
+      let mg = -1e9;
+      for (let k = 0; k < 9; k++) {
+        const a = (k - 1) * Math.PI / 4;
+        V.set(ring.cx + (k ? Math.cos(a) * ring.R : 0), ring.y0, ring.cz + (k ? Math.sin(a) * ring.R : 0)).applyMatrix4(M);
+        const g = V.y - sb(V.x, V.z); if (g > mg) mg = g;
+      }
+      return mg;
+    }
+    function seatY(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order) {
+      const g = seatMaxGap(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order), need = g + SEAT_MARGIN;
+      ENVGLB.seat.n++;
+      if (need <= 0) return y;
+      let dy = need, over = false;
+      if (dy > SEAT_MAX_SINK) { dy = SEAT_MAX_SINK; over = true; }
+      ENVGLB.seat.adj++; if (dy > ENVGLB.seat.maxSink) ENVGLB.seat.maxSink = +dy.toFixed(3);
+      if (over) ENVGLB.seat.overflow.push({ x: +(+x).toFixed(1), z: +(+z).toFixed(1), gap: +g.toFixed(3), max: SEAT_MAX_SINK });
+      return y - dy;
+    }
     const CELL = 96;
     const buckets = new Map();
     let curZone = 0;   // 当前正在布置的分区编号（进 bucket key + userData，用于按区裁剪）
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), SC = new THREE.Vector3();
 
     // 按 (品种, 区块) 收集实例：每个区块一个 InstancedMesh，可被视锥剔除（大图不卡）
-    function push(key, geo, mat, x, y, z, sx, sy, sz, rotY, tiltX, tiltZ, tint) {
+    function push(key, geo, mat, x, y, z, sx, sy, sz, rotY, tiltX, tiltZ, tint, tag) {
       const k = curZone + '|' + key + '|' + Math.floor((x + HW) / CELL) + ',' + Math.floor((z + HD) / CELL);
       let b = buckets.get(k);
       if (!b) { b = { geo, mat, items: [] }; buckets.set(k, b); }
-      const item = [x, y, z, sx, sy, sz, rotY, tiltX, tiltZ, tint || 0xffffff];
+      const item = [x, y, z, sx, sy, sz, rotY, tiltX, tiltZ, tint || 0xffffff];   // [10]=hidden, [11]=tag（'fg'=v10 前景环带，仅审计分类，不参与渲染判定）
+      if (tag) item[11] = tag;
       b.items.push(item);
       return item;
     }
@@ -300,7 +358,7 @@
       if (sc >= 1.6 && !o.noSolid) { const so = { x: x, z: z, r: Math.max(sx, sz) * (sc < 2.4 ? 0.80 : 0.96), top: y + sc * sy * 0.98 }; solids.push(so); procRocks[procRocks.length - 1].solid = so; }   // 占位半径（保持既有布局判定）；最终碰撞在全部布置完成后统一重建为全高保守圆柱（c5）
       return y;
     }
-    function addKelpCluster(cx, cz, n, hMin, hMax) {
+    function addKelpCluster(cx, cz, n, hMin, hMax, tag) {
       const gs = F.geo.kelp;
       flora.kelp.push({ x: cx, z: cz, r: 1.6 });
       for (let i = 0; i < n; i++) {
@@ -309,7 +367,9 @@
         const h = rr(hMin, hMax), w = h * 0.40;
         const v = Math.floor(rng() * gs.length) % gs.length;
         const tint = [0xffffff, 0xe2eccf, 0xd2e0b6, 0xcfd9a8][Math.floor(rng() * 4)];
-        push('kelp' + v, gs[v], F.mat.kelp, x, sb(x, z) - 0.25, z, w, h, w, rng() * 6.28, rr(-0.16, 0.16), rr(-0.16, 0.16), tint);
+        const rotY = rng() * 6.28, tx = rr(-0.16, 0.16), tz = rr(-0.16, 0.16);   // rng 顺序与旧版一致：rotY→tiltX→tiltZ
+        const y = seatY(seatRingGeo(gs[v]), x, sb(x, z) - 0.25, z, w, h, w, rotY, tx, tz);
+        push('kelp' + v, gs[v], F.mat.kelp, x, y, z, w, h, w, rotY, tx, tz, tint, tag);
       }
     }
     const CORAL_KINDS = ['branch', 'brain', 'table', 'fan', 'tube', 'anemone', 'soft'];
@@ -318,14 +378,16 @@
       0xff7ab8, 0xffa05a, 0xc28cff, 0xffe066, 0xff7060, 0xffa8cc, 0x8a9cff, 0xf58ce0,
       0xffc070, 0xd9b8ff, 0xff8a70, 0xfff08a, 0x9d8cff, 0xffc490, 0x6fe6d2, 0xc2e67a,
     ];
-    function addCoral(x, z, sc, kind, tintHex) {
+    function addCoral(x, z, sc, kind, tintHex, tag) {
       const k = kind || CORAL_KINDS[Math.floor(rng() * CORAL_KINDS.length)];
       const gs = F.geo.coral[k]; if (!gs || !gs.length) return;
       const v = Math.floor(rng() * gs.length) % gs.length;
       const mat = F.mat.coral[k];
       const tint = tintHex || CORAL_TINTS[Math.floor(rng() * CORAL_TINTS.length)];   // v11：原 10 色粉彩（薄荷/浅蓝/白占 40%）→ 16 色紫/橙/粉/黄/红/蓝紫主调
-      push('coral' + k + v, gs[v], mat, x, sb(x, z) - 0.05, z, sc, sc * rr(0.85, 1.25), sc, rng() * 6.28, rr(-0.22, 0.22), rr(-0.22, 0.22), tint);
-      flora.coral.push({ x: x, z: z, r: sc });
+      const sy = sc * rr(0.85, 1.25), rotY = rng() * 6.28, tx = rr(-0.22, 0.22), tz = rr(-0.22, 0.22);   // rng 顺序与旧版一致
+      const y = seatY(seatRingGeo(gs[v]), x, sb(x, z) - 0.05, z, sc, sy, sc, rotY, tx, tz);   // 严格贴地：底部 9 点 maxGap 下压
+      push('coral' + k + v, gs[v], mat, x, y, z, sc, sy, sc, rotY, tx, tz, tint, tag);
+      flora.coral.push({ x: x, z: z, r: sc, fg: tag === 'fg', kind: k });
     }
 
     // ============================================================ 分区
@@ -801,7 +863,7 @@
         }
         if (!p) continue;
         placed.push(p);
-        addCoral(p[0], p[1], MOBILE ? fr(0.9, 1.9) : fr(1.05, 2.35), RING_KINDS[Math.floor(rngF() * RING_KINDS.length)], VIVID[Math.floor(rngF() * VIVID.length)]);
+        addCoral(p[0], p[1], MOBILE ? fr(0.9, 1.9) : fr(1.05, 2.35), RING_KINDS[Math.floor(rngF() * RING_KINDS.length)], VIVID[Math.floor(rngF() * VIVID.length)], 'fg');
       }
       const nFK = MOBILE ? 1 : 4, kelpPlaced = [];
       for (let i = 0; i < nFK; i++) {
@@ -814,7 +876,7 @@
           for (let k = 0; k < kelpPlaced.length; k++) if (Math.hypot(x - kelpPlaced[k][0], z - kelpPlaced[k][1]) < 5) { ok = false; break; }
           if (!ok) continue;
           kelpPlaced.push([x, z]);
-          addKelpCluster(x, z, MOBILE ? 2 : 3, MOBILE ? 3.0 : 3.2, MOBILE ? 5.5 : 6.4);
+          addKelpCluster(x, z, MOBILE ? 2 : 3, MOBILE ? 3.0 : 3.2, MOBILE ? 5.5 : 6.4, 'fg');
           break;
         }
       }
@@ -857,6 +919,7 @@
         M.compose(V.set(it[0], it[1], it[2]), Q, SC.set(it[3], it[4], it[5]));
         mesh.setMatrixAt(i, M);
         col.setHex(it[9]); mesh.setColorAt(i, col);
+        if (it[11] === 'fg') (mesh.userData.fgIdx || (mesh.userData.fgIdx = [])).push(i);   // v10 前景环带实例（严格贴地审计单列）
         // v6.1：flora 硬质珊瑚（branch/brain/table/tube，水平尺度 ≥0.6m）逐实例补全高保守圆柱（世界顶点最大水平半径×1.03，含倾斜/缩放）
         if (cFlat && Math.max(Math.abs(it[3]), Math.abs(it[5])) >= 0.6) {
           let con = null;
@@ -955,16 +1018,31 @@
       });
       return new Float32Array(flat);
     }
+    function flatLocalOf(root) {       // 顶点 → root 本地空间（去掉 root.matrixWorld；供 glb 珊瑚底部环）
+      root.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3(), flat = [];
+      root.traverse(o => {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+        const pa = o.geometry.attributes.position;
+        m.multiplyMatrices(inv, o.matrixWorld);
+        for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(m); flat.push(v.x, v.y, v.z); }
+      });
+      return new Float32Array(flat);
+    }
     function addGlbInstances(kind, gltf) {
       const src = gltf.scene || (gltf.scenes && gltf.scenes[0]);
       if (!src) throw new Error(kind + '.glb: no scene');
       src.updateMatrixWorld(true);
       tuneGlbMaterials(src);
       const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3());
-      // glb 珊瑚礁石（rock_a/rock_b）与 v6.1 硬质珊瑚（staghorn/brain/table）：都量视觉轮廓剖面 → 多层圆柱碰撞
+      // glb 珊瑚（staghorn/brain/seafan/table）与 v6.1 硬质珊瑚（staghorn/brain/table）：都量视觉轮廓剖面 → 多层圆柱碰撞
       const hardCoral = HARD_CORAL_KINDS[kind] === 1;
       let rprof = null;
       if (kind === 'rock_a' || kind === 'rock_b' || hardCoral) { try { rprof = rockProfile(flatFromSrc(src)); } catch (e) { rprof = null; } }
+      // v7.4 严格贴地：src 根空间（= wrap 本地空间）的底部环 → 每实例 9 点 maxGap 下压（含 tilt/scale）；rock_a/rock_b 不在本审计范围
+      const glbIsCoral = !(kind === 'rock_a' || kind === 'rock_b');
+      let glbSeatRing = null;
+      if (glbIsCoral) { try { glbSeatRing = ringOfFlat(flatLocalOf(src)); } catch (e) { glbSeatRing = null; } }
       const items = glbPlan.filter(p => p.kind === kind);
       for (let i = 0; i < items.length; i++) {
         const p = items[i];
@@ -974,7 +1052,9 @@
         wrap.name = 'envglb_' + kind + '_' + p.zone + '_' + i;
         // 贴地：按包围盒底部对齐沙面（y=seabedY - box.min.y*sc），再略压入沙面（抵消 ±0.07rad 倾斜抬起的边缘）
         const sink = (p.isRock ? 0.06 : 0.035) * p.sc;
-        wrap.position.set(p.x, p.y - box.min.y * p.sc - sink, p.z);
+        let wy = p.y - box.min.y * p.sc - sink;
+        if (glbSeatRing && !p.isRock) wy = seatY(glbSeatRing, p.x, wy, p.z, p.sc, p.sc, p.sc, p.rotY, p.tiltX, p.tiltZ, 'XYZ');   // wrap.rotation 默认 XYZ 序
+        wrap.position.set(p.x, wy, p.z);
         wrap.rotation.set(p.tiltX, p.rotY, p.tiltZ);
         wrap.scale.setScalar(p.sc);
         wrap.userData.envGlb = kind; wrap.userData.zone = p.zone;

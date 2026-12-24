@@ -1523,3 +1523,35 @@ D
 - CSS 让位规则依赖 `syncHudTop()` 每 0.1s 更新 `--tl-b`：顶部堆叠出现的首 0.1s 内 `#toast/#hidden-tag/#combo-tag` 可能仍按旧 `--tl-b` 定位（随后自动对齐；探针等待 750ms 后审计）。竖屏让位只作用于 `(max-width:1100px) and (orientation: portrait)`；桌面 >1100px 顶部留白足够、不移动现有 HUD。
 - `#boss-bar` / `#mode-timer` 若与 `#hint` 同时出现（开局 2.6–8s 内）在竖屏会重叠：正常玩法巨兽最早在 60s 后、限时模式 hint 2.6s 即淡出，探针审计时隐藏 hint（与既有 HUD 探针同一约定）；未为此改 hint 逻辑。
 - 未做：巨兽独立叫声/BGM、多阶段狂暴、击杀成就/每日任务（不改 B 组成就/任务池）、云端最佳纪录、手柄适配；`shots2/` 截图不入库。
+
+## v7.4 / fl1：严格贴地修复（珊瑚/海葵/管海绵/海草底部 9 点；WORLD-012）
+
+> 反馈：「好像还有珊瑚悬浮」。v6.4 的 c4 贴地审计只比「世界包围盒底中心 vs 沙面」（0/670、0/312），漏掉了**斜坡/起伏处中心贴地但一侧翘起**的实例。本分支改为每个实例的底部圆周 9 点判定，并在摆放期把 y 按 maxGap 下压（不改玩法/碰撞逻辑/布局顺序）。
+
+### 1) 严格悬浮探针（`tools/ground_audit_js.js`，测试 `tests/probes.py::ground_audit`）
+- **底部 9 点**：取几何本地顶点中 `y <= minY + max(0.012, 3% 高度)` 的底部环 → 环心（xz 包围盒中心）+ 8 方位（每 45°）圆周点（R = 环上顶点到环心最大水平距离）；9 点全部乘实例世界矩阵（含 rotY / ±tilt / 非均匀缩放）；`gap_i = worldY_i − env.seabedY(worldX_i, worldZ_i)`，`maxGap = max(gap_i)`；**maxGap > 0.06m 记悬浮**。
+- 分类单列：`glb:staghorn|brain|seafan|table`（glb 珊瑚，wrap 本地空间底部环）、`flora:coral.*|kelp`（flora InstancedMesh）、`fg:*`（v10 前景环带，`zones.js` 给前景实例打 `tag='fg'` → `mesh.userData.fgIdx`，仅审计分类，不改渲染/碰撞/rng）。
+- 桌面 1280×800 `?q=high`：670 实例（glb 29 / 前景环带 60 / flora 581，含 kelp 339）；手机 390×844 `?q=medium`：312 实例（glb 14 / fg 18 / flora 280，含 kelp 158）。沙面基准自检（射线 vs `env.seabedY`）maxDiff=0。
+- 独立工具入口：`tools/c4_ground.py`（拍特写）、`tests/run_tests.py --only WORLD-012`。
+
+### 2) 修前悬浮清单（maxGap>0.06m）
+| 设备 | 悬浮/总数 | 分类明细（n/float/maxGap） |
+|---|---|---|
+| 桌面 | **106 / 670** | flora: brain 27/22/+0.591、branch 43/17/+0.196、table 20/1/+0.172、fan 37/1/+0.064、tube 32/16/+0.175、anemone 40/15/+0.199、soft 55/14/+0.179、kelp 327/0/−0.195；fg: brain 4/4/+0.317、branch 9/4/+0.204、tube 8/3/+0.105、anemone 8/1/+0.206、soft 11/4/+0.101、table 2/0、fan 6/0、kelp 12/0；glb: table 6/**4**/+0.072、brain/staghorn/seafan 0 |
+| 手机 | **48 / 312** | flora: brain 12/11/+0.448、branch 19/8/+0.166、table 14/2/+0.100、tube 15/9/+0.161、anemone 14/6/+0.176、soft 28/6/+0.193、fan 22/0、kelp 156/0；fg: brain 4/3/+0.364、branch 5/2/+0.114、其余 0；glb: table 2/**1**/+0.087 |
+- 最差 5 例（桌面，全部为 flora 脑珊瑚；中心点都是负值 −0.09~−0.13 → 旧 c4 判定漏检）：(13.78,−23.80) +0.591、(98.37,−29.33) +0.564、(−0.61,2.73) +0.530、(123.22,−30.71) +0.518、(96.41,−51.25) +0.379。手机最差 (18.94,10.61) +0.448、foreground brain (14.85,−15.12) +0.364。
+- 结论：**没有「故意放在大石上」的珊瑚/海葵/管海绵/海草**（全部按沙面摆放，审计也未发现位于石顶的实例）→ 不保留例外，全部修。海草/海带修前就全部 ≤ −0.19m（底部根窄，9 点都在沙下），仍统一走同一套 seatY（0 调整）。
+
+### 3) 修法（`zones.js`，摆放期 seatY；不改 rng 顺序/布局/玩法）
+- 新增 `ringOfFlat()` / `seatRingGeo(geo)` / `seatMaxGap(ring, M)` / `seatY(...)`：与探针同一套「底部环 9 点」；`need = maxGap + 0.02`（余量）；`need > 0` 时把该实例的 y 下压 `min(need, 0.6)`（斜坡高侧对齐沙面、低侧略嵌入）；超过 0.6m 记 `ENVGLB.seat.overflow`（疑似位置错，仅诊断，不阻断）；`ENVGLB.seat = {n, adj, maxSink, overflow}` 经 `DSF.envGlb.info().seat` 暴露。
+- `addCoral`：先按原顺序取 `sy`、`rotY`、`tiltX`、`tiltZ`（rng 调用次序与旧版逐位一致），`seatY(seatRingGeo(gs[v]), x, sb(x,z)−0.05, z, sc, sy, sc, …)` → push 调整后 y。anemone/tube/soft/fan/branch/brain/table 同一路径。v10 前景环带也走 `addCoral`（`tag='fg'`）。
+- `addKelpCluster`：同样用 `seatY`（rotY/tilt 先取，rng 次序不变）；实测全部无需下压。
+- `addGlbInstances`：`flatLocalOf(src)`（src 根空间 = wrap 本地空间）→ `ringOfFlat` 得底部环；每实例按 `wrap.rotation` 的 XYZ 序 compose 矩阵算 9 点 maxGap，`y = p.y − box.min.y·sc − sink − dy`；`rock_a/rock_b` 不在本次范围保持原样。
+- 布局/玩法/碰撞不变：只改实例 y；flora 硬质珊瑚与 glb 硬质珊瑚的保守圆柱仍按同一世界矩阵（新 y）重建（WORLD-008/010 已回归）。`minGap` 最深 −1.36m（桌面 flora brain 在陡坡低侧，属「略嵌入」预期）。
+
+### 4) 修后验证
+- **严格探针**：桌面 **0 / 670**（全局 maxGap 最大 = **−0.009m**，为下压封顶 0.6m 的 1 例 brain，残差仍 <0）、手机 **0 / 312**（maxGap 最大 = −0.020m）；分类：glb / flora / 前景环带全部 0；kelp 0。`seat`：桌面下压 269/670、maxSink 0.600m、overflow 1（(13.78,−23.80) 需 0.611m，封顶后 maxGap −0.009m，非位置错）；手机下压 113/312、maxSink 0.468m、overflow 0。
+- **测试**：`tests/suite.json` 新增 **WORLD-012**（`runner: probe, select {probe: ground_audit, section: ground_audit}, fast: true`）；`run_tests.py::_probe_eval` 新增 `ground_audit` 分支：沙面 maxDiff ≤ 0.005；桌 ≥660 / 手机 ≥300 实例；glb ≥25/10、fg ≥50/10、flora ≥570/270、kelp ≥300/140、coral 7 类齐；maxGap>0.06 悬浮 = 0；seat.maxSink ≤ 0.6；零报错。
+- `tests/run_tests.py --fast` → **42/42 PASS**（见 `tests/report_fast.{md,json}`；零 console/page 报错）。
+- 实拍：`shots2/fl1_ground_desktop.png`（1280×800，前景环带 brain (2,−8) 底部与沙面特写）、`shots2/fl1_ground_mobile.png`（390×844，(14.9,−15.1)）——`tools/c4_ground.py`（低机位 pitch 0.10 / userDist 0.62），两设备零报错。
+- 文件：`zones.js`、`min/zones.js`（terser -c -m 重压）、`tools/ground_audit_js.js`、`tools/c4_ground.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/report*.{md,json}`、`README.md`、`shots2/fl1_ground_*.png`。
