@@ -2072,13 +2072,13 @@ def _probe_eval(case, res):
         fails = []
         evs = []
         # (name, res, need_total, {kind: min_n}, min_zone_kinds)
-        specs = (("desktop", d, 1900,
+        specs = (("desktop", d, 2100,
                   {"env.hard": 45, "env.fan": 14, "env.kelp": 70, "env.grass": 500, "env.fgkelp": 12, "env.anemone": 5, "env.urchin": 4,
-                   "env.starfish": 4, "env.patch": 6, "gw.kelp": 250, "gw.glowcoral": 28, "gw.crystal": 110,
+                   "env.starfish": 4, "env.patch": 6, "env.pebble": 100, "env.shell": 35, "gw.kelp": 250, "gw.glowcoral": 28, "gw.crystal": 110,
                    "rd.coral": 10, "rd.grass": 70, "rd.moss": 10, "zone.flora.kelp": 300}, 17),
-                 ("mobile", m, 960,
-                  {"env.hard": 25, "env.fan": 10, "env.kelp": 35, "env.grass": 250, "env.fgkelp": 8, "gw.kelp": 120, "gw.glowcoral": 18,
-                   "gw.crystal": 60, "rd.coral": 4, "rd.grass": 24, "rd.moss": 6, "zone.flora.kelp": 130}, 15))
+                 ("mobile", m, 1000,
+                  {"env.hard": 25, "env.fan": 10, "env.kelp": 35, "env.grass": 250, "env.fgkelp": 8, "env.pebble": 45, "env.shell": 14,
+                   "gw.kelp": 120, "gw.glowcoral": 18, "gw.crystal": 60, "rd.coral": 4, "rd.grass": 24, "rd.moss": 6, "zone.flora.kelp": 130}, 15))
         for nm, x, need_tot, need_kinds, min_coral_kinds in specs:
             if x.get("boot") is not True:
                 fails.append(nm + " boot timeout")
@@ -2113,7 +2113,7 @@ def _probe_eval(case, res):
                     fails.append(f"{nm} {ck} float={cv.get('float')} rootBad={cv.get('rootBad')}")
             worst = max([v.get("maxGap", 9) for v in cats.values()] or [9])
             anc = r.get("byAnchor") or {}
-            evs.append(f"{nm}: 部件 {r.get('total')}（{len(cats)} 类；env.hard {cats.get('env.hard', {}).get('n')} / env.fan {cats.get('env.fan', {}).get('n')} / hood kelp {cats.get('gw.kelp', {}).get('n')} / 水晶 {cats.get('gw.crystal', {}).get('n')} / rd.coral {cats.get('rd.coral', {}).get('n')} rd.grass {cats.get('rd.grass', {}).get('n')} rd.moss {cats.get('rd.moss', {}).get('n')} / zone.flora.kelp {cats.get('zone.flora.kelp', {}).get('n')}）"
+            evs.append(f"{nm}: 部件 {r.get('total')}（{len(cats)} 类；env.hard {cats.get('env.hard', {}).get('n')} / env.fan {cats.get('env.fan', {}).get('n')} / 石子 {cats.get('env.pebble', {}).get('n')} 贝壳 {cats.get('env.shell', {}).get('n')} / hood kelp {cats.get('gw.kelp', {}).get('n')} / 水晶 {cats.get('gw.crystal', {}).get('n')} / rd.coral {cats.get('rd.coral', {}).get('n')} rd.grass {cats.get('rd.grass', {}).get('n')} rd.moss {cats.get('rd.moss', {}).get('n')} / zone.flora.kelp {cats.get('zone.flora.kelp', {}).get('n')}）"
                       f"底部9点 maxGap 最大={worst}m；悬浮(>0.06)={r.get('float')}；根未插={r.get('rootBad')}；锚定 rockbase/env/gw 悬浮={[anc.get('base', {}).get('float'), anc.get('env', {}).get('float'), anc.get('gw', {}).get('float')]}")
         errs = res.get("errors") or []
         if errs:

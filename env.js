@@ -1418,6 +1418,7 @@ window.DSF = window.DSF || {};
       const pebGeo = rockGeo(1, 3.7, { det: 0, cuts: 4, sy: 0.72 });
       const pebMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.3 });
       const pebMesh = new THREE.InstancedMesh(pebGeo, pebMat, N_PEB);
+      pebMesh.name = 'envPebbles';   // v7.6：探针按名字审计（WORLD-013）
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       const tints = [C(0xffffff), C(0xb9ae98), C(0x9aa4a4), C(0xc4a8a0), C(0x8a8f80)];
       for (let i = 0; i < N_PEB; i++) {
@@ -1428,6 +1429,7 @@ window.DSF = window.DSF || {};
         e.set(hash(i, 104) * 2, hash(i, 105) * TAU, hash(i, 106) * 2);
         q.setFromEuler(e);
         m4.compose(V3(x, y, z), q, V3(s, s * (0.55 + hash(i, 107) * 0.4), s * (0.75 + hash(i, 108) * 0.4)));
+        seatMtxS(pebGeo, m4, 0.04, 0.4, seabedY);   // v7.6 贴沙：旋转的小石子底部 9 点 maxGap 下压（旧版 73/108 悬浮，最大 0.38m）
         pebMesh.setMatrixAt(i, m4);
         pebMesh.setColorAt(i, tints[Math.floor(hash(i, 109) * tints.length)]);
       }
@@ -1440,6 +1442,7 @@ window.DSF = window.DSF || {};
       const shGeo = new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, Math.PI * 0.55);
       const shMat = new THREE.MeshStandardMaterial({ color: 0xe2d6bc, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.45, side: THREE.DoubleSide });
       const shMesh = new THREE.InstancedMesh(shGeo, shMat, N_SH);
+      shMesh.name = 'envShells';   // v7.6：探针按名字审计（WORLD-013）
       const stints = [C(0xe8dcc4), C(0xd8c2aa), C(0xcdb4b8), C(0xbfc4bc)];
       for (let i = 0; i < N_SH; i++) {
         const x = -W - 2 + hash(i, 111) * (2 * W + 4);
@@ -1448,6 +1451,7 @@ window.DSF = window.DSF || {};
         e.set((hash(i, 114) - 0.5) * 0.4, hash(i, 115) * TAU, (hash(i, 116) - 0.5) * 0.4);
         q.setFromEuler(e);
         m4.compose(V3(x, seabedY(x, z) + 0.03, z), q, V3(s, s * 0.42, s * 0.8));
+        seatMtxS(shGeo, m4, 0.04, 0.4, seabedY);    // v7.6 贴沙：贝壳平底旧版离沙 +0.03 且倾斜翘边（12/40 悬浮，最大 0.20m）
         shMesh.setMatrixAt(i, m4);
         shMesh.setColorAt(i, stints[Math.floor(hash(i, 117) * stints.length)]);
       }

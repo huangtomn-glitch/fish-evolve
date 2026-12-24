@@ -256,6 +256,58 @@
         }
         if (ch) p2.needsUpdate = true;
       }
+      // ===== v7.6：env 的小石子 / 贝壳（InstancedMesh，env.js 具名 envPebbles / envShells）按真实沙面 sandH 贴地 =====
+      //   它们不在上面的合并网格 fixList 里（那次逐顶点 delta 对齐只处理非实例化网格）→ 烘焙期对解析 seabedY 贴的石子，
+      //   渲染沙面和解析差 0.1~0.4m 就会整体悬空（桌面实测 73/108 石子、12/40 贝壳，最大 0.38m）。这里逐实例底部 9 点 maxGap 下压。
+      {
+        const ringCache2 = new Map();
+        const ring2 = (pa) => {
+          let r = ringCache2.get(pa); if (r) return r;
+          const n = pa.count; let y0 = 1e9, y1 = -1e9;
+          for (let i = 0; i < n; i++) { const y = pa.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          const yb = y0 + Math.max(0.012, 0.03 * (y1 - y0));
+          let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+          for (let i = 0; i < n; i++) { if (pa.getY(i) > yb) continue; const x = pa.getX(i), z = pa.getZ(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+          const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; let R = 0;
+          for (let i = 0; i < n; i++) { if (pa.getY(i) > yb) continue; const d = Math.hypot(pa.getX(i) - cx, pa.getZ(i) - cz); if (d > R) R = d; }
+          const ys = [y0];
+          for (let k = 1; k < 9; k++) {
+            const a = (k - 1) * Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+            let y = y0, bestDot = -2;
+            for (let i = 0; i < n; i++) {
+              if (pa.getY(i) > yb) continue;
+              const dx = pa.getX(i) - cx, dz = pa.getZ(i) - cz, dl = Math.hypot(dx, dz);
+              if (dl < R * 0.35) continue;
+              const dot = (dx * ca + dz * sa) / (dl || 1);
+              if (dot > bestDot) { bestDot = dot; y = pa.getY(i); }
+            }
+            ys.push(bestDot < 0.5 ? y0 : y);
+          }
+          r = { cx: cx, cz: cz, R: R, ys: ys }; ringCache2.set(pa, r);
+          return r;
+        };
+        const m4 = new THREE.Matrix4(), mm = new THREE.Matrix4(), vv = new THREE.Vector3();
+        scene.traverse(o => {
+          if (!o.isInstancedMesh || !o.count || !(o.name === 'envPebbles' || o.name === 'envShells')) return;
+          o.updateWorldMatrix(true, false);
+          const ring = ring2(o.geometry.attributes.position);
+          let ch = false;
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, m4);
+            if (Math.abs(m4.elements[0]) + Math.abs(m4.elements[5]) + Math.abs(m4.elements[10]) < 0.05) continue;
+            mm.multiplyMatrices(o.matrixWorld, m4);
+            let mg = -1e9;
+            for (let k = 0; k < 9; k++) {
+              const a = (k - 1) * Math.PI / 4;
+              vv.set(ring.cx + (k ? Math.cos(a) * ring.R : 0), ring.ys[k], ring.cz + (k ? Math.sin(a) * ring.R : 0)).applyMatrix4(mm);
+              const g = vv.y - sandH(vv.x, vv.z); if (g > mg) mg = g;
+            }
+            const dy = Math.min(Math.max(0, mg + 0.04), 0.4);
+            if (dy > 1e-3) { m4.elements[13] -= dy; o.setMatrixAt(i, m4); ch = true; }
+          }
+          if (ch) o.instanceMatrix.needsUpdate = true;
+        });
+      }
     })();
     if (sandMeshRef) env.seabedY = sandH;
     env.sandY = sandH; window.__sandY = sandH;

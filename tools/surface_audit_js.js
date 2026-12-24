@@ -192,7 +192,21 @@
     for (let i = 0; i < n; i++) { if (pa.getY(i) > yb) continue; const x = pa.getX(i), z = pa.getZ(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; let R = 0;
     for (let i = 0; i < n; i++) { if (pa.getY(i) > yb) continue; const d = Math.hypot(pa.getX(i) - cx, pa.getZ(i) - cz); if (d > R) R = d; }
-    r = { cx: cx, y0: y0, cz: cz, R: R }; _ringCache.set(pa, r);
+    // 9 点各自的本地 y：环心 y0；8 方位取该方位底部环顶点的真实 y（与合并网格部件同口径）
+    const ys = [y0];
+    for (let k = 1; k < 9; k++) {
+      const a = (k - 1) * Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+      let y = y0, bestDot = -2;
+      for (let i = 0; i < n; i++) {
+        if (pa.getY(i) > yb) continue;
+        const dx = pa.getX(i) - cx, dz = pa.getZ(i) - cz, dl = Math.hypot(dx, dz);
+        if (dl < R * 0.35) continue;
+        const dot = (dx * ca + dz * sa) / (dl || 1);
+        if (dot > bestDot) { bestDot = dot; y = pa.getY(i); }
+      }
+      ys.push(bestDot < 0.5 ? y0 : y);
+    }
+    r = { cx: cx, y0: y0, cz: cz, R: R, ys: ys }; _ringCache.set(pa, r);
     return r;
   }
   const _im = new THREE.Matrix4(), _mw = new THREE.Matrix4(), _iv = new THREE.Vector3();
@@ -211,11 +225,11 @@
       out.worst.push(rec); out.worst.sort((a, b) => b.maxGap - a.maxGap); if (out.worst.length > 30) out.worst.pop();
     }
   }
-  function evalInstM(k, ring, mtx, px, py, pz, extra) {
+  function evalInstM(k, ring, mtx, px, py, pz, extra, dirY) {
     let maxGap = -1e9, minGap = 1e9, cGap = 0, maxGapStone = -1e9;
     for (let k9 = 0; k9 < 9; k9++) {
       const a = (k9 - 1) * Math.PI / 4;
-      _iv.set(ring.cx + (k9 ? Math.cos(a) * ring.R : 0), ring.y0, ring.cz + (k9 ? Math.sin(a) * ring.R : 0)).applyMatrix4(mtx);
+      _iv.set(ring.cx + (k9 ? Math.cos(a) * ring.R : 0), (dirY && ring.ys) ? ring.ys[k9] : ring.y0, ring.cz + (k9 ? Math.sin(a) * ring.R : 0)).applyMatrix4(mtx);
       const y = _iv.y, sand = sb(_iv.x, _iv.z), st = stoneAt(_iv.x, _iv.z, y), sup = Math.max(sand, st);
       const g = y - sup; if (g > maxGap) maxGap = g; if (g < minGap) minGap = g; if (k9 === 0) cGap = y - sand;
       const gs = y - Math.max(sand, st); if (gs > maxGapStone) maxGapStone = gs;
@@ -237,6 +251,19 @@
       if (Math.abs(_im.elements[0]) + Math.abs(_im.elements[5]) + Math.abs(_im.elements[10]) < 0.05) continue;
       _mw.multiplyMatrices(o.matrixWorld, _im);
       evalInstM(kd, ring, _mw, _im.elements[12], _im.elements[14], _im.elements[13], { ud: o.userData && o.userData.zone !== undefined ? o.userData.zone : -1 });
+    }
+  });
+  // env 小石子 / 贝壳（InstancedMesh，env.js 具名 envPebbles / envShells）
+  E.scene.traverse(o => {
+    if (!o.isInstancedMesh || !o.count || !(o.name === 'envPebbles' || o.name === 'envShells')) return;
+    const kd = o.name === 'envPebbles' ? 'env.pebble' : 'env.shell';
+    o.updateWorldMatrix(true, false);
+    const ring = ringOfPa(o.geometry.attributes.position);
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, _im);
+      if (Math.abs(_im.elements[0]) + Math.abs(_im.elements[5]) + Math.abs(_im.elements[10]) < 0.05) continue;
+      _mw.multiplyMatrices(o.matrixWorld, _im);
+      evalInstM(kd, ring, _mw, _im.elements[12], _im.elements[14], _im.elements[13], {}, true);   // 石子/贝壳：逐方位取底部环顶点真实 y（更严）
     }
   });
   // glb 珊瑚非实例化 wrap（envglb_*，兼容路径）

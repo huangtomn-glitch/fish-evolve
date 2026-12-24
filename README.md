@@ -1622,7 +1622,7 @@ D
 - **底部 9 点**（与 WORLD-012 同源但作用在世界顶点上）：底部环 = `y <= minY + max(0.012, 3% 高度)` 的顶点 → 环心 = 环顶点的 xz 包围盒中心、`R` = 环顶点到环心最大水平距离；9 点 = 环心 + 8 方位（每 45°）；每点 `y` = 该方位上底部环顶点的真实 `y`（方位最接近者，dot≥0.5；无则 minY）。
 - **支撑面** `= max(sandH(x,z), 石面)`：`sandH = env.seabedY`（zones 的渲染沙面采样器）；石面取 `E.solids`：zones/glb 多层圆柱 `layers` 的 `y1`（只认 `y1 <= y+0.35` 的覆盖层，避免旁边高石把贴地物遮成「不悬浮」）、env 旧圆柱 `{x,z,r,top}`（硬珊瑚/水晶的 `top` 含 +0.47 余量 → 减掉）、`far` 外海剪影与沉船不作支撑；`on:'cover'`（掩体塔顶附生）放宽石顶容差 2.5m。
 - **判据**：`gap = y − 支撑面`，`maxGap = max(9 点 gap)`；**maxGap > 0.06m 记悬浮**。**根类**（k 含 kelp/grass/fan，或 `rt=1` 的海扇）另要求 **maxGap ≤ −0.045**（根必须插入沙面/石面 ≥0.05m）。
-- 分类 `byKind` 27 类：`env.hard / fan / kelp / grass / fgkelp / anemone / urchin / starfish / patch`、`gw.kelp / glowcoral / crystal`、`rd.coral / grass / moss`、`zone.flora.coral.*`（7 类）、`zone.flora.kelp`、`zone.glb.staghorn/brain/seafan/table`；同时给出 `byAnchor`（env / gw / base=礁石脚）与 `sand` 基准自检（射线 vs `env.seabedY`）。桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium` 两轮。
+- 分类 `byKind` 28 类：`env.hard / fan / kelp / grass / fgkelp / anemone / urchin / starfish / patch`、`env.pebble`（小石子，InstancedMesh `envPebbles` 108）、`env.shell`（贝壳，`envShells` 40）、`gw.kelp / glowcoral / crystal`、`rd.coral / grass / moss`、`zone.flora.coral.*`（7 类）、`zone.flora.kelp`、`zone.glb.staghorn/brain/seafan/table`；同时给出 `byAnchor`（env / gw / base=礁石脚）与 `sand` 基准自检（射线 vs `env.seabedY`）。桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium` 两轮。
 
 ### 2) 修前悬浮清单（桌面 `?q=high`，合并网格 1765 部件；当时探针尚未纳入 zones 实例）
 | 类别（部件数） | 悬浮 | 根未插 | maxGap | 典型位置（x,z / 情况） |
@@ -1631,30 +1631,33 @@ D
 | `env.starfish` 海星（5） | **2** | 0 | +0.107 | (−23.7,−6.1)+0.107、(42.8,−7.1)+0.078 —— 倾斜姿态翘边 |
 | `env.hard` 硬珊瑚（53） | 0 | 0 | +0.059 | 斜坡上临界（未超阈） |
 | `gw.crystal` 水晶碎片（120） | 0 | 0 | +0.051 | 倾斜锥体翘边（未超阈） |
+| `env.pebble` 小石子（108 可见） | **73** | 0 | +0.379 | 旋转的卵石只按解析 seabedY 摆（+s·0.28）→ 渲染沙面若低 0.3~0.4m 就整颗悬空（如 (49.4,−6.7)+0.42、(7.2,−14.5)+0.38） |
+| `env.shell` 贝壳（40） | **12** | 0 | +0.204 | 平底壳离沙 +0.03 再叠 ±0.2rad 倾斜（如 (66.3,−10.1)+0.20） |
 | `rd.coral`（64） | **13** | 0 | **+11.067** | (37.20,−43.53)+10.63、( −104.1,45.9)+11.07（远海剪影椭球上 → 悬在开阔水域半空）、(60.1,−13.1) 中心离沙 1.88（挂在硬珊瑚圆柱顶）、(19.6,−6.8)+0.71、(43.1,−13.4)+0.69 |
 | `rd.grass`（448 片） | **6** | 9 | +1.045 | (57.7,−5.15)+1.00~1.04（珊瑚站上方 5 片悬空海草）、(−83.3,−11.7)+0.83 |
 | `rd.moss` 苔藓片（66） | **24** | 0 | +2.045 | (−92.0,−21.4)+2.05、(−30.2,−22.1)+2.00、(−78.9,−21.8)+1.51、(−83.0,−18.5)+1.27、(−44.9,−9.6)+1.02 … |
-| 合计 | **49** | **32** | | 锚定来源：礁石椭球 115 部件 → 10 浮（max +2.04）；硬珊瑚/水晶圆柱 236 部件 → 29 浮（max +1.26）；**远海剪影 227 部件 → 4 浮（max +11.07）** |
-- 根因：① env 烘焙期只用**解析 seabedY** 摆位（渲染沙面是粗网格插值，与解析差 0.1~0.4m），且海扇本地底边在 +0.05；② `glowWorld` 礁石装饰 §8 把装饰挂在 **`env.solids` 的椭球近似**上 —— 既把 env 硬珊瑚的保守圆柱（top 含 +0.47 余量、半径 ×1.03）当石头，也把 38 个**远海剪影**圆柱当石头；glb 活石顶替槽位后真实轮廓比椭球窄/低/偏 → 挂件悬在水里（最大 11m）。
+| 合计 | **134** | **32** | | 合并网格 49（锚定来源：礁石椭球 115 部件 → 10 浮 max +2.04；硬珊瑚/水晶圆柱 236 部件 → 29 浮 max +1.26；**远海剪影 227 部件 → 4 浮 max +11.07**）+ 实例化小石子 73 + 贝壳 12 |
+- 根因：① env 烘焙期只用**解析 seabedY** 摆位（渲染沙面是粗网格插值，与解析差 0.1~0.4m）——小石子/贝壳是 InstancedMesh，**连 zones 的逐顶点沙面 delta 对齐都不覆盖**，沙面一低就整颗悬空；海扇本地底边在 +0.05；② `glowWorld` 礁石装饰 §8 把装饰挂在 **`env.solids` 的椭球近似**上 —— 既把 env 硬珊瑚的保守圆柱（top 含 +0.47 余量、半径 ×1.03）当石头，也把 38 个**远海剪影**圆柱当石头；glb 活石顶替槽位后真实轮廓比椭球窄/低/偏 → 挂件悬在水里（最大 11m）。
 
 ### 3) 修法（只动装饰摆放/贴地；不改玩法、碰撞、rng 顺序、布局）
 - `env.js` 新增**共享贴沙助手**（首段 IIFE 导出 `DSF._seat`，`addGlowWorld` 复用）：`seatGapRange()`（与探针同一套底部 9 点口径，作用在世界顶点上）/ `seatMtxS(geo, mtx, margin, maxSink, sb)`（按 maxGap+margin 把部件矩阵沿世界 −Y 下压）/ `seatBufS(buf, marginOf, sb)`（海带/海草缓冲按 meta 顶点区间逐叶压顶点 y）。margin：贴面 0.02~0.05、根类 0.06~0.10（海扇/海草根插沙 ≥0.05m）。
 - env 合并网格逐个落座：`addFan`（掩体塔顶附生传 `onCover=true` → 不打 `meta.on='cover'` 的贴沙）、`pushHard`（掩体塔顶装饰跳过）、`coralParts`（海葵基座/海胆/海星/藻斑）、`addBlade`（海带/海草/前景剪影，`seatBufS`）。`glowWorld` 海带/发光珊瑚/水晶改用 `seatMtx`。
 - `glowWorld §8 礁石装饰` 重写：**只在礁石脚沙面 1.22~1.85×r 的环形落点**种珊瑚/海扇/管海绵/海葵/苔藓/海草（`decorateBase`），逐件贴沙；不再装饰硬珊瑚圆柱 / 水晶 / 远海剪影 / 沉船（旧的「石头椭球」不存在）。掩体塔（covers）仍用 buildEnvironment 的顶部附生 + 塔脚海带/海草。
 - `zones.js`：`seatY(..., margin)` 新增余量参数（flora 海扇 `margin=0.07` → 根插沙）；沙面采样器（`buildSandSampler`）在逐顶点 delta 对齐**之后**，对每个带 `geometry.userData.parts` 的合并网格**按真实 `sandH` 再做一次底部 9 点 maxGap 贴地**（`partGap9`，margin 贴面 0.05 / 根类 0.06，`meta.on==='cover'` 跳过）—— 修掉「烘焙期只知解析 seabedY」的残差（修前最大残差来自 R≈1.4m 的大海扇）。
+- `env.js` 小石子（`pebMesh`，具名 `envPebbles`）/ 贝壳（`shMesh`，具名 `envShells`）：烘焙期 `seatMtxS` 逐实例先贴一次；`zones.js` 沙面采样后再按真实 `sandH` 逐实例 9 点 maxGap 下压（`m4.elements[13] -= dy`，margin 0.04，clamp 0.4m）→ 石子/贝壳不再悬空。
 
 ### 4) 修后验证（同一探针）
 | 设备 | 部件 | 悬浮(>0.06) | 根未插 | maxGap 最大 | 说明 |
 |---|---|---|---|---|---|
-| 桌面 1280×800 `?q=high` | **1972** | **0** | **0** | **−0.009m**（`zone.flora.coral.brain`） | env 760 / gw 427 / rd（礁石脚）115 / zones 670（= WORLD-012 的 670：flora 641 + glb 29）|
-| 手机 390×844 `?q=medium` | **1006** | **0** | **0** | **−0.020m** | env 424 / gw 227 / rd 43 / zones 312（= WORLD-012 的 312）|
-- 分类抽样（桌面 部件/悬浮）：`env.hard` 53/0、`env.fan` 16/0（maxGap −0.06）、`env.kelp` 83/0、`env.grass` 569/0、`env.fgkelp` 14/0、`env.anemone` 7/0、`env.urchin` 5/0、`env.starfish` 5/0、`env.patch` 8/0、`gw.kelp` 275/0、`gw.glowcoral` 32/0、`gw.crystal` 120/0、`rd.coral` 14/0、`rd.grass` 88/0、`rd.moss` 13/0、`zone.flora.coral.*` 302/0、`zone.flora.kelp` 339/0、`zone.glb.*` 29/0；根类（kelp/grass/fan/fgkelp）全部 ≤ −0.06m（`env.fan` −0.06、`rd.grass` −0.063、`env.grass` −0.060、`gw.kelp` −0.194、`zone.flora.kelp` −0.195）。
-- `tests/suite.json` 新增 **WORLD-013**（`runner: probe, select {probe: surface_audit, section: surface_audit}, fast: true`）；`run_tests.py::_probe_eval` 新增 `surface_audit` 分支：沙面 maxDiff ≤ 0.005；桌 ≥1900 / 手机 ≥960 部件；27 类最小数（env.hard≥45、env.fan≥14、env.kelp≥70、env.grass≥500、env.fgkelp≥12、gw.kelp≥250、gw.glowcoral≥28、gw.crystal≥110、rd.coral≥10、rd.grass≥70、rd.moss≥10、zone.flora.kelp≥300 …）+ `zone.flora.coral` 7 类齐 + `zone.glb` 4 类；悬浮 = 0、根未插 = 0、逐类 float/rootBad = 0；零报错。探针自带用例 ≈ 6.7s（桌面+手机两轮）。
+| 桌面 1280×800 `?q=high` | **2120** | **0** | **0** | **−0.009m**（`zone.flora.coral.brain`） | env 合并网格 760 + 石子 108 + 贝壳 40 / gw 427 / rd（礁石脚）115 / zones 670（= WORLD-012 的 670：flora 641 + glb 29）|
+| 手机 390×844 `?q=medium` | **1078** | **0** | **0** | **+0.024m**（`env.pebble` 最差一颗；仍 <0.06） | env 424 + 石子 54 + 贝壳 18 / gw 227 / rd 43 / zones 312（= WORLD-012 的 312）|
+- 分类抽样（桌面 部件/悬浮）：`env.hard` 53/0、`env.fan` 16/0（maxGap −0.06）、`env.kelp` 83/0、`env.grass` 569/0、`env.fgkelp` 14/0、`env.anemone` 7/0、`env.urchin` 5/0、`env.starfish` 5/0、`env.patch` 8/0、`env.pebble` 108/0（maxGap −0.021）、`env.shell` 40/0（−0.039）、`gw.kelp` 275/0、`gw.glowcoral` 32/0、`gw.crystal` 120/0、`rd.coral` 14/0、`rd.grass` 88/0、`rd.moss` 13/0、`zone.flora.coral.*` 302/0、`zone.flora.kelp` 339/0、`zone.glb.*` 29/0；根类（kelp/grass/fan/fgkelp）全部 ≤ −0.06m（`env.fan` −0.06、`rd.grass` −0.063、`env.grass` −0.060、`gw.kelp` −0.194、`zone.flora.kelp` −0.195）。
+- `tests/suite.json` 新增 **WORLD-013**（`runner: probe, select {probe: surface_audit, section: surface_audit}, fast: true`）；`run_tests.py::_probe_eval` 新增 `surface_audit` 分支：沙面 maxDiff ≤ 0.005；桌 ≥2100 / 手机 ≥1000 部件；28 类最小数（env.hard≥45、env.fan≥14、env.kelp≥70、env.grass≥500、env.fgkelp≥12、env.pebble≥100、env.shell≥35、gw.kelp≥250、gw.glowcoral≥28、gw.crystal≥110、rd.coral≥10、rd.grass≥70、rd.moss≥10、zone.flora.kelp≥300 …）+ `zone.flora.coral` 7 类齐 + `zone.glb` 4 类；悬浮 = 0、根未插 = 0、逐类 float/rootBad = 0；零报错。探针自带用例 ≈ 6.7s（桌面+手机两轮）。
 - `python3 tests/run_tests.py --fast` → **46/46 PASS**（`--fast` = 45 条原用例 + WORLD-013；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；1636.9s；零 console/page 报错）。
 - 实拍（`tools/fl2_shots.py`，同机位 before/after，3 处旧悬浮最明显位置：开阔水域 10.6m 悬空珊瑚 (37.2,−43.5)、礁石旁 2.0m 悬空苔藓片 (−30.2,−22.1)、珊瑚站上方 1.0m 悬空海草 (57.7,−5.2)）：`shots2/fl2_before.png` / `shots2/fl2_after.png`（各 3 格拼图）+ 单张 `fl2_{before,after}_{1,2,3}.png` + `fl2_shots_report.json`（机位夹角 ≤16°、零报错）；`shots2/` 不入库。
 
 ### 5) 诚实评价与限制
-- **行为变化**：硬珊瑚站 / 水晶 / 远海剪影上不再挂 `glowWorld` 装饰（它们的「石面」原本是虚构椭球）；改为 20 块核心礁石的**礁石脚**装饰（珊瑚/海扇/管海绵/海葵/苔藓/海草，桌面 115 / 手机 43 部件）。视觉上「石上附生」变少、「石脚丛生」变多；掩体塔顶附生（buildEnvironment）不动。
+- **行为变化**：硬珊瑚站 / 水晶 / 远海剪影上不再挂 `glowWorld` 装饰（它们的「石面」原本是虚构椭球）；改为 20 块核心礁石的**礁脚**装饰（珊瑚/海扇/管海绵/海葵/苔藓/海草，桌面 115 / 手机 43 部件）。视觉上「石上附生」变少、「石脚丛生」变多；掩体塔顶附生（buildEnvironment）不动。小石子/贝壳位置略下移（贴沙，最多 0.4m）。
 - **探针口径**：石面取保守圆柱（`layers` 的 y1 / 旧圆柱 top−0.47），落在保守圆柱内且低于其顶的部件算「已嵌入/贴石」——比真实网格宽松（不会误报悬浮，但可能漏报「贴在保守圆柱边上、实际离网格 0.1~0.3m」的贴石装饰）；沙面口径与 WORLD-012 完全一致（严格）。根类「插沙 ≥0.05m」为本分支新增判据（只对 kelp/grass/fan 生效）。
 - **手机修前**未单独测（探针与修复同批提交）；桌面修前 49 悬浮 / 32 根未插为实测。
 - 未改：玩法数值、碰撞（`E.solids` 数量/字段不变）、rng 顺序、zones 布局、glb 资产。**回退模式 `?envglb=0` 不在本审计范围**（旧低模岩石）：探针以 env 圆柱 `top` 判石面，回退模式的掩体塔顶石帽 / 塔顶海扇（叠在石帽上，石帽不在 `solids` 里）会被判「悬浮」（实测 14 件：env.rock 8、env.fan 6），属探针支撑模型在回退模式的盲区，不影响默认 glb 模式；WORLD-013 与 WORLD-012 一样只跑默认模式。
