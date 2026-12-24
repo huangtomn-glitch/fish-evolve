@@ -135,3 +135,16 @@ tests/
 - `lb_mock.py`：`post/get` 按归一化昵称归并（与线上同口径，含 `reason/note/renamed`）；`merge_names=False` 为旧后端模式（供 LB-005 用）。
 - `probes.py::lb_ui` 增加 `merge` 段（`LB_MERGE_JS`，桌面 + 手机各一次全新 profile）；`run_tests.py` 增加 `_lb_merge_eval` 与 `_probe_eval` 的 `lb_merge` 分支。
 - `python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s）；`python3 tests/run_tests.py --fast` 连跑 4 次均 **45/46**（LB-001..005 / PL-001 / STATIC 16/16 每次全 PASS；唯一 FAIL 为无关既有抖动 WORLD-009 / GP-008 / WORLD-011 轮换，均单独复跑 PASS；详见 `report_fast.{md,json}` 与 README）。
+### cam2（v7.5 / 鱼头第一人称 + 拖拽降敏）
+
+```
+  suite.json           85 条用例定义（--fast 46 条；新增 GP-009 cam2 相机降敏 + 第一人称，桌面 1280×800 + 手机 390×844）
+  run_tests.py         新增 _gp_eval_cam（GP-009；probe: gp_cam）
+  probes.py            新增 gp_cam 探针（读 tools/cam2_probe_js.js；桌面 ?q=high + 手机 ?q=medium 各一轮）
+  ../tools/cam2_probe_js.js   GP-009 探针脚本：拖拽 200px 灵敏度 / 40px 冲激阻尼 / 60 帧抖动二阶差 / 1s↺ 跟头比 /
+                             视角循环（按钮/C/V）/ follow→fp 与 fp→orbit 过渡采样 / 第一人称几何（鱼头/朝向/FOV/隐藏自身/准星）/
+                             环视 pan/tilt + 回中 + 限位 / 贴 4 块大石逐帧不穿石 + camFinalGuard 每帧 / HUD 重叠
+  ../tools/cam2_shots.py     实拍：shots2/cam2_{follow,fp}_{desktop,mobile}.png + shots2/cam2_shots.json
+  report.md / report.json     最近一次运行报告（入库；--fast 46 条全 PASS）
+  report_fast.*               --fast 实跑存档（46 条：PASS 45 / FAIL 1（WORLD-008 既有探针偶发，见 README「已知偶发」）/ KNOWN_FAIL 0；含 GP-009 PASS）
+```

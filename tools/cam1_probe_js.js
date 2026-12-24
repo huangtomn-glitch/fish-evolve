@@ -136,7 +136,8 @@
       const s0 = snap();
       ev('pointerdown', cx, cy);
       let expect = 0;
-      for (let i = 1; i <= 8; i++) { await raf(); quiesce(); ev('pointermove', cx + i * 18, cy); expect -= 18 * 0.006; }
+      for (let i = 1; i <= 8; i++) { await raf(); quiesce(); ev('pointermove', cx + i * 18, cy); expect -= 18 * 0.0026; }   // cam2：灵敏度 0.006→0.0026（−57%）
+      for (let j = 0; j < 5; j++) await raf();                        // cam2：拖拽增量带指数阻尼（不硬跟），多等几帧让待应用量落定再量
       const sMid = snap();
       ev('pointerup', cx + 8 * 18, cy, { buttons: 0 });
       const sRel = snap();

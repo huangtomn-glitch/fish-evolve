@@ -384,8 +384,22 @@ window.DSF = window.DSF || {};
 
   const view = { halfW: 16, halfH: 10 };
   // 360° 环绕镜头：yaw=水平绕玩家，pitch=俯仰，dist=距离；右键/双指拖动可转视角，鱼游动时镜头缓慢跟到鱼尾后方
-  const cam = { yaw: 0, pitch: 0.26, dist: 19, lx: 0, ly: 1.2, lz: 0, manualT: -9, mode: 'follow', foX: 0, foY: 0, foZ: 0, fitM: 0 };   // follow=鱼尾后方的第三人称视角；orbit=固定方位环绕
+  const cam = { yaw: 0, pitch: 0.26, dist: 19, lx: 0, ly: 1.2, lz: 0, manualT: -9, mode: 'follow', foX: 0, foY: 0, foZ: 0, fitM: 0,
+    pan: 0, tilt: 0, fpK: 0, dQy: 0, dQp: 0, dzX: 0, dzY: 0, pitchGoal: null, guardN: 0, fpN: 0 };
+  // follow=鱼尾后方的第三人称视角；fp=第一人称（鱼头 POV）；orbit=固定方位环绕
+  // cam2（鱼头 POV + 降敏）：yaw/pitch/dist 是第三人称环绕参数；pan/tilt 是第一人称相对鱼头的环视偏移（rad）；
+  //   fpK=第一人称混合系数(0..1，切视角时在 CAM_TRANS 内线性过渡，相机位置/注视点/FOV 全程连续)；dQy/dQp=拖拽待应用增量（指数阻尼消费）；dzX/dzY=死区累计(px)。
   const CAM_FREE_HOLD = 2.0;   // cam1：自由拖拽视角的保留时长——拖拽进行中 + 松手后 2s 内不抢视角，之后自动渐回鱼尾后方
+  const CAM_MODES = ['follow', 'fp', 'orbit'];   // cam2：视角循环顺序 跟随 → 第一人称 → 环绕
+  const CAM_TRANS = 0.30;      // cam2：切视角过渡时长(s)（相机位置/朝向/FOV 在 0.3s 内平滑过渡，不硬切）
+  const CAM_PITCH_MIN = -0.25, CAM_PITCH_MAX = 1.05;
+  // cam2：拖拽灵敏度（像素→弧度）。旧值 0.006 / 0.004（双指 0.008 / 0.005）→ 降 57%（鼠标）/ 57.5%（触摸双指）
+  const CAM_SENS = { yaw: 0.0026, pitch: 0.0017, yawT: 0.0034, pitchT: 0.0021 };
+  const CAM_DRAG_DEAD = 1.2;     // 拖拽死区：累计位移 < 1.2px 的手抖/触摸抖动不产生转角
+  const CAM_DRAG_SMOOTH = 26;    // 拖拽增量的指数阻尼速率(/s)：时间常数 ~38ms，不硬跟（逐帧平滑消费）
+  // cam2：第一人称（鱼头 POV）：相机在鱼头（体前 0.42L、背高 +0.1H），朝向 = 鱼朝向 + 拖拽 pan/tilt；
+  //   FOV 72（竖屏 78）；拖拽环视 ±1.9rad / 俯仰 −0.95..+0.95rad；松手 hold(1.2s) 后按 recenter(2.4/s) 缓回正中；鱼俯仰按 tiltFollow 带动视线。
+  const CAM_FP = { headL: 0.42, headH: 0.10, fov: 72, fovTall: 78, panMax: 1.9, tiltMin: -0.95, tiltMax: 0.95, hold: 1.2, recenter: 2.4, tiltFollow: 0.5, pushPad: 0.12 };
   // 自适应取景（第三人称追尾）：不再用固定距离——按玩家鱼体高（glb bbox.y × scale，或程序化 parts.H × scale）/体长与当前 FOV 反解相机距离，
   // 使鱼包围盒占屏幕高度 ≈ frac，并把注视点抬到鱼上方使包围盒整体落在屏幕下 1/3（顶边 ≥ topY 屏高），不挡画面中心。
   // ctrl1：frac 随体长 5m→10m 从 0.25 抬到 0.31（大个体更近更清楚），maxDist 46→42；被 maxDist 夹住时重解抬升，底边留 3% 不出屏、仍在下 2/3（高身型鱼保留 46m）。
@@ -443,10 +457,57 @@ window.DSF = window.DSF || {};
     camera.position.set(lx + Math.sin(cam.yaw) * cp * cam.dist, ly + sp * cam.dist, lz + Math.cos(cam.yaw) * cp * cam.dist);
     camera.lookAt(lx, ly, lz);
   }
+  // cam2：FOV —— 第三人称基础 44（竖屏 58）↔ 第一人称 72（竖屏 78），随 fpK 连续变化（切视角不会瞬跳）
+  function camFovFor(a, fpK) {
+    const base = a < 0.8 ? 58 : 44, fp = a < 0.8 ? CAM_FP.fovTall : CAM_FP.fov;
+    return base + (fp - base) * clamp(fpK || 0, 0, 1);
+  }
+  // ---------- cam2：第一人称（鱼头 POV）----------
+  // 鱼头世界坐标：体前 headL·L（沿鱼前向，含渲染俯仰 tilt）+ 背高 headH·H（沿鱼背向上）。与 player.f.root.rotation(yaw, tilt) 同一套轴：
+  //   前向 = (cos tilt·cos yaw, sin tilt, −cos tilt·sin yaw)；背上 = (−sin tilt·cos yaw, cos tilt, sin tilt·sin yaw)
+  function fpEyeH() {
+    const H = playerHalfH() * 2;
+    return H > 0.01 ? H : (player.len || 2.5) * 0.36;
+  }
+  function fpHeadPos(o) {
+    const yaw = player.yaw || 0, tl = player.tilt || 0;
+    const ct = Math.cos(tl), st = Math.sin(tl), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const d = CAM_FP.headL * (player.len || 2.5), h = CAM_FP.headH * fpEyeH();
+    o.set(player.x + ct * cy * d - st * cy * h, player.y + st * d + ct * h, player.z - ct * sy * d + st * sy * h);
+    return o;
+  }
+  // 第一人称视线方向：鱼朝向 yaw + 拖拽 pan；俯仰 = 拖拽 tilt + 鱼俯仰 tilt × tiltFollow（转弯/升降时视角跟着鱼头走）
+  function fpViewDir(o) {
+    const yv = (player.yaw || 0) + cam.pan;
+    const pv = clamp(cam.tilt + (player.tilt || 0) * CAM_FP.tiltFollow, -1.35, 1.35);
+    const cp = Math.cos(pv);
+    o.set(Math.cos(yv) * cp, Math.sin(pv), -Math.sin(yv) * cp);
+    return o;
+  }
+  const _fpPos = new THREE.Vector3(), _fpLook = new THREE.Vector3(), _fpDir = new THREE.Vector3(), _fpThird = new THREE.Vector3();
+  function camFpBlend(fpK) {
+    // 调用前 camera 已是第三人称位置（经 camResolvePosition + camFinalGuard）；本函数把「位置 / 注视点 / FOV」按 smoothstep(fpK) 连续插到第一人称，
+    // 过渡结束（fpK=1）＝ 相机恰在鱼头；之后仍执行 camResolvePosition + camFinalGuard（防穿石/入沙），并用小推离半径避免贴石时被横向弹开。
+    _fpThird.copy(camera.position);
+    const lx = cam.lx + cam.foX, ly = cam.ly + cam.foY, lz = cam.lz + cam.foZ;
+    fpHeadPos(_fpPos); fpViewDir(_fpDir);
+    _fpLook.copy(_fpPos).addScaledVector(_fpDir, 12);
+    const e = fpK * fpK * (3 - 2 * fpK);
+    camera.position.set(_fpThird.x + (_fpPos.x - _fpThird.x) * e, _fpThird.y + (_fpPos.y - _fpThird.y) * e, _fpThird.z + (_fpPos.z - _fpThird.z) * e);
+    _fpLook.x = lx + (_fpLook.x - lx) * e; _fpLook.y = ly + (_fpLook.y - ly) * e; _fpLook.z = lz + (_fpLook.z - lz) * e;
+    camera.lookAt(_fpLook.x, _fpLook.y, _fpLook.z);
+    if (game.started) {
+      cam.fpN = (cam.fpN || 0) + 1;   // 第一人称帧计数（探针核对：每帧都过 camResolvePosition + camFinalGuard）
+      camResolvePosition(_fpLook.x, _fpLook.y, _fpLook.z, CAM_FP.pushPad);
+      camFinalGuard(_fpLook.x, _fpLook.y, _fpLook.z);
+    }
+    const fovW = camFovFor(window.innerWidth / Math.max(1, window.innerHeight), fpK);
+    if (Math.abs(camera.fov - fovW) > 0.002) { camera.fov = fovW; camera.updateProjectionMatrix(); }
+  }
   function applyCamera() {
     const a = window.innerWidth / Math.max(1, window.innerHeight);
     camera.aspect = a;
-    camera.fov = a < 0.8 ? 58 : 44;
+    camera.fov = camFovFor(a, cam.fpK);
     let plen = 2, pf = null; try { plen = player.len || 2; pf = player.f; } catch (e) {}   // 初始调用时 player 还没定义
     if (pf) {
       const fit = camFit(cam.pitch, camera.fov, fishBodyBox(pf), cam.mode === 'follow');
@@ -881,13 +942,14 @@ window.DSF = window.DSF || {};
     }
     return Math.max(0, lim);
   }
-  function camResolvePosition(lx, ly, lz) {
+  function camResolvePosition(lx, ly, lz, pushPad) {
     const p = camera.position;
+    const pad = pushPad === undefined ? CAM_PUSH_PAD : pushPad;   // cam2：第一人称用更小的推离半径（0.12）避免贴石时被横向弹开
     for (let it = 0; it < 3; it++) {
       let moved = false;
       for (let i = 0; i < solids.length; i++) {
         const L = camSolidLayer(solids[i]);
-        const dx = p.x - L.x, dz = p.z - L.z, dd = Math.hypot(dx, dz), rr = L.r + CAM_PUSH_PAD;
+        const dx = p.x - L.x, dz = p.z - L.z, dd = Math.hypot(dx, dz), rr = L.r + pad;
         if (dd < rr && p.y > L.y0 - CAM_PUSH_PAD && p.y < L.y1 + CAM_PUSH_PAD) {
           const ux = dd > 1e-4 ? dx / dd : 1, uz = dd > 1e-4 ? dz / dd : 0;
           p.x = L.x + ux * rr; p.z = L.z + uz * rr; moved = true;
@@ -928,6 +990,7 @@ window.DSF = window.DSF || {};
       p.set(player.x + ux * nd, player.y + uy * nd, player.z + uz * nd);
       if (typeof env.seabedY === 'function') { const minY = env.seabedY(p.x, p.z) + 0.12; if (p.y < minY) p.y = minY; }
       camera.lookAt(lx, ly, lz);
+      cam.guardN = (cam.guardN || 0) + 1;   // cam2：防遮挡实际生效计数（探针核对第一人称/第三人称都还在守）
     }
   }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
@@ -1291,7 +1354,8 @@ window.DSF = window.DSF || {};
     // 3D 虚拟摇杆式方向：屏幕中心 = 朝镜头水平前方游（前进）；往上推 = 上浮；往左右推 = 边前进边转向；转镜头后同理。
     const px = (pointer.sx / window.innerWidth) * 2 - 1;            // -1 左 .. +1 右
     const py = -((pointer.sy / window.innerHeight) * 2 - 1);        // -1 下 .. +1 上
-    const cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+    const effYaw = cam.mode === 'fp' ? ((player.yaw || 0) + cam.pan - Math.PI / 2) : cam.yaw;   // cam2：第一人称按鱼头视角（yaw+pan）映射屏幕方位
+    const cyw = Math.cos(effYaw), syw = Math.sin(effYaw);
     const fwX = -syw, fwZ = -cyw;                                    // 镜头水平前向
     const rtX = cyw, rtZ = -syw;                                     // 镜头右向
     let dx = fwX + rtX * px * 1.25, dy = py * 1.25, dz = fwZ + rtZ * px * 1.25;
@@ -1301,6 +1365,7 @@ window.DSF = window.DSF || {};
   }
   // 指针状态：swimId = 发起游动的那根指针；第二根手指按下立即转为双指转视角/缩放，不再驱动游动
   let camDrag = null; const touches = new Map(); let pinchD = 0; let swimId = null;
+  let camGesture = false;   // cam2：双指转视角手势进行中（松手瞬间重新起算 2s 自由保持）
   let coastT = 0; const COAST_T = 0.9;   // 松手后的滑行惯性时长（速度缓降，不立即停）
   const setPointer = (e) => { if (touches.size >= 2) return; pointer.sx = e.clientX; pointer.sy = e.clientY; pointer.has = true; pointer.lastMove = performance.now(); updateTarget(); };
   function setUserDist(v) {
@@ -1342,8 +1407,7 @@ window.DSF = window.DSF || {};
   });
   canvas.addEventListener('pointermove', (e) => {
     if (camDrag && e.pointerId === camDrag.id) {
-      cam.yaw -= (e.clientX - camDrag.x) * 0.006;
-      cam.pitch = clamp(cam.pitch + (e.clientY - camDrag.y) * 0.004, -0.25, 1.05);
+      camApplyDrag(e.clientX - camDrag.x, e.clientY - camDrag.y, e.pointerType === 'touch');
       camDrag.x = e.clientX; camDrag.y = e.clientY; cam.manualT = T;
       return;
     }
@@ -1357,9 +1421,8 @@ window.DSF = window.DSF || {};
           if (pinchD > 0 && curD > 4 && Math.abs(curD - pinchD) > 2) setUserDist(cam.userDist * (pinchD / curD));
           pinchD = curD;
         }
-        cam.yaw -= (e.clientX - prev.x) * 0.008;
-        cam.pitch = clamp(cam.pitch + (e.clientY - prev.y) * 0.005, -0.25, 1.05);
-        cam.manualT = T;
+        camApplyDrag(e.clientX - prev.x, e.clientY - prev.y, true);   // cam2：双指转视角同样降敏 57% + 死区 + 阻尼
+        cam.manualT = T; camGesture = true;
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         return;
       }
@@ -1374,17 +1437,56 @@ window.DSF = window.DSF || {};
     if (pointer.moved > 16 && lock) { lock = null; updateLockInfo(true); }
     setPointer(e);
   });
-  const _endTouch = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinchD = 0; if (camDrag && camDrag.id === e.pointerId) camDrag = null; };
+  // cam2：相机手势（右键/Shift 拖拽 或 双指转视角）结束的那一刻重新起算 CAM_FREE_HOLD(2s)——按住不动一会儿再松手也足 2s 自由保持
+  const _endTouch = (e) => {
+    const wasDrag = !!(camDrag && camDrag.id === e.pointerId);
+    touches.delete(e.pointerId); if (touches.size < 2) pinchD = 0;
+    if (wasDrag) camDrag = null;
+    if (wasDrag || (camGesture && touches.size < 2)) cam.manualT = T;
+    if (touches.size < 2) camGesture = false;
+  };
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); setUserDist(cam.userDist * (e.deltaY > 0 ? 1.08 : 0.926)); }, { passive: false });
-  function setCamMode(m) {
+  // cam2：拖拽 → 相机转角。像素→弧度系数降 57%（0.006→0.0026 / 0.004→0.0017；双指 0.008→0.0034 / 0.005→0.0021），
+  // 累计位移 < 1.2px 的手抖进死区不生效；结果写入 dQy/dQp（待应用增量），由主循环按指数阻尼逐帧消费（不硬跟），
+  // follow/orbit 落到 cam.yaw/cam.pitch，第一人称落到 cam.pan/cam.tilt（环视，不影响鱼朝向）。
+  function camApplyDrag(dx, dy, touch) {
+    cam.dzX += dx; cam.dzY += dy;
+    if (Math.abs(cam.dzX) >= CAM_DRAG_DEAD) { cam.dQy -= cam.dzX * (touch ? CAM_SENS.yawT : CAM_SENS.yaw); cam.dzX = 0; }
+    if (Math.abs(cam.dzY) >= CAM_DRAG_DEAD) { cam.dQp += cam.dzY * (touch ? CAM_SENS.pitchT : CAM_SENS.pitch); cam.dzY = 0; }
+    cam.pitchGoal = null;
+  }
+  function camModeLabel(m) { return m === 'fp' ? '👁 第一视角' : m === 'orbit' ? '🎥 固定' : '🎥 跟随'; }
+  function setCamMode(m, quiet) {
+    if (CAM_MODES.indexOf(m) < 0) m = 'follow';
+    const prev = cam.mode;
+    if (m === prev) { const b0 = $('btn-cam'); if (b0) b0.textContent = camModeLabel(m); return; }
     cam.mode = m; cam.manualT = -9;
-    cam.pitch = m === 'follow' ? 0.15 : 0.26;
-    applyCamera();
-    const b = $('btn-cam'); if (b) { b.textContent = m === 'follow' ? '🎥 跟随' : '🎥 固定'; b.classList.toggle('on', m === 'follow'); }
-    toast(m === 'follow' ? '🎥 第三人称：镜头跟在鱼尾后方' : '🎥 固定视角：镜头方位自己拖');
+    // cam2：不硬切——俯仰改为缓变到目标（~0.3s）；相机位置/朝向/FOV 由主循环的 fpK 混合在 CAM_TRANS(0.3s) 内过渡
+    cam.pitchGoal = m === 'follow' ? 0.15 : m === 'orbit' ? 0.26 : null;
+    cam.dQy = 0; cam.dQp = 0; cam.dzX = 0; cam.dzY = 0;            // 丢弃切换前未消费的拖拽增量
+    if (m === 'fp') { cam.pan = 0; cam.tilt = 0; }                  // 进入第一人称：从鱼头正前方开始
+    else if (prev === 'fp') { cam.yaw = (player.yaw || 0) - Math.PI / 2; }   // 离开第一人称：第三人称从鱼尾正后方起（过渡=从鱼头往回拉）
+    const hudEl = $('hud'); if (hudEl) hudEl.classList.toggle('fp', m === 'fp');   // 准星只在第一人称显示
+    const b = $('btn-cam'); if (b) { b.textContent = camModeLabel(m); b.classList.toggle('on', m !== 'orbit'); }
+    if (!quiet) toast(m === 'follow' ? '🎥 跟随视角：镜头跟在鱼尾后方' : m === 'fp' ? '👁 第一人称：鱼头视角 · 拖拽可环视' : '🎥 环绕视角：镜头方位自己拖');
   }
   window.__setCamMode = setCamMode;
-  if ($('btn-cam')) $('btn-cam').onclick = (e) => { e.stopPropagation(); setCamMode(cam.mode === 'follow' ? 'orbit' : 'follow'); };
+  window.__camCtl = {
+    modes: CAM_MODES, consts: { CAM_TRANS: CAM_TRANS, CAM_SENS: CAM_SENS, CAM_DRAG_DEAD: CAM_DRAG_DEAD, CAM_DRAG_SMOOTH: CAM_DRAG_SMOOTH, CAM_FP: CAM_FP, CAM_FREE_HOLD: CAM_FREE_HOLD },
+    mode: () => cam.mode,
+    next: () => { camNextMode(); return cam.mode; },
+    state: () => ({ mode: cam.mode, yaw: +cam.yaw.toFixed(4), pitch: +cam.pitch.toFixed(4), dist: +cam.dist.toFixed(3), pan: +cam.pan.toFixed(4), tilt: +cam.tilt.toFixed(4),
+      fpK: +cam.fpK.toFixed(3), fp: cam.mode === 'fp', fov: +camera.fov.toFixed(2), pGoal: cam.pitchGoal,
+      selfHidden: camSelfHidden(), cross: (() => { const e = $('fp-cross'); return !!e && getComputedStyle(e).display !== 'none'; })(),
+      btn: ($('btn-cam') || {}).textContent || '', guardN: cam.guardN || 0,
+      qy: +cam.dQy.toFixed(4), qp: +cam.dQp.toFixed(4), head: (() => { const v = fpHeadPos(new THREE.Vector3()); return [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)]; })(),
+      dir: (() => { const v = fpViewDir(new THREE.Vector3()); return [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)]; })() }),
+  };
+  // cam2：视角循环 跟随 → 第一人称 → 环绕 → 跟随（按钮 / C 键 / V 键）
+  function camNextMode() { const i = CAM_MODES.indexOf(cam.mode); setCamMode(CAM_MODES[(i + 1) % CAM_MODES.length]); }
+  window.__nextCamMode = camNextMode;
+  function camSelfHidden() { return cam.mode === 'fp' || cam.fpK > 0.5; }   // 第一人称（及过渡后半段）隐藏玩家自身模型，避免穿模
+  if ($('btn-cam')) $('btn-cam').onclick = (e) => { e.stopPropagation(); camNextMode(); };
   $('btn-zoom-in').onclick = (e) => { e.stopPropagation(); setUserDist(cam.userDist * 0.85); };
   $('btn-zoom-out').onclick = (e) => { e.stopPropagation(); setUserDist(cam.userDist / 0.85); };
   // HUD 按钮上的按下事件一律不传给画面（按钮与 canvas 互不触发）
@@ -1438,9 +1540,9 @@ window.DSF = window.DSF || {};
     if (e.key === ' ') { e.preventDefault(); if (game.started) dash(); }
     else if (k === '=' || k === '+') setUserDist(cam.userDist * 0.88);
     else if (k === '-') setUserDist(cam.userDist / 0.88);
-    else if (k === 'c') { setCamMode(cam.mode === 'follow' ? 'orbit' : 'follow'); }
-    else if (k === 'r') { cam.pitch = clamp(cam.pitch + 0.07, -0.25, 1.05); }
-    else if (k === 'f') { cam.pitch = clamp(cam.pitch - 0.07, -0.25, 1.05); }   // cam1：只调俯仰、不再触发 manualT（否则会连带暂停方位跟随 2s）
+    else if (k === 'c' || k === 'v') { camNextMode(); }                   // cam2：切视角循环 跟随 → 第一人称 → 环绕
+    else if (k === 'r') { if (cam.mode === 'fp') { cam.tilt = clamp(cam.tilt + 0.06, CAM_FP.tiltMin, CAM_FP.tiltMax); cam.manualT = T; } else { cam.pitch = clamp(cam.pitch + 0.07, CAM_PITCH_MIN, CAM_PITCH_MAX); cam.pitchGoal = null; } }
+    else if (k === 'f') { if (cam.mode === 'fp') { cam.tilt = clamp(cam.tilt - 0.06, CAM_FP.tiltMin, CAM_FP.tiltMax); cam.manualT = T; } else { cam.pitch = clamp(cam.pitch - 0.07, CAM_PITCH_MIN, CAM_PITCH_MAX); cam.pitchGoal = null; } }   // cam1：只调俯仰、不再触发 manualT（否则会连带暂停方位跟随 2s）
     else if (k === 'm') toggleMute();
     else if (k === 'h') { if (game.started) setStealth(!player.stealth); }
   });
@@ -3421,7 +3523,7 @@ window.DSF = window.DSF || {};
     $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs());
     audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
     // 开场：几条能在眼前吃的鱼
-    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.32; cam.userDist = 1; cam.manualT = -9; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30；v12：0.30→0.32（抬头一点，光柱落点/中段不被前景植物挡住；玩家仍自主控制）
+    cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.32; cam.userDist = 1; cam.manualT = -9; cam.pan = 0; cam.tilt = 0; cam.dQy = 0; cam.dQp = 0; cam.dzX = 0; cam.dzY = 0; cam.pitchGoal = null; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30；v12：0.30→0.32（抬头一点，光柱落点/中段不被前景植物挡住；玩家仍自主控制）
     for (let i = 0; i < 6; i++) {
       const f = spawnPrey(clamp(player.y + rand(-2.2, 2.6), -2, 5));
       if (f) { f.x = cam.lx + rand(-view.halfW * 0.7, view.halfW * 0.7); f.laneY = f.y; }
@@ -3745,19 +3847,47 @@ window.DSF = window.DSF || {};
     }
     updateBoss(dt);                                            // C 组：深海巨兽（预警/出现/冲撞/血条/离去；未开局或死亡时安静收场）
     if (game.overT > 0) { game.overT -= dt; if (game.overT <= 0) showOver(); }
+    // cam2：拖拽待应用增量的指数阻尼消费（不硬跟）——follow/orbit 落到 cam.yaw/cam.pitch，第一人称落到 cam.pan/cam.tilt（环视）
+    if (cam.dQy !== 0 || cam.dQp !== 0) {
+      const kd = 1 - Math.exp(-dt * CAM_DRAG_SMOOTH);
+      const sy0 = cam.dQy * kd, sp0 = cam.dQp * kd;
+      cam.dQy -= sy0; cam.dQp -= sp0;
+      if (Math.abs(cam.dQy) < 1e-5) cam.dQy = 0;
+      if (Math.abs(cam.dQp) < 1e-5) cam.dQp = 0;
+      if (cam.mode === 'fp') {
+        cam.pan = clamp(cam.pan + sy0, -CAM_FP.panMax, CAM_FP.panMax);
+        cam.tilt = clamp(cam.tilt - sp0, CAM_FP.tiltMin, CAM_FP.tiltMax);
+      } else {
+        cam.yaw += sy0;
+        cam.pitch = clamp(cam.pitch + sp0, CAM_PITCH_MIN, CAM_PITCH_MAX);
+      }
+    }
+    // cam2：切视角俯仰缓变（~0.3s 到位，不硬切）+ 第一人称混合系数 fpK 线性过渡（CAM_TRANS 内完成，位置/朝向/FOV 连续）
+    if (cam.pitchGoal != null) {
+      cam.pitch += (cam.pitchGoal - cam.pitch) * (1 - Math.exp(-dt * 12));
+      if (Math.abs(cam.pitchGoal - cam.pitch) < 0.002) { cam.pitch = cam.pitchGoal; cam.pitchGoal = null; }
+    }
+    { const fpT = cam.mode === 'fp' ? 1 : 0; if (cam.fpK !== fpT) { cam.fpK = fpT > cam.fpK ? Math.min(1, cam.fpK + dt / CAM_TRANS) : Math.max(0, cam.fpK - dt / CAM_TRANS); if (Math.abs(cam.fpK - fpT) < 1e-3) cam.fpK = fpT; } }   // 收尾吸附：几步累加的小数残差（如 0.9999999）直接落到 0/1，FOV 才能精确到 72/78 与 44/58
     // 360° 环绕相机：平滑跟随玩家；鱼游动时（3 秒没手动转视角）镜头缓慢绕到鱼尾后方
     {
       const k = Math.min(1, dt * 4.5);
       const tx = player.x, ty = player.y, tz = player.z;   // 锚点=鱼心（取景抬升由 cam.fo* 负责；刷鱼/视口换算仍用锚点）
       cam.lx += (tx - cam.lx) * k; cam.ly += (ty - cam.ly) * k; cam.lz += (tz - cam.lz) * k;
       // cam1：跟随视角（follow）相机方位始终跟着鱼头走（含 ↺/↻ 原地转向、▲+↺ 游动转向）——目标 cam.yaw = player.yaw − π/2（鱼尾正后方，看向鱼头）；
-      //   指数阻尼 6.0/s（小鱼）→ 5.0/s（≥10m 大个体稍慢，帧率无关）；拖拽/双指手势进行中 + 松手后 CAM_FREE_HOLD(2s) 内保持自由视角不抢，之后自动渐回；
+      //   cam2：指数阻尼 6.0→3.6/s（≤5m）→ 3.2/s（≥10m 大个体），大角度转向不再猛甩；拖拽/双指手势进行中 + 松手后 CAM_FREE_HOLD(2s) 内保持自由视角不抢，之后自动渐回；
       //   锁定目标时不特殊处理：鱼头朝目标游，镜头在鱼尾后方自然看着目标。
       if (cam.mode === 'follow' && game.started && player.alive && !camDrag && touches.size < 2 && T - cam.manualT > CAM_FREE_HOLD) {
         const want = (player.yaw || 0) - Math.PI / 2;          // 镜头摆在鱼尾正后方，看向鱼头方向（与玩家 yaw 同向变化）
         let d = want - cam.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-        const followK = 6.0 - 1.0 * Math.max(0, Math.min(1, ((player.len || 2.5) - 5.0) / 5.0));   // 6.0（≤5m）→ 5.0/s（≥10m）
+        const followK = 3.6 - 0.4 * Math.max(0, Math.min(1, ((player.len || 2.5) - 5.0) / 5.0));   // 3.6（≤5m）→ 3.2/s（≥10m）
         cam.yaw += d * (1 - Math.exp(-dt * followK));
+      }
+      // cam2：第一人称环视（pan/tilt）松手 hold(1.2s) 后缓回正中（轻微自动回中；不改变鱼朝向，也不影响转向）
+      if (cam.mode === 'fp' && game.started && player.alive && !camDrag && touches.size < 2 && T - cam.manualT > CAM_FP.hold && (cam.pan !== 0 || cam.tilt !== 0)) {
+        const kr = 1 - Math.exp(-dt * CAM_FP.recenter);
+        cam.pan -= cam.pan * kr; cam.tilt -= cam.tilt * kr;
+        if (Math.abs(cam.pan) < 1e-4) cam.pan = 0;
+        if (Math.abs(cam.tilt) < 1e-4) cam.tilt = 0;
       }
       if (game.evoZoomT > 0) {
         // 进化短促拉近：1 秒内按 sin 脉冲只缩 cam.userDist（不改 FOV、不抖屏、不扭曲），结束原样回弹
@@ -3818,6 +3948,8 @@ window.DSF = window.DSF || {};
       if (game.started) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);       // c6：玩家中心→相机整线防遮挡（圆柱+地形），被挡拉到第一交点前 0.35m
       cam.dist = d0;
       camera.position.x += sx; camera.position.y += sy;
+      if (cam.fpK > 0) camFpBlend(cam.fpK);   // cam2：第一人称（fpK→1 相机在鱼头；过渡中与第三人称位置/注视点/FOV 连续混合）
+      else { const fovB = camFovFor(window.innerWidth / Math.max(1, window.innerHeight), 0); if (Math.abs(camera.fov - fovB) > 0.002) { camera.fov = fovB; camera.updateProjectionMatrix(); } }   // 离开第一人称：FOV 精确回到第三人称基准（fpK 归 0 那帧不留尾巴）
     }
     updatePickups(dt);
     updateEvents(dt);
@@ -3826,7 +3958,7 @@ window.DSF = window.DSF || {};
     updateGhosts(dt);
     updateEvoParts(dt);
     updateFx(dt);
-    playerShadow.visible = !!(game.started && player.alive);
+    playerShadow.visible = !!(game.started && player.alive) && !camSelfHidden();   // cam2：第一人称隐藏自身/影子
     if (playerShadow.visible) {
       const ss = player.len * 1.15;
       playerShadow.position.set(player.x, env.seabedY(player.x, player.z) + 0.12, player.z);
@@ -3858,10 +3990,10 @@ window.DSF = window.DSF || {};
     if (glowWorld) glowWorld.update(T, dt);
     if (window.__zones && window.__zones.update) window.__zones.update(T, dt, camera);
     if (reefWater) reefWater.update(T, camera);
-    if (player.f && player.f.state === 'player') player.f.root.visible = !(player.invuln > 0 && player.hitFlash > 0 && Math.floor(T * 16) % 2 === 0);
+    if (player.f && player.f.state === 'player') player.f.root.visible = !camSelfHidden() && !(player.invuln > 0 && player.hitFlash > 0 && Math.floor(T * 16) % 2 === 0);   // cam2：第一人称隐藏自身模型（不穿模）
     updateLabels();
     // 玩家头顶的小箭头
-    if (game.started && player.alive) {
+    if (game.started && player.alive && !camSelfHidden()) {
       _mv.set(player.x, player.y + player.len * 0.52, player.z).project(camera);
       meEl.classList.remove('off');
       meEl.style.left = (_mv.x * 0.5 + 0.5) * window.innerWidth + 'px';

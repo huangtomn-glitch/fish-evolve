@@ -134,6 +134,13 @@
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0, 8, 16, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
   #hint .h-narrow { display: none; }
   #hint.gone { opacity: 0; }
+  /* cam2：第一人称准星（只在 #hud.fp 时显示；默认 display:none 不影响其它 HUD 审计/布局） */
+  #fp-cross { display: none; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; z-index: 10; pointer-events: none; opacity: 0.72; }
+  #fp-cross::before, #fp-cross::after { content: ""; position: absolute; background: rgba(226, 248, 255, 0.9); box-shadow: 0 0 6px rgba(90, 210, 255, 0.55), 0 1px 2px rgba(0, 8, 16, 0.75); border-radius: 1px; }
+  #fp-cross::before { left: 12px; top: 3px; width: 2px; height: 20px; }
+  #fp-cross::after { left: 3px; top: 12px; width: 20px; height: 2px; }
+  #fp-cross i { position: absolute; left: 9px; top: 9px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid rgba(226, 248, 255, 0.85); box-sizing: border-box; }
+  #hud.fp #fp-cross { display: block; }
   #combo-tag { position: absolute; left: 50%; top: 38%; z-index: 11; transform: translate(-50%, -50%); text-align: center; font-size: 27px; font-weight: 900; letter-spacing: 1.5px;
     background: linear-gradient(180deg, #fffbe6 0%, #ffe9a8 42%, #ffc94f 80%, #ffab2e 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.62)) drop-shadow(0 0 16px rgba(255, 190, 60, 0.45));
@@ -822,8 +829,9 @@
   <div id="hidden-tag">🫥 隐蔽中 · 体力 -10/s</div>
   <div id="zone-lock"></div>
   <div id="combo-tag"></div>
+  <div id="fp-cross" aria-hidden="true"><i></i></div>
   <div id="mm-wrap" class="glass"><canvas id="minimap" width="372" height="156"></canvas><span class="mm-label">海域地图 · 俯视</span><div id="cur-arrow" title="洋流方向"><span id="cur-arrow-ic">▲</span><b id="cur-arrow-sec">0s</b></div></div>
-  <div id="zoom-pad"><button id="btn-cam" class="on" aria-label="视角">🎥 跟随</button><button id="btn-zoom-in" aria-label="拉近">+</button><button id="btn-zoom-out" aria-label="拉远">−</button></div>
+  <div id="zoom-pad"><button id="btn-cam" class="on" aria-label="切换视角（跟随 / 第一人称 / 环绕）" title="切换视角（跟随 / 第一人称 / 环绕）· 快捷键 C / V">🎥 跟随</button><button id="btn-zoom-in" aria-label="拉近">+</button><button id="btn-zoom-out" aria-label="拉远">−</button></div>
   <div id="move-pad"><button data-k="tl" title="左转">↺</button><button data-k="fw" title="前进">▲</button><button data-k="tr" title="右转">↻</button><button data-k="u" title="上浮">升</button><button data-k="bk" title="后退">▼</button><button data-k="d" title="下潜">降</button></div>
   <button id="btn-dash" class="ready" title="冲刺"><span>⚡</span><small>冲刺</small></button>
   <button id="btn-stealth" title="隐蔽（H）"><span>🫥</span><small>隐蔽</small></button>
