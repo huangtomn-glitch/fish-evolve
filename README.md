@@ -1772,3 +1772,14 @@ D
 - **手机修前**未单独测（探针与修复同批提交）；桌面修前 49 悬浮 / 32 根未插为实测。
 - 未改：玩法数值、碰撞（`E.solids` 数量/字段不变）、rng 顺序、zones 布局、glb 资产。**回退模式 `?envglb=0` 不在本审计范围**（旧低模岩石）：探针以 env 圆柱 `top` 判石面，回退模式的掩体塔顶石帽 / 塔顶海扇（叠在石帽上，石帽不在 `solids` 里）会被判「悬浮」（实测 14 件：env.rock 8、env.fan 6），属探针支撑模型在回退模式的盲区，不影响默认 glb 模式；WORLD-013 与 WORLD-012 一样只跑默认模式。
 - 文件：`env.js`、`zones.js`、`min/{env,zones}.js`、`tools/surface_audit_js.js`、`tools/fl2_shots.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/report*.{md,json}`、`README.md`、`shots2/fl2_*.png`。
+
+## v7.6 / mrg4：合并 cam2（第一人称 + 拖拽降敏）与 fl2（全场景悬浮审计）进 main（v7.6 + lb2）
+
+- 合并顺序：`fish/cam2`（f777080，基线 v7.5）→ `fish/fl2`（dd45c70，基线 v7.5）进 `fish/mrg4`（main = v7.6 + lb2，24acbdf）。两边功能 / 测试全部保留。
+- 冲突：cam2 → `README.md`、`min/main.js`（terser 重压）、`tests/README.md`、`tests/report*.{md,json}`；fl2 → `README.md`、`tests/probes.py`（同时保留 `CAM2_JS` 与 `SURFACE_JS`；`PROBES` 同时注册 `gp_cam` 与 `surface_audit`）、`tests/report*`；`main.js`、`index.html`、`env.js`、`zones.js`、`min/{env,zones}.js`、`tests/{run_tests.py,suite.json}` 自动合并；合并后 `sh tools/minify.sh` 重压（STATIC-008 逐字节一致）。
+- `tests/suite.json`：**87 条 / `--fast` 48 条** = lb2 的 85/46 + **GP-009**（cam2，`probe: gp_cam`）+ **WORLD-013**（fl2，`probe: surface_audit`）。
+- 验证：
+  - `python3 tests/run_tests.py --only GP-009,WORLD-012,WORLD-013,LB-005,UI-003,STATIC-008,STATIC-012 --no-shots` → **7/7 PASS**（217.9s；GP-009 94.9s / LB-005 85.2s / WORLD-013 6.8s）+WORLD-013 桌面 2120 / 手机 1078 部件、悬浮 0、根未插 0。
+  - `python3 tests/run_tests.py --fast` → **48/48 PASS**（1801.4s；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；零 console/page 报错）。归档 `tests/report.{md,json}` 与 `tests/report_fast.{md,json}`。
+- 已知偶发（既有探针时序/随机项，均与本次合并无关；本工作树 `--fast` 共跑 4 次）：第 1 次 **47/48**（唯一 FAIL `WORLD-008`「掠食者鼻/尾端点穿石 maxTip=0.46」）；第 2 次 **47/48**（唯一 FAIL `WORLD-008`「手机硬质珊瑚直游 flora_brain tipPen=0.1」「鼻/尾端点穿透 0.04m > 0.01」）；第 3 次 **46/48**（`GP-002` desktop 宝箱未开、`GP-008` mobile 群惊/重聚 spread 1.55→2.07）；第 4 次 **48/48 PASS**（1801.4s，就是归档的 `report_fast.*`）。三次失败的项单独重跑均 **PASS**（`WORLD-008` 213.0s 全子项 0；`GP-002` 与 `GP-008` 单跑 PASS；干净 main 24acbdf 单跑 WORLD-008 2/2 PASS），与 cam2 / fl2 / lb2 分支 README 已记录的既有偶发同类（探针期内随机吃到小鱼致 chomp 放大渲染 root / 掠食者绕石端点瞬时采样 / headless 帧率下 group 时序），本合并未改碰撞、探针与重试口径；GP-009、WORLD-013、LB-005、STATIC 16/16 四次全 PASS。
+- 未改：玩法 / 数值 / 碰撞 / 模型；`shots2/` 与 `tests/artifacts/` 不入库。

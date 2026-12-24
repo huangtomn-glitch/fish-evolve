@@ -102,33 +102,21 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           83 条用例定义（--fast 44 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003、B 组 GP-004/GP-005、C 组 GP-006 深海巨兽 / GP-007 游戏模式与 D 组 GP-008）
+  suite.json           **87 条用例定义（`--fast` 48 条）**：LB-001..005、PL-001、A 组 GP-001..003、B 组 GP-004/GP-005、C 组 GP-006 深海巨兽 / GP-007 游戏模式、D 组 GP-008、GP-009（cam2 相机降敏 + 第一人称）、WORLD-012 / WORLD-013（贴地审计）等（= main v7.6 lb2 的 85/46 + GP-009 + WORLD-013）
   lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
   plays_api_check.py   PL-001：游玩人次 API 验收（本机 8790 + 公网 funnel，幂等/匿名/跨日/损坏/并发/限流/隔离，测试后恢复 fish_stats.json）
-  lb_mock.py           LB-002/LB-003/LB-004 与截图用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142）
-  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval、GP-006/GP-007 由 _gp_eval_boss/_gp_eval_modes 判定）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / gp_boss / gp_modes）
-  suite.json           81 条用例定义（--fast 42 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003 与 B 组 GP-004/GP-005、v7.4 严格贴地 WORLD-012）
-  lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
-  plays_api_check.py   PL-001：游玩人次 API 验收（本机 8790 + 公网 funnel，幂等/匿名/跨日/损坏/并发/限流/隔离，测试后恢复 fish_stats.json）
-  lb_mock.py           LB-002/LB-003/LB-004 与截图用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142）
-  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval 判定）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / ground_audit）
-  ../tools/gp2_shots.py  GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
-  report.md / report.json   最近一次运行报告（入库；合并后 --fast 42 条全 PASS，旧 --all 全量归档见 report_all.*）
-  report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
-  report_fast.*             --fast 实跑存档（43 条：PASS 43 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..007）
-  report_fast.*             --fast 实跑存档（42 条：PASS 42 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..003、GP-004/GP-005、WORLD-012）
-  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval、GP-006/GP-007 由 _gp_eval_boss/_gp_eval_modes、GP-008 由 _gp_eval_eco 判定（probe: gp_eco，4 新种 + boids + 群猎 + 花园鳗/灯笼鱼 + 海域生态刷鱼））
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / gp_boss / gp_modes / gp_eco）
-  ../tools/gp2_shots.py  GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
-  report.md / report.json   最近一次运行报告（入库；gp4 后 --fast 42 条全 PASS，旧 --all 全量归档见 report_all.*）
-  report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
-  report_fast.*             --fast 实跑存档（44 条：PASS 44 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..008）
-  ../tools/surface_audit_js.js  v7.6 全场景静态装饰贴地探针（WORLD-013）：env.js mergeParts/addBlade 给每个部件记顶点区间（geometry.userData.parts）→ 探针取真实世界顶点，底部环 9 点对 max(沙面 sandH, 石面 E.solids layers/旧圆柱 top−0.47) 的 maxGap>0.06m 悬浮=0，根类（kelp/grass/fan）maxGap<=-0.045；覆盖 env.* / gw.*（海带·发光珊瑚·水晶）/ rd.*（礁石脚珊瑚·海草·苔藓）/ zone.flora.* / zone.glb.*；桌面 2120 / 手机 1078 部件（含 env.pebble 小石子 108/54、env.shell 贝壳 40/18），0 悬浮 / 0 根未插（6.7s）
-  ../tools/fl2_shots.py       v7.6 实拍：同机位 before/after 近景（3 处旧悬浮最明显位置）→ shots2/fl2_{before,after}.png + fl2_{before,after}_{1,2,3}.png + fl2_shots_report.json
-  report_fast.*             --fast 实跑存档（46 条：PASS 46 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..008 与 v7.6 WORLD-013）
-  artifacts/                运行产物（gitignore）
+  lb_mock.py           LB-002/LB-003/LB-004/LB-005 用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142；merge_names=False 模拟旧后端「只按 id 去重」）
+  run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval、GP-006/GP-007 由 _gp_eval_boss/_gp_eval_modes、GP-008 由 _gp_eval_eco、GP-009 由 _gp_eval_cam、LB-005 由 _lb_merge_eval、WORLD-013 由 _probe_eval 的 surface_audit 分支 判定）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / gp_boss / gp_modes / gp_eco / gp_cam / ground_audit / surface_audit）
+  ../tools/gp2_shots.py          GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
+  ../tools/cam2_probe_js.js      GP-009 探针脚本：拖拽 200px 灵敏度 / 40px 冲激阻尼 / 60 帧抖动二阶差 / 1s↺ 跟头比 / 视角循环（按钮/C/V）/ follow→fp 与 fp→orbit 过渡 / 第一人称几何（鱼头/朝向/FOV/隐藏自身/准星）/ 环视 pan/tilt + 回中 + 限位 / 贴 4 块大石逐帧不穿石 + camFinalGuard 每帧 / HUD 重叠
+  ../tools/cam2_shots.py         cam2 实拍：shots2/cam2_{follow,fp}_{desktop,mobile}.png + shots2/cam2_shots.json
+  ../tools/surface_audit_js.js   WORLD-013 探针脚本：env.js mergeParts/addBlade 给每个部件记顶点区间（geometry.userData.parts）→ 真实世界顶点，底部环 9 点对 max(沙面 sandH, 石面 E.solids layers/旧圆柱 top−0.47) 的 maxGap>0.06m 悬浮=0，根类（kelp/grass/fan）maxGap<=-0.045；覆盖 env.* / gw.* / rd.* / zone.flora.* / zone.glb.*；桌面 2120 / 手机 1078 部件（含 env.pebble 小石子 108/54、env.shell 贝壳 40/18），0 悬浮 / 0 根未插
+  ../tools/fl2_shots.py          fl2 实拍：同机位 before/after 近景（3 处旧悬浮最明显位置）→ shots2/fl2_{before,after}.png + fl2_{before,after}_{1,2,3}.png + fl2_shots_report.json
+  report.md / report.json        最近一次运行报告（入库；--fast 48/48 PASS，1801.4s）
+  report_all.*                   上一轮 --all 全量存档（历史，65 条口径）
+  report_fast.*                  --fast 实跑存档（48 条：PASS 48 / FAIL 0 / KNOWN_FAIL 0；1801.4s；含 GP-001..009、LB-005、WORLD-013）
+  artifacts/                     运行产物（gitignore）
 ```
 
 ## v7.5 / lb2：排行榜按昵称归并（同名只留最高分）
@@ -137,17 +125,23 @@ tests/
 - `lb_api_check.py`（LB-001）：34 子项（+14）：同名不同 id 低分 `updated=false`+`reason/note`/榜上仍只有高分条；更高分取高去低（旧 id 下榜、`entries`/`byLen` 同名各一条、`total` 不变）；`Deep Sea#X` / `  deep   sea#x  ` 归一化（低分不新增、高分合并为新写法、同 id 改写法 `renamed=true`）；同 id 高分覆盖；改名冲突（低分不改名不覆盖、分高但不及占名高分→成绩更新保留原名、分更高→合并 total−1）；归并后榜面无重复；公网段唯一昵称连发低分/高分，GET 同昵称始终一条。
 - `lb_mock.py`：`post/get` 按归一化昵称归并（与线上同口径，含 `reason/note/renamed`）；`merge_names=False` 为旧后端模式（供 LB-005 用）。
 - `probes.py::lb_ui` 增加 `merge` 段（`LB_MERGE_JS`，桌面 + 手机各一次全新 profile）；`run_tests.py` 增加 `_lb_merge_eval` 与 `_probe_eval` 的 `lb_merge` 分支。
-- `python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s）；`python3 tests/run_tests.py --fast` 连跑 4 次均 **45/46**（LB-001..005 / PL-001 / STATIC 16/16 每次全 PASS；唯一 FAIL 为无关既有抖动 WORLD-009 / GP-008 / WORLD-011 轮换，均单独复跑 PASS；详见 `report_fast.{md,json}` 与 README）。
-### cam2（v7.5 / 鱼头第一人称 + 拖拽降敏）
+- `python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s）；`python3 tests/run_tests.py --fast` 连跑 4 次均 **45/46**（LB-001..005 / PL-001 / STATIC 16/16 每次全 PASS；唯一 FAIL 为无关既有抖动 WORLD-009 / GP-008 / WORLD-011 轮换，均单独复跑 PASS）。
 
-```
-  suite.json           85 条用例定义（--fast 46 条；新增 GP-009 cam2 相机降敏 + 第一人称，桌面 1280×800 + 手机 390×844）
-  run_tests.py         新增 _gp_eval_cam（GP-009；probe: gp_cam）
-  probes.py            新增 gp_cam 探针（读 tools/cam2_probe_js.js；桌面 ?q=high + 手机 ?q=medium 各一轮）
-  ../tools/cam2_probe_js.js   GP-009 探针脚本：拖拽 200px 灵敏度 / 40px 冲激阻尼 / 60 帧抖动二阶差 / 1s↺ 跟头比 /
-                             视角循环（按钮/C/V）/ follow→fp 与 fp→orbit 过渡采样 / 第一人称几何（鱼头/朝向/FOV/隐藏自身/准星）/
-                             环视 pan/tilt + 回中 + 限位 / 贴 4 块大石逐帧不穿石 + camFinalGuard 每帧 / HUD 重叠
-  ../tools/cam2_shots.py     实拍：shots2/cam2_{follow,fp}_{desktop,mobile}.png + shots2/cam2_shots.json
-  report.md / report.json     最近一次运行报告（入库；--fast 46 条全 PASS）
-  report_fast.*               --fast 实跑存档（46 条：PASS 45 / FAIL 1（WORLD-008 既有探针偶发，见 README「已知偶发」）/ KNOWN_FAIL 0；含 GP-009 PASS）
-```
+## v7.5 / cam2：鱼头第一人称 + 拖拽降敏（分支 fish/cam2）
+
+- `suite.json`：新增 **GP-009**（quality，browser，`probe: gp_cam / section: gp_cam`，fast）—— cam2 相机降敏（yaw 0.006→0.0026、pitch 0.004→0.0017 rad/px、1.2px 死区、指数阻尼 26/s）+ followK 6.0→3.6/3.2（1s ↺ 相机/鱼 yaw 比 0.55–0.85）+ 视角三模式循环（跟随→第一人称→环绕，`#btn-cam`/C/V）+ 0.3s 平滑过渡（fpK 混合位置/注视点/FOV）+ 第一人称几何（鱼头 0.42L/+0.1H、FOV 72/78、隐藏自身/准星、环视 pan/tilt ±1.9/±0.95 + 1.2s 回中、贴 4 块大石不穿石且 `camResolvePosition(0.12)`+`camFinalGuard` 每帧）+ HUD 长文案 0 重叠。分支单独口径 85/46；合入本工作树后 86/47（再合 fl2 后 87/48）。
+- `run_tests.py`：`_gp_eval_cam` + `_probe_eval` 的 `gp_cam` 分支；`probes.py`：`gp_cam` 探针（读 `tools/cam2_probe_js.js`；桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium` 各一轮）+ `CAM2_JS`；`tools/cam1_probe_js.js` 拖拽期望值改为新灵敏度。
+- 分支结果：`--only GP-009` PASS（94s）；`--fast` 45/46（唯一 FAIL 为既有偶发 WORLD-008 鼻/尾端点采样，见 README「已知偶发」）。
+
+## v7.6 / fl2：全场景静态装饰贴地（WORLD-013，分支 fish/fl2）
+
+- `suite.json`：新增 **WORLD-013**（world，browser，`probe: surface_audit / section: surface_audit`，fast）：env / glowWorld 合并网格逐部件 + zones flora / glb 实例，真实世界顶点底部环 9 点（环心 + 8 方位）对支撑面 max(沙面 sandH, 石面 E.solids layers / 旧圆柱 top−0.47) 的 maxGap>0.06m 悬浮=0（桌面 ≥2100 部件含 env.pebble≥100 / env.shell≥35；手机 ≥1000 含 pebble≥45 / shell≥14），根类（kelp/grass/fan）maxGap<=-0.045 根未插=0，沙面基准 maxDiff≤0.005。分支单独口径 46/46（+WORLD-013）。
+- `probes.py`：`surface_audit` + `_surface_session`（桌面 ?q=high + 手机 ?q=medium）+ `SURFACE_JS`（读 `tools/surface_audit_js.js`）；`run_tests.py`：`_probe_eval` 的 `surface_audit` 分支；实测桌面 2120 / 手机 1078 部件、悬浮 0、根未插 0（6.8s）。
+- `tools/surface_audit_js.js`、`tools/fl2_shots.py`；`env.js` mergeParts/addBlade 记部件顶点区间，`zones.js` 按真实沙面 sandH 二次贴地。
+
+## v7.6 / mrg4：合并 cam2 + fl2 进 main（v7.6 + lb2）
+
+- 依次 `git merge fish/cam2` → `git merge fish/fl2`（两边均基线 v7.5）；两边功能/测试全部保留。
+- 冲突：cam2 → `README.md`、`min/main.js`（terser 重压）、`tests/README.md`、`tests/report*.{md,json}`（重跑归档）；fl2 → `README.md`、`tests/probes.py`（同时保留 `CAM2_JS` 与 `SURFACE_JS`，`PROBES` 同时注册 `gp_cam` 与 `surface_audit`）、`tests/report*`；`main.js`/`index.html`/`env.js`/`zones.js`/`min/{env,zones}.js`/`tests/{run_tests.py,suite.json}` 自动合并。
+- `suite.json`：**87 条 / `--fast` 48 条**（lb2 85/46 + GP-009 + WORLD-013）。
+- 验证：`--only GP-009,WORLD-012,WORLD-013,LB-005,UI-003,STATIC-008,STATIC-012` → **7/7 PASS**（217.9s）；`--fast` → **48/48 PASS**（1801.4s；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；零 console/page 报错；GP-009 103.9s / WORLD-013 6.8s / LB-005 85.2s / STATIC 16/16 全 PASS）。连跑 4 次：47/48（WORLD-008 掠食者鼻尾端点）、47/48（WORLD-008 鼻尾端点 0.04m / 手机 flora_brain tipPen 0.1）、46/48（GP-002 宝箱 / GP-008 手机群惊重聚），失败项单跑均 PASS；第 4 次 48/48 为归档报告。
