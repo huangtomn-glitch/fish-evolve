@@ -109,16 +109,16 @@ def main():
         report.append({"montage": os.path.basename(mp)})
     except Exception as e:
         print("montage skip:", e)
-    if a.tag == "after":
-        jsn = os.path.join(OUT, "fl2_shots_report.json")
-        old = {}
-        if os.path.exists(jsn):
-            try:
-                old = json.load(open(jsn, encoding="utf-8"))
-            except Exception:
-                old = {}
-        old[a.tag] = report
-        json.dump(old, open(jsn, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    jsn = os.path.join(OUT, "fl2_shots_report.json")
+    old = {}
+    if os.path.exists(jsn):
+        try:
+            old = json.load(open(jsn, encoding="utf-8"))
+        except Exception:
+            old = {}
+    old[a.tag] = report
+    old["spots"] = [{"name": sp[0], "target": [sp[1], sp[2], sp[3]], "yaw": sp[4]} for sp in SPOTS]
+    json.dump(old, open(jsn, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":
