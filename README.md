@@ -1657,5 +1657,5 @@ D
 - **行为变化**：硬珊瑚站 / 水晶 / 远海剪影上不再挂 `glowWorld` 装饰（它们的「石面」原本是虚构椭球）；改为 20 块核心礁石的**礁石脚**装饰（珊瑚/海扇/管海绵/海葵/苔藓/海草，桌面 115 / 手机 43 部件）。视觉上「石上附生」变少、「石脚丛生」变多；掩体塔顶附生（buildEnvironment）不动。
 - **探针口径**：石面取保守圆柱（`layers` 的 y1 / 旧圆柱 top−0.47），落在保守圆柱内且低于其顶的部件算「已嵌入/贴石」——比真实网格宽松（不会误报悬浮，但可能漏报「贴在保守圆柱边上、实际离网格 0.1~0.3m」的贴石装饰）；沙面口径与 WORLD-012 完全一致（严格）。根类「插沙 ≥0.05m」为本分支新增判据（只对 kelp/grass/fan 生效）。
 - **手机修前**未单独测（探针与修复同批提交）；桌面修前 49 悬浮 / 32 根未插为实测。
-- 未改：玩法数值、碰撞（`E.solids` 数量/字段不变）、rng 顺序、zones 布局、glb 资产；`env.rock`（仅 `?envglb=0` 回退）由探针一并复核（0 悬浮）。
+- 未改：玩法数值、碰撞（`E.solids` 数量/字段不变）、rng 顺序、zones 布局、glb 资产。**回退模式 `?envglb=0` 不在本审计范围**（旧低模岩石）：探针以 env 圆柱 `top` 判石面，回退模式的掩体塔顶石帽 / 塔顶海扇（叠在石帽上，石帽不在 `solids` 里）会被判「悬浮」（实测 14 件：env.rock 8、env.fan 6），属探针支撑模型在回退模式的盲区，不影响默认 glb 模式；WORLD-013 与 WORLD-012 一样只跑默认模式。
 - 文件：`env.js`、`zones.js`、`min/{env,zones}.js`、`tools/surface_audit_js.js`、`tools/fl2_shots.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/report*.{md,json}`、`README.md`、`shots2/fl2_*.png`。
