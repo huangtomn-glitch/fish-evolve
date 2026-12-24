@@ -1612,3 +1612,51 @@ D
 - 验证：`--only GP-006,GP-007,GP-008,GP-001,GP-002,GP-003,STATIC-002` → **7/7 PASS**（246.6s）；`python3 tests/run_tests.py --fast` → **44/44 PASS**（1666.5s；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；零 console/page 报错；WORLD-011 794.6s 最长；GP-008 77.9s / GP-006 50.1s / GP-007 44.5s），归档 `tests/report_fast.{md,json}` 与 `tests/report.{md,json}`。
 - 实拍（`tools/mrg3_shots.py`，自起静态服务，零 console/CDP 报错）：`shots2/mrg3_modes{,_mobile}.png`（开始页 3 模式 chip）、`shots2/mrg3_boss{,_mobile}.png`（深海巨兽 + 血条 + 剑鱼/灯笼鱼群/座头鲸/花园鳗群同屏），数据 `shots2/mrg3_report.json`（HUD overlaps=[]，4 新种 glb 全真）。
 - 未改：`STAGE_SEQ`/`STAGES`、既有 34 种数值、玩法/碰撞/进化链、`sp34` 目标 34；`shots2/` 仍不入库。
+
+## v7.5 / lb2：排行榜按昵称归并（同名只留最高分）
+
+> 需求：「用名的排行榜只取最高分」——同一个昵称在排行榜上只保留一条（最高分）。同 id 高分覆盖不变；不同 id / 改名 / 清缓存重进后同名，也按归一化昵称归并；旧数据读时也归并。只改排行榜逻辑/显示与其测试，未改玩法 / 画面 / 数值 / 模型。
+
+### 1) 后端 `duel_server.py`：归一化昵称归并（不在本仓库，改完已重启）
+
+- **归一化** `lb_name_key(name)`：`LB_WS_RE` 压缩空白 + trim + `casefold()`（大小写不敏感）。入库名仍走 `lb_clean`（去标签/控制符/零宽、16 字截断）。
+- **归并** `lb_dedupe(entries)`：按归一化昵称分组，每组只留 `lb_rank_key` 最小的一条（分数高 > ts 早 > id 小），保持首次出现顺序。
+- **读时归并** `lb_load()`：旧文件里同名多条（不同 id / 大小写 / 空白）读出来即归并——`GET entries/byLen/total` 与 `?id=` 的 `you` 都是归并后的；文件本身在下次写入时落盘为归并后的列表。
+- **POST 规则**（返回仍含 `ok/updated/renamed/entry/rank/total`，新增 `reason/note` 说明）：
+  | 情形 | 处理 | 返回 |
+  |---|---|---|
+  | 新 id，昵称未被占用 | 新增 | `updated=true` |
+  | 新 id，同名已有更高/同分条目 | 不新增、不动文件 | `updated=false, reason=same_name_occupied, note=…`，`entry`=榜上保留的高分条 |
+  | 新 id，同名已有但本次分更高 | **取高去低**：新条目替换旧条目（旧 id 下榜），total 不变 | `updated=true, reason=same_name_merged` |
+  | 同 id，更高分 | 覆盖（阶段/鱼名/体长/连击一起换成这一局），同原逻辑 | `updated=true`（改名同时 `renamed=true`） |
+  | 同 id，同分/低分，同归一化昵称 | 成绩不动；写法不同（大小写/空白）同步为本次写法 | `updated=false, renamed=<写法是否变化>` |
+  | 同 id，低分改名到未被占用的新名 | 只改名（原逻辑） | `renamed=true` |
+  | 同 id，改名/报新名已被更高分占用，且本次分 ≤ 占名高分 | **不覆盖原高分条、不改名**（保留原名）；若本次分 > 自己原分，自己的成绩仍照常更新到原名下 | `updated` 视是否刷新自己成绩，`renamed=false, reason=name_taken, note=…` |
+  | 同 id，改名到被占新名且本次分 > 占名高分 | **合并**：移除旧高分条，本 id 成为该昵称高分条，total−1 | `updated=true, renamed=true, reason=same_name_merged` |
+- `total` = 归并后条数；`LB_MAX_ENTRIES=500` 截断在归并后执行；`lb_get` 不再重复 `lb_norm`。
+- 备份 `server/duel_server.py.bak.lb2.12250008`；`python3 -m py_compile` 通过；`launchctl kickstart -k gui/$(id -u)/com.owl.word-duel-server` 重启。本机实测：数据文件原有「龚平」两条（6,640 / 8,071，不同 id）→ 改后 GET `total=2`、`entries`/`byLen` 各 2 条，只剩 8,071 那条；公网 funnel 实测 POST 同名低分→`updated=false` 且 GET 仅一条、再 POST 更高分→取高去低仍仅一条（详见 LB-001）。
+
+### 2) 前端防御性去重（`main.js`、`min/main.js`；`index.html` 未改）
+
+- 新增 `lbNameKey()`（`\s+` 压缩 + trim + lowercase）、`lbRowBetter()`（分高 > 体长大 > 更早 ts > id 小，与后端同口径）、`lbDedupeByName()`（同名只留最高分一条）。
+- `lbFetch()`：`entries`/`byLen` 均先归并再入库，`total` 按 entries 被去掉的重复条数扣减（旧后端原样返回同名多条时也显示归并后的「共 N 人」）。
+- `lbRender()`：渲染前再 `lbDedupeByName(list)`（覆盖离线缓存 + 本机合并场景）；行号/奖牌按归并后排名；自己高亮仍按 `e.id === LB.id`，`meShown` 保证只高亮一条；`#lb-me` 的「第 N 名」优先用归并后列表里自己的下标（找不到才回退 `LB.myRank`）。
+- `lbSubmit()`：只有返回 `entry.id === 自己 id` 才同步 `myRank/myScore`；同名被更高分占用（`reason=same_name_occupied`）时不冒用别人的名次（`myRank=0`，`myScore=本局分`），结算面板 `#o-rank` 显示「🏆 昵称「X」已有更高分记录 · 本次未记入 · 共 N 人」；其余文案不变。
+- `node --check main.js`、`sh tools/minify.sh` 重压（仅 `min/main.js` 变化，STATIC-008 逐字节一致）。
+
+### 3) 测试
+
+- `tests/lb_api_check.py`（LB-001）：**34 子项**（原 20 → +14）。新增：同名不同 id 低分不新增（`updated=false` + `reason/note`、榜上仅 7000 那条）、同名不同 id 更高分取高去低（替换为新 id、旧 id 下榜、`entries`/`byLen` 同名各 1 条、`total` 不变）、大小写/多余空白归一（`Deep Sea#X` vs `  deep   sea#x  `：低分不新增、更高分合并为新写法、同 id 改写法 `renamed=true` 成绩不动）、同 id 高分覆盖已有（7500 覆盖 7000 连体长）、改名冲突（低分→`name_taken` 不改名/不覆盖；分高但不及占名高分→成绩更新但保留原名；分更高→合并 total−1）、归并后 `entries`/`byLen` 归一化昵称无重复且 `total==条数`；公网段改为每次唯一昵称（`公网验收#<run8>`），依次 POST 同分/低分→`same_name_occupied`、更高分→`same_name_merged`，GET 同昵称始终只有一条高分（最终 25,000 新 id），`?id=` 读回 rank，结束清理 `lbtest-*`。
+- `tests/lb_mock.py`：`LbMock.post/get` 与线上同口径（归一化昵称归并 + `reason/note/renamed`）；新增 `merge_names=False` 模拟旧的「只按 id 去重」后端（GET 原样返回同名多条）。
+- 新增 **LB-005**（`probe: lb_ui / section: lb_merge`，`fast: true`）：`merge_names=False` mock 注入 2 条同名（`  深海旅人#0412  ` 9,000/5.0m、`珊瑚游侠#7788` 20,000/2.5m）共 8 条原样返回，pre-seed 玩家 id=legacy-dup2 → 前端归并 6 行：深海旅人 24,680 保留、珊瑚游侠 20,000 取代 18,240、重复条 9,000/5.0m 消失；`entries/byLen` 各 6、total 6、状态「共 6 人上榜」；名次 🥇🥈🥉/4/5/6 连续、仅 1 行 me（idx1、第 2 名）、体长榜首行星砂 4.2m、me idx3、无 5.0m、面板 0 重叠；桌面 + 手机；零报错。
+- `tests/probes.py`：`lb_ui` 新增 `LB_MERGE_JS` + `merge` 段（桌面 1280×800 + 手机 390×844）；`tests/run_tests.py`：`_lb_merge_eval` + `_probe_eval` 分支；`tests/suite.json`：**85 条 / `--fast` 46 条**（+LB-005）。
+- **结果**：`python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s；`probe:lb_ui` 一次执行 85.1s 覆盖 LB-002/003/004/005）。`python3 tests/run_tests.py --fast` 连跑 4 次均为 **45/46**：LB-001..005、PL-001、STATIC 16/16 每次全 PASS（含 STATIC-008 min 逐字节一致）；每次唯一的 FAIL 都是与本次改动无关的既有探针时序抖动且轮换——第 1 次 WORLD-009（mobile lunge maxTip=0.256，单独复跑 PASS ×2）、第 2/4 次 GP-008（desktop 群惊/重聚 spread 0.32→0.53 / 0.38→0.64，单独复跑 PASS）、第 3 次 WORLD-011（desktop boot timeout，单独复跑 799.4s PASS）；主机负载 ~2 下 v7.5 合并分支（boids/新鱼/网格实游探针）的既有抖动，本分支未改这些路径。`tests/report_fast.{md,json}` 归档第 4 次全量。
+- 文件：`main.js`、`min/main.js`、`tests/lb_api_check.py`、`tests/lb_mock.py`、`tests/probes.py`、`tests/run_tests.py`、`tests/suite.json`、`tests/README.md`、`tests/report*.{md,json}`、`README.md`；服务端（不入本仓库）：`~/agent-lab/word-duel/server/duel_server.py`（已重启，备份 `.bak.lb2.12250008`）。数据文件 `~/agent-lab/word-duel/server/data/fish_leaderboard.json`：清理后只剩 2 条真实记录（浪花观测员#5253 11,816 / 龚平 8,071；原重复的低分 龚平 6,640 已在归并写入时去掉）。
+
+### 4) 说明与限制
+
+- 同名归并是「整条记录只留最高分」：低分那条的阶段/鱼名/体长/连击/ts 一并丢弃（不是按字段取最大）；体长榜也只用该昵称最高分那条的 `len`。
+- 同名不同 id 取高去低时，保留的是高分那条的 id；旧 id 之后再 POST 低分会被视为「同名已被占用」（`same_name_occupied`），不维护别名/合并历史。
+- 同 id 改名冲突时，若本次分高于自己原分但低于占名高分，自己的成绩会更新（仍挂在原名下），这是有意的取舍（不丢玩家新纪录，也不动别人高分条）；拒绝说明只在响应 `note` 里，前端不弹单独提示。
+- 读时归并不重写文件（GET 只读）；旧文件里的同名多条会在下一次任意成功写入（POST 更新/改名）时按归并结果落盘。`lb_get` 的 `you` 找不到被合并掉的旧 id 时返回无 `you`（前端显示「未上榜」）。
+- 昵称归一化只做 trim/空白压缩/大小写不敏感（Unicode casefold）；不做全半角、繁简、同形字等更激进的折叠（避免把不同玩家误合并）。

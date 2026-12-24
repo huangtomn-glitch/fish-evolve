@@ -134,4 +134,4 @@ tests/
 - `lb_api_check.py`（LB-001）：34 子项（+14）：同名不同 id 低分 `updated=false`+`reason/note`/榜上仍只有高分条；更高分取高去低（旧 id 下榜、`entries`/`byLen` 同名各一条、`total` 不变）；`Deep Sea#X` / `  deep   sea#x  ` 归一化（低分不新增、高分合并为新写法、同 id 改写法 `renamed=true`）；同 id 高分覆盖；改名冲突（低分不改名不覆盖、分高但不及占名高分→成绩更新保留原名、分更高→合并 total−1）；归并后榜面无重复；公网段唯一昵称连发低分/高分，GET 同昵称始终一条。
 - `lb_mock.py`：`post/get` 按归一化昵称归并（与线上同口径，含 `reason/note/renamed`）；`merge_names=False` 为旧后端模式（供 LB-005 用）。
 - `probes.py::lb_ui` 增加 `merge` 段（`LB_MERGE_JS`，桌面 + 手机各一次全新 profile）；`run_tests.py` 增加 `_lb_merge_eval` 与 `_probe_eval` 的 `lb_merge` 分支。
-- `python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s）；`python3 tests/run_tests.py --fast` → **46/46 PASS**（见 `report_fast.{md,json}`）。
+- `python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s）；`python3 tests/run_tests.py --fast` 连跑 4 次均 **45/46**（LB-001..005 / PL-001 / STATIC 16/16 每次全 PASS；唯一 FAIL 为无关既有抖动 WORLD-009 / GP-008 / WORLD-011 轮换，均单独复跑 PASS；详见 `report_fast.{md,json}` 与 README）。
