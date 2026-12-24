@@ -198,7 +198,7 @@
         if (o.parent !== scene && !(o.parent && o.parent.name === 'glowWorld')) return;
         const m = o.material; if (!m || !m.vertexColors) return;
         const p2 = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!p2) return;
-        fixList.push([p2, m]);
+        fixList.push([p2, m, o]);
       });
       for (let fi = 0; fi < fixList.length; fi++) {
         const p2 = fixList[fi][0]; let ch = false;
@@ -207,6 +207,54 @@
           if (Math.abs(d) > 1e-4) { p2.setY(i, p2.getY(i) + d); ch = true; }
         }
         if (ch) { p2.needsUpdate = true; }
+      }
+      // ===== v7.6（WORLD-013）：env/glowWorld 每个记录部件（geometry.userData.parts）按「真实沙面 sandH」再做一次底部 9 点 maxGap 贴地 =====
+      //   env 烘焙期只能对解析 seabedY 贴地；渲染沙面是粗网格插值（与解析差 0.1~0.4m，山丘/洼地最明显）→ 逐顶点 delta 对齐后，
+      //   大部件（海扇 R~1.5m）两侧 delta 不同仍会翘边（桌面实测 1 件 0.11m）。这里对每个部件做一次 9 点 maxGap 下压（贴地口径同探针）：
+      //   delta 之后 gap = y − sandH；下压 gap + margin（贴面 0.05 / 根类 kelp|grass|fan 0.06 → 根插沙 ≥0.05m），clamp 0.8m。
+      //   meta.on === 'cover'（掩体塔顶附生，在石顶不在沙面）跳过。
+      function partGap9(P, i0, n) {
+        let y0 = 1e9, y1 = -1e9;
+        for (let i = i0; i < i0 + n; i++) { const y = P[i * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        const yb = y0 + Math.max(0.012, 0.03 * (y1 - y0));
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (let i = i0; i < i0 + n; i++) { if (P[i * 3 + 1] > yb) continue; const x = P[i * 3], z = P[i * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        let R = 0;
+        for (let i = i0; i < i0 + n; i++) { if (P[i * 3 + 1] > yb) continue; const d = Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz); if (d > R) R = d; }
+        let mg = -1e9;
+        for (let k = 0; k < 9; k++) {
+          const a = (k - 1) * Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+          const sx = cx + (k ? ca * R : 0), sz = cz + (k ? sa * R : 0);
+          let y = y0;
+          if (k) {
+            let bestDot = -2;
+            for (let i = i0; i < i0 + n; i++) {
+              if (P[i * 3 + 1] > yb) continue;
+              const dx = P[i * 3] - cx, dz = P[i * 3 + 2] - cz, dl = Math.hypot(dx, dz);
+              if (dl < R * 0.35) continue;
+              const dot = (dx * ca + dz * sa) / (dl || 1);
+              if (dot > bestDot) { bestDot = dot; y = P[i * 3 + 1]; }
+            }
+            if (bestDot < 0.5) y = y0;
+          }
+          const g = y - sandH(sx, sz); if (g > mg) mg = g;
+        }
+        return mg;
+      }
+      for (let fi = 0; fi < fixList.length; fi++) {
+        const p2 = fixList[fi][0], o = fixList[fi][2];
+        const parts = o && o.geometry && o.geometry.userData && o.geometry.userData.parts;
+        if (!parts || !parts.length) continue;
+        const P = p2.array || p2; let ch = false;
+        for (let pi = 0; pi < parts.length; pi++) {
+          const pt = parts[pi]; if (!pt || !pt.n || pt.on === 'cover') continue;
+          const root = pt.rt || /kelp|grass|fan/.test(pt.k || '');
+          const margin = root ? 0.06 : 0.05;
+          const dy = Math.min(Math.max(0, partGap9(P, pt.i0, pt.n) + margin), 0.8);
+          if (dy > 1e-3) { for (let i = pt.i0; i < pt.i0 + pt.n; i++) P[i * 3 + 1] -= dy; ch = true; }
+        }
+        if (ch) p2.needsUpdate = true;
       }
     })();
     if (sandMeshRef) env.seabedY = sandH;
@@ -258,8 +306,8 @@
       }
       return mg;
     }
-    function seatY(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order) {
-      const g = seatMaxGap(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order), need = g + SEAT_MARGIN;
+    function seatY(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order, margin) {
+      const g = seatMaxGap(ring, x, y, z, sx, sy, sz, rotY, tx, tz, order), need = g + (margin === undefined ? SEAT_MARGIN : margin);
       ENVGLB.seat.n++;
       if (need <= 0) return y;
       let dy = need, over = false;
@@ -385,7 +433,8 @@
       const mat = F.mat.coral[k];
       const tint = tintHex || CORAL_TINTS[Math.floor(rng() * CORAL_TINTS.length)];   // v11：原 10 色粉彩（薄荷/浅蓝/白占 40%）→ 16 色紫/橙/粉/黄/红/蓝紫主调
       const sy = sc * rr(0.85, 1.25), rotY = rng() * 6.28, tx = rr(-0.22, 0.22), tz = rr(-0.22, 0.22);   // rng 顺序与旧版一致
-      const y = seatY(seatRingGeo(gs[v]), x, sb(x, z) - 0.05, z, sc, sy, sc, rotY, tx, tz);   // 严格贴地：底部 9 点 maxGap 下压
+      // 严格贴地：底部 9 点 maxGap 下压；海扇（fan）根必须插入沙面/石面 ≥0.05m → margin 0.07（v7.6）
+      const y = seatY(seatRingGeo(gs[v]), x, sb(x, z) - 0.05, z, sc, sy, sc, rotY, tx, tz, undefined, k === 'fan' ? 0.07 : undefined);
       push('coral' + k + v, gs[v], mat, x, y, z, sc, sy, sc, rotY, tx, tz, tint, tag);
       flora.coral.push({ x: x, z: z, r: sc, fg: tag === 'fg', kind: k });
     }
