@@ -38,7 +38,7 @@ except Exception:
 async def _wait_boot(b, lite=False, timeout_s=70.0):
     t = 0.0
     while t < timeout_s:
-        ok = await b.ev("!!(window.__evo && window.__zones && (window.__glbReady + window.__glbFailed) >= 34 "
+        ok = await b.ev("!!(window.__evo && window.__zones && (window.__glbReady + window.__glbFailed) >= (window.__glbTotal || 38) "
                         "&& window.__envGlb && (window.__envGlb.ready + window.__envGlb.failed) >= (window.__envGlb.total || 11))")
         if ok is True:
             return True
@@ -380,7 +380,7 @@ async def glb_ingame(base_index, root_url):
         out["check"] = await b.ev("JSON.stringify(window.__check)")
         out["atReady"] = await b.ev("JSON.stringify({ready: window.__glbReady, failed: window.__glbFailed, states: window.__glbState || {}})")
         for _ in range(200):
-            if await b.ev("(window.__glbReady + window.__glbFailed) >= 34") is True:
+            if await b.ev("(window.__glbReady + window.__glbFailed) >= (window.__glbTotal || 38)") is True:
                 break
             await asyncio.sleep(0.25)
         out["atFull"] = await b.ev("JSON.stringify({ready: window.__glbReady, failed: window.__glbFailed, states: window.__glbState || {}})")
@@ -1876,6 +1876,226 @@ async def lb_ui(base_index, root_url):
     return out
 
 
+GP_ECO_JS = r"""(async () => {
+  // D 组（GP-008）：4 新种 spawn/AI/glb + 鱼群 boids + 群惊/重聚 + 掠食者群猎 + 花园鳗/灯笼鱼行为 + 海域生态刷鱼
+  const E = window.__evo, P = E.player, G = E.game, F = E.fishSys, ECO = E.eco, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = { errors: [] };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (!G.started) { E.startGame(); await sleep(750); }
+  G.spawnT = 1e9; G.predT = 1e9; G.pickupT = 1e9; G.eventT = 1e9; G.safeT = 0;
+  P.invuln = 1e9; P.hp = P.maxHp;
+  const clear = () => { for (const f of F.list.slice()) if (f !== P.f) F.remove(f); };
+  const arena = (() => { let best = null; for (let k = 0; k < 900; k++) { const ang = k * 2.399963, rr = k === 0 ? 0 : 3 * Math.sqrt(k); const x = Math.round(48 + Math.cos(ang) * rr), z = Math.round(-68 + Math.sin(ang) * rr); if (Math.abs(x) > 92 || Math.abs(z) > 92) continue; let cl = 99; for (const so of E.solids) { const dd = Math.hypot(x - so.x, z - so.z) - so.r; if (dd < cl) cl = dd; } for (const c of E.covers) { const dd = Math.hypot(x - c.x, z - c.z) - c.r; if (dd < cl) cl = dd; } if (cl > 12) { best = { x: x, z: z }; break; } } return best || { x: 48, z: -68 }; })();
+  const put = async (x, z, up) => { P.x = x; P.z = z; P.y = E.env.seabedY(x, z) + (up || 4.0); P.vx = P.vy = P.vz = 0; await sleep(240); };
+  clear(); await put(arena.x, arena.z, 4.0);
+
+  // ---------- A. 资产 38/38 + 4 新种 SPECIES ----------
+  const st = window.__glbState || {};
+  const newKinds = ECO.kinds;
+  out.assets = { total: window.__glbTotal, kinds: Object.keys(st).length, ready: window.__glbReady, failed: window.__glbFailed,
+    okNew: newKinds.map((k) => st[k]), species: newKinds.map((k) => F.SPECIES[k] ? F.SPECIES[k].zh + ':' + F.SPECIES[k].len : null),
+    inGlbKinds: newKinds.map((k) => (window.DSF && window.DSF.glbFish && window.DSF.glbFish.kinds.indexOf(k) >= 0) ? 1 : 0),
+    spawnFns: newKinds.map((k) => typeof F.SPECIES[k].build === 'function' ? 1 : 0) };
+
+  // ---------- B. 4 新种 spawn + glb + AI ----------
+  out.kinds = {};
+  for (const k of newKinds) {
+    clear();
+    const f = F.spawn(k, { x: arena.x + 5, y: P.y + 0.4, z: arena.z, dir: 1, scale: 1 });
+    await sleep(220);
+    out.kinds[k] = { ok: !!f, glb: !!(f && f.glb), len: f ? +f.len.toFixed(2) : 0, h: f && f.parts ? +(f.parts.H || 0).toFixed(2) : 0, zh: F.SPECIES[k].zh, ai: f && f.ai };
+    if (f) F.remove(f);
+  }
+  // swordfish：掠食性（比玩家大 → ALERT→CHASE）+ 高速
+  clear(); await put(arena.x, arena.z, 4.0);
+  {
+    const scale = (P.len * 1.5) / F.SPECIES.swordfish.len;
+    const f = F.spawn('swordfish', { x: P.x + 7, y: P.y, z: P.z, dir: -1, scale: scale });
+    let sawChase = false, maxSpd = 0, ais = {};
+    if (f) { f._spd = f.baseSpeed; f._chasing = false; f.catchR = 0.5; f.wobA = 0.05; f.wobZ = 0.05; }
+    for (let i = 0; i < 24; i++) { await sleep(100); if (!f || !f.root || !f.root.parent) break; if (f._chasing) sawChase = true; if (f.speed > maxSpd) maxSpd = f.speed; ais[f.ai] = 1; }
+    out.swordfish = { spawned: !!f, glb: !!(f && f.glb), chasing: sawChase, maxSpd: +maxSpd.toFixed(2), base: f && f._spd ? +f._spd.toFixed(2) : 0, ais: Object.keys(ais), spd: F.SPECIES.swordfish.speed.join('-') };
+    clear();
+  }
+  // lantern：成群 + 发光点（远/近亮度）+ 靠近更亮
+  clear(); await put(arena.x, arena.z, 4.0);
+  {
+    const shoal = ECO.spawnLanternShoal(arena.x + 14, P.y, arena.z, 6);
+    await sleep(1000);
+    const far = ECO.lantern();
+    let tgt = shoal[0], bestd = -1;
+    for (const f of shoal) { const dd = Math.hypot(f.x - (arena.x + 14), f.z - arena.z); if (dd > bestd) { bestd = dd; tgt = f; } }
+    let maxK = 0, maxCore = 0, maxHalo = 0, minD = 99;
+    if (tgt) {
+      const ox = tgt.x - (arena.x + 14), oz = tgt.z - arena.z, ol = Math.hypot(ox, oz) || 1;
+      P.x = tgt.x + ox / ol * 2.8; P.z = tgt.z + oz / ol * 2.8; P.y = tgt.y; P.vx = P.vy = P.vz = 0;
+      for (let i = 0; i < 12; i++) { await sleep(90); const L = ECO.lantern(); for (const q of L) { if (q.glowK > maxK) maxK = q.glowK; if (q.core > maxCore) maxCore = q.core; if (q.halo > maxHalo) maxHalo = q.halo; if (q.d < minD) minD = q.d; } }
+    }
+    out.lantern = { n: shoal.length, glb: shoal.every((f) => !!f.glb), glow: shoal.every((f) => !!f._glowCore && !!f._glowHalo && !!f._glowMesh),
+      farN: far.length, farK: far.length ? Math.max.apply(null, far.map((x) => x.glowK)) : null, farCore: far.length ? Math.max.apply(null, far.map((x) => x.core)) : null, farHalo: far.length ? Math.max.apply(null, far.map((x) => x.halo)) : null,
+      nearK: +maxK.toFixed(2), nearCore: +maxCore.toFixed(2), nearHalo: +maxHalo.toFixed(2), minD: +minD.toFixed(2), nearN: ECO.lantern().length };
+    clear();
+  }
+  // humpback：巨兽 + 巡游（_cruise 不追人）
+  clear(); await put(arena.x, arena.z, 4.0);
+  {
+    const f = ECO.spawnHumpback();
+    await sleep(1300);
+    out.humpback = { ok: !!f, glb: !!(f && f.glb), cruise: !!(f && f._cruise), chasing: !!(f && f._chasing), len: f ? +(f.len * f.scale).toFixed(2) : 0,
+      spLen: F.SPECIES.humpback.len, big: !!(f && F.SPECIES.humpback.big), biggerThanWhaleshark: F.SPECIES.humpback.len > F.SPECIES.whaleshark.len, ai: f && f.ai, speed: f ? +f.speed.toFixed(2) : 0 };
+    clear();
+  }
+  // gardeneel：成簇 12–20 + 贴沙直立 + 玩家靠近 3m 缩回 + 离开再伸出
+  clear(); await put(arena.x, arena.z, 4.0);
+  {
+    const made = ECO.spawnGardenCluster(arena.x + 11, arena.z, 15);
+    await sleep(1600);
+    const g = ECO.garden();
+    const r0 = g.length ? Math.min.apply(null, g.map((x) => x.rise)) : 0;
+    const rotOK = made.every((f) => Math.abs(f.root.rotation.z - Math.PI / 2) < 0.4 && f.root.rotation.order === 'ZYX');
+    const grounded = made.every((f) => { const ex = f.len * f.scale * f._garden.expose * f._garden.rise; return Math.abs(f.y - (f._garden.baseY + ex * 0.5)) < 0.2; });
+    const t0 = made[0];
+    let minR1 = 9, hidAi = 0;
+    if (t0) {
+      P.x = t0._garden.baseX - 2.2; P.z = t0._garden.baseZ; P.y = E.env.seabedY(P.x, P.z) + 2.5; P.vx = P.vy = P.vz = 0;
+      for (let i = 0; i < 12; i++) { await sleep(90); const gg = ECO.garden(); for (const q of gg) if (q.rise < minR1) minR1 = q.rise; hidAi = gg.filter((x) => x.ai === 'FLEE').length; }
+    }
+    await put(arena.x, arena.z, 4.0);
+    await sleep(1700);
+    const g2 = ECO.garden();
+    out.garden = { n: made.length, allGarden: made.every((f) => !!f._garden), rise0: +r0.toFixed(2), rotOK, grounded, hiddenMin: +minR1.toFixed(2), hidAi, reRise: g2.length ? +Math.max.apply(null, g2.map((x) => x.rise)).toFixed(2) : null,
+      counters: ECO.counters(), sampleY: made.length ? +made[0].y.toFixed(2) : 0, sampleGround: made.length ? +made[0]._garden.baseY.toFixed(2) : 0 };
+    clear();
+  }
+
+  // ---------- C. 鱼群 boids：聚合（离群者靠拢）+ 分离 + 对齐（少数回头）/ 群惊一起逃 + 重新聚集 ----------
+  clear(); await put(arena.x, arena.z, 4.0);
+  {
+    const cx = arena.x + 15, cz = arena.z, cy = P.y;
+    const mk = (k, x, y, z, dir, sc) => { const f = F.spawn(k, { x: x, y: y, z: z, dir: dir, scale: sc }); if (f) { f._spd = f.baseSpeed; f.wobA = 0.02; f.wobZ = 0.02; f.wobF = 0.2; f.speed = f.baseSpeed; f.catchR = 0.3; } return f; };
+    const fish = [];
+    for (let i = 0; i < 16; i++) { const f = mk('sardine', cx + (i % 4) * 0.9 - 1.4, cy + (Math.floor(i / 4) - 1.5) * 0.6, cz + ((i % 4) - 1.5) * 0.5, 1, 1.25); if (f) fish.push(f); }
+    const outl = [];
+    for (const dz of [4.3, -4.3]) { const f = mk('sardine', cx + 1, cy, cz + dz, 1, 1.25); if (f) { outl.push(f); fish.push(f); } }
+    await sleep(300);
+    const flk = ECO.flock();
+    const cen = () => { const c = fish.filter((f) => outl.indexOf(f) < 0 && f.root && f.root.parent); return c.length ? c.reduce((s, f) => s + f.laneZ, 0) / c.length : cz; };
+    const c0 = cen();
+    const o0 = outl.map((f) => +Math.abs(f.laneZ - c0).toFixed(2));
+    await sleep(2600);
+    const c1 = cen();
+    const o1 = outl.map((f) => +Math.abs(f.laneZ - c1).toFixed(2));
+    // 分离：4 条同点沙丁鱼 → (y,z) 平均间距被推开
+    const close = [];
+    for (let i = 0; i < 4; i++) { const f = mk('sardine', arena.x - 2 + i * 0.25, cy, arena.z - 9, 1, 1.25); if (f) close.push(f); }
+    if (close.length) { const yy = close[0].laneY, zz = close[0].laneZ; for (const f of close) { f.laneY = yy; f.laneZ = zz; } }
+    const pair = () => { let m = 0, c = 0; for (let i = 0; i < close.length; i++) for (let j = i + 1; j < close.length; j++) { m += Math.hypot(close[i].laneY - close[j].laneY, close[i].laneZ - close[j].laneZ); c++; } return c ? +(m / c).toFixed(2) : 0; };
+    const sep0 = pair();          // 同点叠放：此刻间距 = 0（同步读取，游戏循环尚未推进）
+    await sleep(1150);
+    const sep1 = pair();
+    out.boids = { spawned: fish.length, flN: flk.flN, n: flk.n, out0: o0, out1: o1, sepN: close.length, sep0: sep0, sep1: sep1 };
+    // 对齐：6 条 +x 在前、1 条 −x 落在队尾 → 少数派回头靠拢（dir → +1）
+    const ax2 = arena.x - 10;
+    const al = [];
+    for (let i = 0; i < 6; i++) { const f = mk('sardine', ax2 + i * 0.8, cy, arena.z, 1, 1.25); if (f) al.push(f); }
+    const minor = mk('sardine', ax2 - 3.2, cy, arena.z, -1, 1.25);
+    const minorDir0 = minor ? minor.dir : 0;
+    let minorFlip = false;
+    for (let i = 0; i < 14; i++) { await sleep(100); if (minor && minor.dir === 1) { minorFlip = true; break; } }
+    out.align = { n: al.length, minorDir0: minorDir0, minorFlip: minorFlip, minorDir1: minor ? minor.dir : 0 };
+    // 群惊：6 列 × 2 行（玩家贴在鱼群左端 2.4m → 直接受威胁 2 条），其余同伴级联逃散；离开后重新聚集
+    clear(); await put(arena.x, arena.z, 4.0);
+    const sh = [];
+    const bx = arena.x + 16, bz = arena.z, by = P.y;
+    for (let c = 0; c < 6; c++) for (let r = 0; r < 2; r++) {
+      const f = F.spawn('sardine', { x: bx + c * 1.0, y: by + (r ? 0.5 : -0.5), z: bz + (r ? 0.9 : -0.9), dir: 1, scale: 1.0 });
+      if (f) { f._spd = f.baseSpeed; f.wobA = 0.02; f.wobZ = 0.02; f.wobF = 0.2; f.catchR = 0.3; sh.push(f); }
+    }
+    await sleep(300);
+    let leftC = sh[0], leftX = 1e9;
+    for (const f of sh) if (f.x < leftX) { leftX = f.x; leftC = f; }
+    const px = leftC.x - 2.2, pz = leftC.z, py = leftC.y;      // 玩家贴到「当前最左一条」左 2.2m（鱼已前游 0.3s，不能再用出生坐标）
+    const nearN = sh.filter((f) => Math.hypot(f.x - px, f.y - py, f.z - pz) < 3.2).length;
+    const pan0 = window.__eco.flockPanics;
+    P.x = px; P.z = pz; P.y = py; P.vx = P.vy = P.vz = 0;
+    let maxAlert = 0, maxFlag = 0;
+    for (let i = 0; i < 16; i++) { await sleep(100); const q = ECO.flock(); if (q.alertN > maxAlert) maxAlert = q.alertN; if (q.alertFlag > maxFlag) maxFlag = q.alertFlag; }
+    await put(arena.x, arena.z, 4.0);
+    await sleep(1200);
+    const flA = ECO.flock();
+    const sd = () => { const al2 = sh.filter((f) => f.root && f.root.parent); const n = Math.max(1, al2.length); const mz = al2.reduce((s, f) => s + f.laneZ, 0) / n; return n ? +(Math.sqrt(al2.reduce((s, f) => s + (f.laneZ - mz) * (f.laneZ - mz), 0) / n)).toFixed(2) : 0; };
+    const spA = sd();
+    await sleep(3200);
+    const flEnd = ECO.flock();
+    const spB = sd();
+    out.flock = { n: sh.length, nearN: nearN, maxAlert: maxAlert, maxFlag: maxFlag, panics: window.__eco.flockPanics - pan0, alertA: flA.alertN, alertEnd: flEnd.alertN, flNEnd: flEnd.flN, spreadA: spA, spreadB: spB };
+    clear();
+  }
+
+  // ---------- D. 掠食者群猎：虎鲸/大白鲨/双髻鲨 20% 带 1–2 同伴，一起追 ----------
+  clear(); await put(arena.x, arena.z, 4.0);
+  {
+    while (P.stage < 14) { E.evolve(); await sleep(50); }
+    await sleep(500);
+    const rnd0 = Math.random;
+    // 让 whaleshark 匹配不到（体型改为 99），best 必落在 PACK_KINDS（orca/shark/hammerhead）
+    const wl = F.SPECIES.whaleshark.len; F.SPECIES.whaleshark.len = 99;
+    Math.random = () => 0.5;                     // ≥ 0.2 → 不带同伴
+    clear();
+    const pNo = E.spawnPredator();
+    await sleep(220);
+    const noPack = pNo ? { kind: pNo.kind, packN: pNo._packN || 0, mates: ECO.pack().length, isPackKind: ECO.packKinds.indexOf(pNo.kind) >= 0 } : null;
+    Math.random = () => 0.05;                    // < 0.2 → 触发群猎（n = 1 + (0.05<0.5) = 2 条同伴）
+    clear();
+    const p = E.spawnPredator();
+    await sleep(250);
+    const mates = ECO.pack();
+    const info = p ? { kind: p.kind, packN: p._packN || 0, isPackKind: ECO.packKinds.indexOf(p.kind) >= 0 } : null;
+    Math.random = rnd0;
+    F.SPECIES.whaleshark.len = wl;
+    // 一起追：把玩家放到头鱼 8m 处（安全期/冷却清零；头鱼与同伴保持存活），观察头鱼 _chasing 后同伴一起进入追击
+    let leadChase = false, mateChase = false, mateAi = {}, maxMates = 0;
+    if (p && p.root && p.root.parent) {
+      p._restT = 0; p._chasing = false; p._alertT = 0; p._searchT = 0;
+      P.x = p.x + 8; P.z = p.z; P.y = Math.max(p.y, E.env.seabedY(P.x, P.z) + 2.0); P.vx = P.vy = P.vz = 0;
+      for (let i = 0; i < 34; i++) {
+        await sleep(100);
+        if (!p.root || !p.root.parent) break;
+        if (p._chasing) leadChase = true;
+        const ms = ECO.pack();
+        maxMates = Math.max(maxMates, ms.length);
+        for (const m of ms) { if (m.chasing) mateChase = true; mateAi[m.ai] = 1; }
+      }
+    }
+    out.pack = { info: info, mates: mates.length, noPack: noPack, prob20: 'random<0.2', leadChase: leadChase, mateChase: mateChase, maxMates: maxMates, mateAis: Object.keys(mateAi), counters: ECO.counters() };
+    clear();
+  }
+
+  // ---------- E. 海域生态刷鱼：珊瑚花园 → 花园鳗群；深海岩廊 → 灯笼鱼群 ----------
+  {
+    const zl = (E.zones && E.zones.zones) || (E.env && E.env.zones) || [];
+    const zc = zl.find((z) => z.kind === 'coral'), zk = zl.find((z) => z.kind === 'canyon');
+    clear();
+    if (zc) {
+      await put(zc.x, zc.z, 4.5);
+      G.spawnT = 0.2; G.safeT = 0; G.gardenT = 0; G.predT = 1e9; G.eventT = 1e9; G.pickupT = 1e9;
+      for (let i = 0; i < 30; i++) { await sleep(150); if (ECO.garden().length >= 12) break; }
+      out.zoneCoral = { zone: zc.name, garden: ECO.garden().length, counters: ECO.counters(), clamped: Math.abs(P.x) < 200 };
+      G.spawnT = 1e9;
+    }
+    clear();
+    if (zk) {
+      await put(zk.x, zk.z, 5.0);
+      G.spawnT = 0.2; G.safeT = 0; G.lanternT = 0; G.predT = 1e9; G.eventT = 1e9; G.pickupT = 1e9;
+      for (let i = 0; i < 30; i++) { await sleep(150); if (ECO.lantern().length >= 3) break; }
+      out.zoneCanyon = { zone: zk.name, lantern: ECO.lantern().length, withGlow: ECO.lantern().filter((x) => x.core !== null).length, counters: ECO.counters() };
+      G.spawnT = 1e9;
+    }
+    clear();
+  }
+  return JSON.stringify(out);
+})()"""
+
 GP_PICKUPS_JS = r"""(async () => {
   const E = window.__evo, P = E.player, G = E.game, gp = E.gp, $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2924,6 +3144,39 @@ async def gp1(base_index, root_url):
     return out
 
 
+async def gp_eco(base_index, root_url):
+    """GP-008 / D 组：4 新种（剑鱼/灯笼鱼/座头鲸/花园鳗）spawn/AI/glb 38/38 + 鱼群 boids（聚合/分离/对齐/群惊/重聚）
+    + 掠食者群猎（20% 带 1–2 同伴一起追）+ 花园鳗成簇/靠近缩回 + 灯笼鱼发光点靠近更亮 + 珊瑚/岩廊生态刷鱼。
+    桌面 1280×800 ?q=high 与手机 390×844 ?q=medium 各跑一轮（全新 profile）。"""
+    out = {"probe": "gp_eco", "desktop": {}, "mobile": {}, "errors": []}
+    for dev, w, h, q in (("desktop", 1280, 800, "high"), ("mobile", 390, 844, "medium")):
+        b = Browser(w, h, f"gp8-eco-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(base_index + "?q=" + q)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.5)
+            rec["main"] = await b.ev(GP_ECO_JS)
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        v = rec.get("main")
+        d = v if isinstance(v, dict) else {"__jsErr": str(v)[:400] if v is not None else rec.get("err")}
+        d["boot"] = rec.get("boot")
+        d["errors"] = rec.get("errors") or []
+        out[dev] = d
+        if d.get("__jsErr"):
+            out["errors"].append(f"{dev}: " + str(d["__jsErr"])[:220])
+        if rec.get("err") or rec.get("boot") is not True:
+            out["errors"].append(f"{dev}: boot={rec.get('boot')} err={str(rec.get('err'))[:160]}")
+        if rec.get("errors"):
+            out["errors"] += [f"{dev}: {str(x)[:160]}" for x in rec["errors"][:4]]
+    return out
+
+
 async def gp_goals(base_index, root_url):
     """GP-004 / GP-005：每日任务（按日 seed/进度/完成奖励/自动补位/跨日重置/localStorage）与
     成就（真实触发/横幅/累计存档/开始页+结算面板入口/游戏内无按钮/HUD 不重叠）。桌面 1280×800 + 手机 390×844，各用全新 profile。"""
@@ -2997,7 +3250,7 @@ async def gp_goals(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes}
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "gp_eco": gp_eco}
 
 
 async def _run(name, base_index, root_url):

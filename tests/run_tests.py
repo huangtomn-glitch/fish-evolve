@@ -52,7 +52,7 @@ ENV_KINDS = ["wreck", "staghorn", "brain", "seafan", "table", "rock_a", "rock_b"
 FISH_SHAPE = ["clown", "tang", "tuna", "sardine", "butterfly", "angel", "yellowtail", "snapper", "grouper",
               "lionfish", "puffer", "dolphin", "shark", "wrasse", "parrot", "triggerfish", "mahi",
               "barracuda", "golden", "eel", "angler", "sunfish", "hammerhead", "whaleshark", "orca"]
-ALL_FISH = FISH_SHAPE + ["turtle", "manta", "stingray", "jelly", "octopus", "squid", "seahorse", "crab", "shrimp"]
+ALL_FISH = FISH_SHAPE + ["turtle", "manta", "stingray", "jelly", "octopus", "squid", "seahorse", "crab", "shrimp", "swordfish", "lantern", "humpback", "gardeneel"]
 S2_FAST = ["sardine", "clown", "tuna", "grouper", "shark", "dolphin", "jelly", "shrimp"]
 
 STATUS_PASS, STATUS_FAIL, STATUS_SKIP, STATUS_KNOWN = "PASS", "FAIL", "SKIP", "KNOWN_FAIL"
@@ -172,8 +172,8 @@ def static_fish_inventory(ctx):
     fish = sorted(f[:-4] for f in os.listdir(fish_dir) if f.endswith(".glb"))
     fm = sorted(f[:-4] for f in os.listdir(fm_dir) if f.endswith(".glb"))
     fails = []
-    if len(kinds) != 34:
-        fails.append(f"GLB_KINDS={len(kinds)} != 34")
+    if len(kinds) != 38:
+        fails.append(f"GLB_KINDS={len(kinds)} != 38")
     if fish != sorted(kinds):
         fails.append(f"assets/fish 与 GLB_KINDS 不一致: 缺 {sorted(set(kinds) - set(fish))} 多 {sorted(set(fish) - set(kinds))}")
     if fm != fish:
@@ -189,7 +189,7 @@ def static_fish_inventory(ctx):
         if sm >= sf:
             fails.append(f"{k} fish_m {sm} >= fish {sf}")
     ok = not fails
-    ev = f"fish {len(fish)}/34, fish_m {len(fm)}/34, GLB_KINDS {len(kinds)}; 合计 {tot_f/1048576:.1f}MB → {tot_m/1048576:.1f}MB (-{(1-tot_m/max(1,tot_f))*100:.1f}%)"
+    ev = f"fish {len(fish)}/38, fish_m {len(fm)}/38, GLB_KINDS {len(kinds)}; 合计 {tot_f/1048576:.1f}MB → {tot_m/1048576:.1f}MB (-{(1-tot_m/max(1,tot_f))*100:.1f}%)"
     if fails:
         ev += " | " + format_fails(fails)
     return (STATUS_PASS if ok else STATUS_FAIL), ev
@@ -226,8 +226,8 @@ def static_check_glb(ctx):
     n_ok = out.count("-> OK")
     n_fail = out.count("-> FAIL")
     tris = [int(x) for x in re.findall(r'"tris": (\d+)', out)]
-    ok = r["rc"] == 0 and n_ok == 34 and n_fail == 0
-    ev = f"{n_ok}/34 OK, {n_fail} FAIL; tris {min(tris) if tris else '?'}..{max(tris) if tris else '?'}; rc={r['rc']}"
+    ok = r["rc"] == 0 and n_ok == 38 and n_fail == 0
+    ev = f"{n_ok}/38 OK, {n_fail} FAIL; tris {min(tris) if tris else '?'}..{max(tris) if tris else '?'}; rc={r['rc']}"
     if not ok:
         bad = [l.strip() for l in out.splitlines() if "FAIL" in l][:5]
         ev += " | " + "; ".join(bad) + " | " + trunc(out, 300)
@@ -249,21 +249,21 @@ def static_check_env_glb(ctx):
 
 def static_make_lite(ctx):
     r = run_cmd([PY, os.path.join(TOOLS, "make_lite_glb.py"), "--check", "--all", "--quiet"], timeout=180, env=ctx.env)
-    ok = r["rc"] == 0 and "校验通过：34" in r["out"]
+    ok = r["rc"] == 0 and "校验通过：38" in r["out"]
     tail = [l for l in r["out"].strip().splitlines() if l.strip()][-2:]
     return (STATUS_PASS if ok else STATUS_FAIL), f"rc={r['rc']}; " + " / ".join(tail)
 
 
 def static_make_xs(ctx):
-    """手机默认超精简 fish_xs：256×256 JPEG，34/34 合法（只改内嵌贴图），逐字节校验非贴图数据不变。"""
+    """手机默认超精简 fish_xs：256×256 JPEG，38/38 合法（只改内嵌贴图），逐字节校验非贴图数据不变。"""
     xs_dir = os.path.join(ROOT, "assets", "fish_xs")
     r = run_cmd([PY, os.path.join(TOOLS, "make_lite_glb.py"), "--check", "--all", "--quiet", "--size", "256", "--encode", "jpeg", "--out", xs_dir], timeout=240, env=ctx.env)
-    ok = r["rc"] == 0 and "校验通过：34" in r["out"]
+    ok = r["rc"] == 0 and "校验通过：38" in r["out"]
     n = len([f for f in os.listdir(xs_dir) if f.endswith(".glb")]) if os.path.isdir(xs_dir) else 0
     tot = sum(os.path.getsize(os.path.join(xs_dir, f)) for f in os.listdir(xs_dir) if f.endswith(".glb")) if n else 0
     fm = sum(os.path.getsize(os.path.join(ROOT, "assets", "fish_m", f)) for f in os.listdir(xs_dir) if f.endswith(".glb") and os.path.exists(os.path.join(ROOT, "assets", "fish_m", f))) if n else 0
     tail = [l for l in r["out"].strip().splitlines() if l.strip()][-2:]
-    ev = f"rc={r['rc']}; fish_xs {n}/34 合计 {tot/1048576:.1f}MB（fish_m {fm/1048576:.1f}MB, -{(1-tot/max(1,fm))*100:.0f}%）; " + " / ".join(tail)
+    ev = f"rc={r['rc']}; fish_xs {n}/38 合计 {tot/1048576:.1f}MB（fish_m {fm/1048576:.1f}MB, -{(1-tot/max(1,fm))*100:.0f}%）; " + " / ".join(tail)
     return (STATUS_PASS if ok else STATUS_FAIL), ev
 
 
@@ -300,8 +300,8 @@ def static_min_consistent(ctx):
 def static_species(ctx):
     sp = parse_species()
     fails = []
-    if len(sp) != 34:
-        fails.append(f"SPECIES={len(sp)} != 34")
+    if len(sp) != 38:
+        fails.append(f"SPECIES={len(sp)} != 38")
     zh = [x[1] for x in sp]
     if len(set(zh)) != len(zh):
         fails.append("zh 有重复")
@@ -311,8 +311,8 @@ def static_species(ctx):
     art = os.path.join(ctx.art_dir, "species"); os.makedirs(art, exist_ok=True)
     out_md = os.path.join(art, "t1_species_audit.md")
     r = run_cmd([PY, os.path.join(TOOLS, "species_audit.py"), "--out", out_md], timeout=120, env=ctx.env)
-    ok = (not fails) and r["rc"] == 0 and "34 species" in r["out"]
-    ev = f"SPECIES 34/34, zh 唯一 {len(set(zh))}, 26 个规范化改名 ({renamed}); species_audit rc={r['rc']} ({'34 species' if '34 species' in r['out'] else trunc(r['out'],100)})"
+    ok = (not fails) and r["rc"] == 0 and "38 species" in r["out"]
+    ev = f"SPECIES 38/38, zh 唯一 {len(set(zh))}, 26 个规范化改名 ({renamed}); species_audit rc={r['rc']} ({'38 species' if '38 species' in r['out'] else trunc(r['out'],100)})"
     if fails:
         ev += " | " + format_fails(fails)
     return (STATUS_PASS if ok else STATUS_FAIL), ev
@@ -1019,13 +1019,13 @@ def group_r1fishm(group, cases, ctx):
         problems = rep.get("problems") or []
         if problems:
             fails.append("problems=" + str(problems[:4]))
-        if s.get("liteKinds") != 34 or s.get("fullKinds") != 34:
+        if s.get("liteKinds") != 38 or s.get("fullKinds") != 38:
             fails.append(f"kinds lite={s.get('liteKinds')} full={s.get('fullKinds')}")
         if s.get("liteErrs") or s.get("fullErrs"):
             fails.append(f"errs lite={s.get('liteErrs')} full={s.get('fullErrs')}")
         if (s.get("lapRatioMedian") or 0) < 0.85:
             fails.append(f"lapRatioMedian={s.get('lapRatioMedian')} < 0.85")
-        ev = (f"lite {s.get('liteKinds')}/34 full {s.get('fullKinds')}/34; problems={len(problems)}; "
+        ev = (f"lite {s.get('liteKinds')}/38 full {s.get('fullKinds')}/38; problems={len(problems)}; "
               f"lapRatioMedian={s.get('lapRatioMedian')}; errs={s.get('liteErrs')}/{s.get('fullErrs')}")
         if fails:
             ev += " | FAIL: " + format_fails(fails)
@@ -1308,6 +1308,95 @@ def _gp_eval_boss(res):
     ev = "；".join(evs)
     if fails:
         ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2000)
+def _gp_eval_eco(res):
+    """GP-008 / D 组：4 新种（剑鱼/灯笼鱼/座头鲸/花园鳗）spawn·AI·glb 38/38 + 鱼群 boids（聚合/分离/对齐/群惊/重聚）
+    + 掠食者群猎（20% 带 1–2 同种同伴一起追）+ 花园鳗成簇/靠近 3m 缩回/离开伸出 + 灯笼鱼发光点靠近更亮 + 珊瑚/岩廊生态刷鱼。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = res.get(dev) or {}
+        if d.get("__jsErr"):
+            fails.append(f"{dev} jsErr={str(d.get('__jsErr'))[:160]}")
+            continue
+        if d.get("boot") is not True:
+            fails.append(f"{dev} boot={d.get('boot')}")
+        # ---- A. 资产 38/38 ----
+        a = d.get("assets") or {}
+        if not (a.get("total") == 38 and a.get("kinds") == 38 and a.get("ready") == 38 and a.get("failed") == 0):
+            fails.append(f"{dev} 资产 {a.get('ready')}/{a.get('total')} kind={a.get('kinds')} failed={a.get('failed')}")
+        if a.get("okNew") != ["ok", "ok", "ok", "ok"] or a.get("inGlbKinds") != [1, 1, 1, 1] or a.get("spawnFns") != [1, 1, 1, 1]:
+            fails.append(f"{dev} 新 4 种 glb 状态 {a.get('okNew')} inKinds={a.get('inGlbKinds')} build={a.get('spawnFns')}")
+        if a.get("species") != ["剑鱼:4.8", "灯笼鱼:1.6", "座头鲸:11", "花园鳗:1.9"]:
+            fails.append(f"{dev} 新种 SPECIES {a.get('species')}")
+        # ---- B. 4 新种 spawn/glb ----
+        k = d.get("kinds") or {}
+        for kk in ("swordfish", "lantern", "humpback", "gardeneel"):
+            q = k.get(kk) or {}
+            if not (q.get("ok") and q.get("glb") and GP_N(q.get("len")) > 0.5 and GP_N(q.get("h")) > 0.05):
+                fails.append(f"{dev} spawn {kk} {q}")
+        sw = d.get("swordfish") or {}
+        if not (sw.get("spawned") and sw.get("glb") and sw.get("chasing") and GP_N(sw.get("maxSpd")) >= 5.5 and GP_N(sw.get("maxSpd")) > GP_N(sw.get("base")) * 1.3
+                and ("HUNT" in (sw.get("ais") or []) or "ATTACK" in (sw.get("ais") or [])) and sw.get("spd") == "2.9-3.9"):
+            fails.append(f"{dev} 剑鱼 {sw}")
+        ln = d.get("lantern") or {}
+        if not (4 <= GP_N(ln.get("n"), 0) <= 7 and ln.get("glb") and ln.get("glow") and GP_N(ln.get("farK"), 9) <= 0.35 and GP_N(ln.get("nearK")) >= 0.85
+                and GP_N(ln.get("nearCore")) >= GP_N(ln.get("farCore"), 1) + 0.3 and GP_N(ln.get("nearHalo")) >= GP_N(ln.get("farHalo"), 1) + 0.2
+                and GP_N(ln.get("nearN"), 0) >= 4 and GP_N(ln.get("minD"), 9) <= 3.6):
+            fails.append(f"{dev} 灯笼鱼 {ln}")
+        hb = d.get("humpback") or {}
+        if not (hb.get("ok") and hb.get("glb") and hb.get("cruise") and hb.get("chasing") is False and GP_N(hb.get("len")) >= 7.0 and hb.get("spLen") == 11
+                and hb.get("big") and hb.get("biggerThanWhaleshark") and hb.get("ai") == "IDLE"):
+            fails.append(f"{dev} 座头鲸 {hb}")
+        gd = d.get("garden") or {}
+        if not (12 <= GP_N(gd.get("n"), 0) <= 20 and gd.get("allGarden") and GP_N(gd.get("rise0")) >= 0.4 and gd.get("rotOK") and gd.get("grounded")
+                and GP_N(gd.get("hiddenMin"), 9) <= 0.2 and GP_N(gd.get("hidAi"), 0) >= 1 and GP_N(gd.get("reRise")) >= 0.6
+                and GP_N((gd.get("counters") or {}).get("gardenHides"), 0) >= 1 and GP_N(gd.get("sampleY")) > GP_N(gd.get("sampleGround"))):
+            fails.append(f"{dev} 花园鳗 {str(gd)[:220]}")
+        # ---- C. boids ----
+        bo = d.get("boids") or {}
+        o0, o1 = bo.get("out0") or [9, 9], bo.get("out1") or [9, 9]
+        if not (bo.get("spawned") == 18 and GP_N(bo.get("flN"), 0) >= 16 and min(o0) >= 3.0 and max(o1) <= max(o0) * 0.65):
+            fails.append(f"{dev} 聚合 {str(bo)[:200]}")
+        if not (GP_N(bo.get("sep0"), 9) <= 0.3 and GP_N(bo.get("sep1")) >= 0.2):
+            fails.append(f"{dev} 分离 sep0={bo.get('sep0')} sep1={bo.get('sep1')}")
+        al = d.get("align") or {}
+        if not (al.get("n") == 6 and al.get("minorDir0") == -1 and al.get("minorFlip") is True and al.get("minorDir1") == 1):
+            fails.append(f"{dev} 对齐 {al}")
+        fl = d.get("flock") or {}
+        if not (fl.get("n") == 12 and GP_N(fl.get("nearN"), 0) >= 1 and GP_N(fl.get("maxAlert"), 0) >= max(GP_N(fl.get("nearN"), 0) + 4, 6)
+                and GP_N(fl.get("panics"), 0) >= 5 and fl.get("alertEnd") == 0 and GP_N(fl.get("flNEnd"), 0) >= 2
+                and GP_N(fl.get("spreadB"), 9) <= GP_N(fl.get("spreadA"), 0) + 0.15):
+            fails.append(f"{dev} 群惊/重聚 {fl}")
+        # ---- D. 群猎 ----
+        pk = d.get("pack") or {}
+        info, nop = pk.get("info") or {}, pk.get("noPack") or {}
+        if not (info.get("kind") in ("orca", "shark", "hammerhead") and info.get("isPackKind") and 1 <= GP_N(info.get("packN"), 0) <= 2
+                and pk.get("mates") == info.get("packN") and nop.get("packN") == 0 and nop.get("mates") == 0
+                and pk.get("leadChase") is True and pk.get("mateChase") is True and pk.get("maxMates") == pk.get("mates")):
+            fails.append(f"{dev} 群猎 {str(pk)[:240]}")
+        # ---- E. 海域生态刷鱼 ----
+        zc, zk = d.get("zoneCoral") or {}, d.get("zoneCanyon") or {}
+        if not (zc.get("zone") == "珊瑚花园" and GP_N(zc.get("garden"), 0) >= 12):
+            fails.append(f"{dev} 珊瑚花园花园鳗 {zc}")
+        if not (zk.get("zone") == "深海岩廊" and GP_N(zk.get("lantern"), 0) >= 3 and zk.get("withGlow") == zk.get("lantern")):
+            fails.append(f"{dev} 岩廊灯笼鱼 {zk}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(
+            f"{dev}: glb {a.get('ready')}/{a.get('total')}；剑鱼 chase={sw.get('chasing')} 速 {sw.get('base')}→{sw.get('maxSpd')}；"
+            f"灯笼 群 {ln.get('n')} 发光 K {ln.get('farK')}→{ln.get('nearK')} core {ln.get('farCore')}→{ln.get('nearCore')}；"
+            f"座头鲸 {hb.get('len')}m 巡游={hb.get('cruise')}；花园鳗 {gd.get('n')} 条 rise {gd.get('rise0')}→{gd.get('hiddenMin')}→{gd.get('reRise')}；"
+            f"boids 离群 {o0}→{o1} 分离 {bo.get('sep0')}→{bo.get('sep1')} 回头={al.get('minorFlip')}；"
+            f"群惊 近 {fl.get('nearN')}→全群 {fl.get('maxAlert')}/12 重聚 {fl.get('spreadA')}→{fl.get('spreadB')}；"
+            f"群猎 {info.get('kind')} ×{info.get('packN')} 同追={pk.get('mateChase')}（无同伴对照 {nop.get('mates')}）；"
+            f"珊瑚花园花园鳗 {zc.get('garden')} · 岩廊灯笼鱼 {zk.get('lantern')}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
     return ok, trunc(ev, 2400)
 
 
@@ -1443,6 +1532,8 @@ def _probe_eval(case, res):
         return _gp_eval_events(res)
     if sec == "gp_stun":
         return _gp_eval_stun(res)
+    if sec == "gp_eco":
+        return _gp_eval_eco(res)
     if sec == "lb_offline":
         return _lb_offline_eval(res)
     if sec == "lb_plays":
@@ -2035,8 +2126,8 @@ def _glbpage_eval(res):
     all_ok_full = all(states.get(k) == "ok" for k in ("puffer", "dolphin", "shark"))
     ok = (pass_n == total and total == 13)
     ev = (f"页面 {pass_n}/{total} PASS; 失败: {', '.join(fails) or '无'}; "
-          f"页面就绪时 glbReady={(res or {}).get('atReady', {}).get('ready')}/34（等 KINDS 13 种 __glbState=ok/fail 后测量）; "
-          f"34/34 时 puffer/dolphin/shark state={'ok' if all_ok_full else states}")
+          f"页面就绪时 glbReady={(res or {}).get('atReady', {}).get('ready')}/38（等 KINDS 13 种 __glbState=ok/fail 后测量）; "
+          f"38/38 时 puffer/dolphin/shark state={'ok' if all_ok_full else states}")
     return ok, trunc(ev, 1600)
 
 

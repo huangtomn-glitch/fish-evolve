@@ -388,3 +388,17 @@ $BL -b -P tools/blender/build_rocks.py -- all --dry       # 只建几何 + 俯�
   基色改浅蓝白透亮（bell 0.62/0.85/0.97 ↔ 0.84/0.95/1.0，口腕 0.97/0.90/0.99 ↔ 0.88/0.82/0.98，核心腺体 0.97/0.58/0.62 ↔ 1.0/0.80/0.78）；
   `fish.js buildGlbFish`：`if (kind === 'jelly' && c.transparent) { c.blending = THREE.AdditiveBlending; c.depthWrite = false; }`（与绘制顺序无关，透亮；`min/fish.js` 重压）。
 - 产物：`assets/fish/jelly.glb` 1.92 MB / `assets/fish_m/jelly.glb` 0.99 MB（512²）、`jelly_preview.png`、`build_report_exotic.json` 的 jelly 条。
+## D 组（GP-008）4 种新鱼：swordfish / lantern / humpback / gardeneel（build_fish_more.py 追加配置）
+
+- 做法：不动 `build_fish.py` 本体，只在 `SPECIES_MORE` 追加 4 条 + `ORDER` 末尾追加（`-- all` 会一并重建）；复用 beak 变径管、grad_stops/feat(hstripe/xperiod/spot/dots/box)、maw band、rmid 月牙/水平尾叶（plane=xy）、`no_scales`、`extras`（tube/sphere）。
+- 命令：`Blender -b -P tools/blender/build_fish_more.py -- swordfish lantern humpback gardeneel`（1024 贴图 + 预览，每个 ~8–10s）；随后 `python3 tools/make_lite_glb.py --kind ... --quiet`（fish_m 512）与 `python3 tools/make_lite_glb.py --kind ... --size 256 --encode jpeg --out assets/fish_xs --quiet`（fish_xs 256 JPEG）。
+
+| kind | lo 面数 | 高模 | glb bbox (x,y,z) | 关键建模参数 |
+|---|---:|---:|---|---|
+| swordfish | 4544 | 64640 | 1.378 × 0.503 × 0.293 | `beak {x0 0.42, x1 0.92, r0 0.042, r1 0.008}` → 剑突 0.45 = **0.30L**；H 0.088/W 0.070；背鳍 h 0.25 sweep −0.14；第二背鳍/臀鳍小；尾 `rmid 0.34` R 0.215 span 72；extras 尾柄侧突锥管 ×2；`no_scales`；grad 银白腹→蓝灰背 |
+| lantern | 4848 | 61196 | 0.928 × 0.627 × 0.348 | H 0.270/W 0.140 黑扁圆；extras 下颌弯管 (0.35,−0.09)→(0.505,−0.19) + `ring` 球 r 0.038 @ (0.52,−0.18)；`maw {type band, n_up 16, n_lo 15}`；dots 腹侧发光点；`no_scales`；近黑 grad |
+| humpback | 3384 | 44800 | 1.010 × 0.376 × 0.677 | H 0.170/W 0.150；胸鳍 len 0.35/wid 0.12/dir (−0.58,0.60,−0.50)；小背鳍 h 0.07；尾 `plane xy rmid 0.62` R 0.235 span 76；feat box 白喉腹 + dots 背结节；`no_scales` |
+| gardeneel | 2200 | 24384 | 0.952 × 0.095 × 0.096 | H 0.050/W 0.048；`fins: []`（无鳍，头 +X 横卧）；dots 黑斑（sx 0.06/sz 0.03 r 0.46 keep 0.85）+ box 暖沙头；`no_scales`；maw 无 |
+
+- 产物：`assets/fish/<k>.glb`（1024，2.4/2.5/2.2/1.0 MB）、`fish_m`（512 PNG）与 `fish_xs`（256 JPEG）；`build_report.json` 新增 4 条；`check_glb.py` 4/4 OK（6 joints、skinned、nan=false、≤6000 面、头朝 +X）。
+- 游戏侧：`fish.js` SWIM/POSE 追加 4 种（humpback `vertical:1`）、灯笼鱼发光点位置按 glb 归一化坐标（0.467L, −0.197L）；花园鳗在游戏内以 root `rotation.order='ZYX'` 旋转 90° 直立（模型本身仍横卧），详见根 README「gp4」节。

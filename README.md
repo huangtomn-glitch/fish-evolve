@@ -1523,3 +1523,61 @@ D
 - CSS 让位规则依赖 `syncHudTop()` 每 0.1s 更新 `--tl-b`：顶部堆叠出现的首 0.1s 内 `#toast/#hidden-tag/#combo-tag` 可能仍按旧 `--tl-b` 定位（随后自动对齐；探针等待 750ms 后审计）。竖屏让位只作用于 `(max-width:1100px) and (orientation: portrait)`；桌面 >1100px 顶部留白足够、不移动现有 HUD。
 - `#boss-bar` / `#mode-timer` 若与 `#hint` 同时出现（开局 2.6–8s 内）在竖屏会重叠：正常玩法巨兽最早在 60s 后、限时模式 hint 2.6s 即淡出，探针审计时隐藏 hint（与既有 HUD 探针同一约定）；未为此改 hint 逻辑。
 - 未做：巨兽独立叫声/BGM、多阶段狂暴、击杀成就/每日任务（不改 B 组成就/任务池）、云端最佳纪录、手柄适配；`shots2/` 截图不入库。
+
+## gp4（D 组）：4 种新鱼（剑鱼 / 灯笼鱼 / 座头鲸 / 花园鳗）+ 鱼群 boids + 生态行为（分支 fish/gp4；已并入 mrg3）
+
+> 基线 v7.3（HEAD 178d797）。**未改既有数值 / 碰撞 / 进化链**：`STAGE_SEQ` 20 形态、`STAGES` 索引、`__evo.audit()`、成就 `sp34`（目标 34）全部原样；4 新种作为「野外物种」只进刷鱼/生态，不进 `STAGE_SEQ`（原因：插入 stage 会移动 13..19 的形态索引，EVOLVE/EVOLVE-001 stage 0→26 断言、4 大阶段 7/5/4/4 文案、`sp34` 等一整套既有测试都要改，收益只是多 2 个玩家形态 —— 选更稳的「野外物种」方案）。
+
+### 1) Blender 4 新种（`tools/blender/build_fish_more.py`，复用 build_fish 管线；1024 贴图 → 6 骨蒙皮 → 低模 glb，头朝 +X）
+
+| kind | 中文 | lo 面数 | 6 骨 | glb bbox (x,y,z) | 关键参数 |
+|---|---|---:|---|---|---|
+| `swordfish` | 剑鱼 | 4544 | ✔ | 1.378 × 0.503 × 0.293 | 长吻剑突 `beak` 0.42→0.92 = **0.30L**（全长 1.378，剑突 0.45）；H 0.088 / W 0.070 流线；蓝灰背→银白腹（grad_stops 6 段）；大镰刀背鳍 h 0.25 后掠 0.14 + 第二小背鳍 + 臀鳍；月牙尾 `rmid 0.34` R 0.215 span 72；尾柄侧突（extras 锥管 ×2）；无鳞 `no_scales`；眼银环 |
+| `lantern` | 灯笼鱼 | 4848 | ✔ | 0.928 × 0.627 × 0.348 | 黑扁圆 H 0.270 / W 0.140（bbox 高/长 0.68）；**下颌发光钓球**：弯管 (0.35,-0.09)→(0.505,-0.19) + `ring` 球 r 0.038 @ (0.52,-0.18)（extras）；大口语（xc 0.29 k 0.62 σ 0.034）+ `maw band` **细密绒齿 16+15**；腹侧微蓝发光点 `dots` keep 0.65；通体近黑 grad（30,30,36→4,5,8）；无鳞 |
+| `humpback` | 座头鲸 | 3384 | ✔ | 1.010 × 0.376 × 0.677 | 灰背→白腹 + 白色喉腹（`box`）+ 背侧结节 `dots`；**胸鳍 len 0.35 ≈ 0.32L**（wid 0.12，斜下后掠）；小驼峰背鳍；**水平尾叶** `plane:"xy" rmid 0.62` R 0.235 span 76；无鳞；无齿（鲸须滤食，不建 maw） |
+| `gardeneel` | 花园鳗 | 2200 | ✔ | 0.952 × 0.095 × 0.096 | 细长管 H 0.050 / W 0.048；**无鳍** `fins:[]`（尾端直接收锥入沙）；白底黑斑 `dots`（sx 0.06/sz 0.03 r 0.46 keep 0.85）+ 暖沙色头 `box`；眼奶白环；无鳞 |
+
+- 产物：`assets/fish/<k>.glb`（1024）+ `assets/fish_m/<k>.glb`（512）+ `assets/fish_xs/<k>.glb`（256 JPEG），三套各 **38** 个；`build_report.json` 合并 4 条；`check_glb.py` 38/38 OK（skins=1、skinned、nan=false，全部 ≤6000 面）。
+- 颜色数值抽查（basecolor 贴图）：swordfish 中位 (30,61,95) 蓝灰背 / p90 (181,192,204) 银白；lantern p50 (9,10,14) 近黑 / p99 (235,230,209) 发光球；humpback p50 (72,80,88) 灰 / p90 (213,216,217) 白；gardeneel p90 (228,223,207) 米白底 + 黑斑。
+- 程序化 fallback（glb 关闭/未到时）：`SPECIES[k].build` 复用近亲 builder（barracuda / angler / orca / eel），仅作兜底；GP-008 断言 4 新种实刷 `f.glb === true`。
+
+### 2) 接入刷鱼 / 生态（`fish.js` + `main.js`）
+
+- `GLB_KINDS` 末尾追加 4 种（34→38）；`SPECIES` 新增（**zh == name**，不改变 26 个改名计数）：`swordfish` len 4.8 value 70 hp 3 speed 2.9–3.9；`lantern` len 1.6 value 16 hp 1 1.3–1.9 `school:true`；`humpback` len 11.0 value 420 hp 14 0.75–1.05 `big/boss`；`gardeneel` len 1.9 value 8 hp 1 speed 0（静止）。`SWIM`/`POSE` 同步（座头鲸 `vertical:1` 水平尾叶上下拍；花园鳗自定分支）。
+- 刷鱼池：`PREY_POOL` += lantern；`PRED_POOL`/`PRED_HUNTERS` += swordfish（按体型匹配，剑鱼在玩家 2.8–4.4m 阶段作为高速掠食者出现）。
+- **鱼群 boids（fish.js `flockUpdate`，100ms 分桶、≤120 条）**：对 `sp.school` 同类 NPC —— 聚合（同种邻居 ±8m x / ±4m y / ±9m z 求群中心，2.4 m/s 限幅收拢）、分离（3D 距 < 0.95×体长 → 沿 y/z 推开 2.0/1.0 m/s，dz=dy=0 时按序号奇偶分向不锁步）、对齐（多数同伴反向且群心在身后 → 回头 `dir` 翻转 + 1.4s 冷却）。受惊个体不参与聚合（让位既有 flee），威胁解除后自动回群。
+- **群惊**：被玩家/NPC 直接威胁的鱼在 main.js 写 `_seedT = 0.45s`（种子）；fish.js 桶里 4.5m 内同种同伴读到 → `_flockAlert`；main.js 猎物分支让同伴整群一起逃散（`_panicFlee`，不额外窜速，`flockPanics++`）；连锁者不算种子 → 玩家离开后 1 个桶内链路停止、恢复 IDLE 并重新聚集。
+- **掠食者群猎**：`PACK_KINDS = ['orca','shark','hammerhead']`，`spawnPredator()` 命中后 20% 概率带 1–2 条同种同伴（同伴体型下限 `player.len*1.06` 保证同属掠食者；`_packLeader` 指向头鱼）；头鱼 `_chasing` 时同伴在 34m 内可跟追（`canSee` 的 `packFollow`）。`__eco.packSpawns/packN` 计数。
+- **花园鳗群**：`spawnGardenCluster(cx, cz)` 在 3.2m 半径沙面成簇 **12–20 条**（避开礁石/硬珊瑚）；fish.js 花园鳗分支：根节点 `rotation.order='ZYX'`、`rotation.z = π/2 + 摆`（两个方向慢摆 0.07–0.14 rad），中心沿体轴放在「沙基点 + 露出长度/2」→ 贴沙直立、尾埋沙里；无碰撞/可穿（`resolveNpcSolids` 跳过）、不进 NPC 食物链（`refreshNpcEco` 跳过）、玩家贴脸且露头才可能被吃。main.js：玩家 3m 内 → rise 0.05（7/s 快收，ai=FLEE，`gardenHides++`）；离开 → 1.4/s 伸出。生态刷鱼：在珊瑚花园 / 沉船沙地（zone kind coral/wreck）且 45m 内 <14 条、最近 >16m 时每 1.6s 找 10–19m 外开阔点成簇。
+- **灯笼鱼群**：`spawnLanternShoal(cx, cy, cz)` 4–7 条（`school:true` 吃 boids）；fish.js 每帧挂 **发光点**（`LANTERN_GLOW_G` 球 ×2：核心 r=0.030L + 光晕 r=0.095L，加色混合 MeshBasicMaterial，位于下颌钓球 0.467L / -0.197L（glb 归一化坐标），`remove()` 释放材质）。main.js 每帧按玩家距离写 `_glowK`（2.5m 内 1 → 12m 外 0，smoothstep）：core opacity 0.42→1.0、halo 0.07→0.47、整体 0.86→1.36 倍并轻微闪烁。生态刷鱼：深海岩廊（zone kind canyon）且 40m 内 <14 条、最近 >13m → 每 2.4s 在 9–17m 外 9m 空域成 4–7 条。
+- **座头鲸**：`spawnHumpback()` 在玩家 14–24m 外、水平 ±0.5 rad 内刷出（scale 0.72–0.95 → 体长 7.9–10.4m），`_cruise=true`（巡游：不追人，撞上才咬），每 40–66s 至多 1 条；`__eco` 记 `gardenClusters/lanternShoals`。
+- 数值护栏：生态刷鱼整块在 `game.spawnT < 1e8` 时才跑（与测试「spawnT/predT/pickupT/eventT = 1e9 静音」约定一致，既有探针不受影响）；`game.gardenT/lanternT/giantT` 在 `startGame` 重置。
+- 调试：`__evo.eco = { kinds, packKinds, spawnGardenCluster, spawnLanternShoal, spawnHumpback, garden(), lantern(), flock(), pack(), counters() }`（只读 + 定点刷出，GP-008 使用）。
+
+### 3) 测试 / 验收
+
+- `tests/suite.json`：新增 **GP-008**（category gameplay，runner probe，`probe: gp_eco / section: gp_eco`，fast）；STATIC-002/004/006/009/016、BOOT-001、ASSET-002/008 的 34 → 38 文案同步；合计 **81 条 / fast 42 条**。
+- `tests/probes.py`：新增 `GP_ECO_JS`（~185 行）+ `gp_eco`（桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium`，每设备全新 profile；实测 **~84s**）；`_wait_boot` 改 `>= (window.__glbTotal || 38)`。
+- `tests/run_tests.py`：`_gp_eval_eco`（资产 38/38、4 新种 spawn/glb、剑鱼追猎 + 速度峰值、灯笼发光亮度远/近、座头鲸巡游、花园鳗成簇/直立/缩回/再伸出、boids 聚合/分离/对齐、群惊全群逃散→重聚、群猎 20% 阈值对照 + 同伴同追、珊瑚/岩廊生态刷鱼、零页面错误）；STATIC 计数 34→38；`ALL_FISH` += 4 新种。
+- `tools/species_audit.py`：REF += 4 行（含拉丁名/识别特征/对照）、"38 种" 文案、mids += 4（历史 len 倍数表）。
+- 结果（本机）：`--category static` **16/16 PASS**；`--only GP-008` **PASS**（83.8s）；`--fast` 见下（报告归档 `tests/report_fast.{md,json}`）。
+- 实拍：`shots2/gp4_{swordfish,lantern,humpback,gardeneel}.png`（r6_species_shots 游戏内 3/4 侧视，1024 全量贴图，`--tag gp4`，零报错，轮廓 72k / 306k / 234k / 84k px，无暗块）+ `shots2/gp4_sheet.png`（2×2 拼图）；`shots2/` 仍为 gitignore。
+- 未改：`STAGE_SEQ`/`STAGES`/`EVO_PHASES`、`fish.js` 既有 34 种数值、`sp34` 成就（仍为「全部 34 种」目标 34，既有 GP-005 断言原样通过）、所有碰撞/玩家数值。
+
+### 4) 诚实评价与限制
+
+- 花园鳗用「根节点 + ZYX 欧拉直立 + 中心沿体轴偏移」实现贴沙直立（体轴头部朝上），不是新骨骼；模型本身仍按管线头朝 +X 横卧（r6 物种图里是横的，游戏内是竖的）。
+- 灯笼鱼发光点是运行时挂的 two-sphere（核心 + 加色光晕），不是点光源（不给 30 条鱼加 PointLight，避免 draw call / 光照开销）。
+- 座头鲸不追人（`_cruise`）：比玩家大时只有撞上才咬；玩家体长 > 鲸鱼/1.02 时它落入「中型鱼领地」分支（按既有规则驱赶），未新增行为。
+- 群惊只对 `school` 鱼生效（sardine/yellowtail/butterfly/angel/clown/tang/snapper/shrimp/lantern）；群猎只对 orca/shark/hammerhead 且 20% 概率；均为既有 AI 分支上的轻量扩展，不改速度/伤害数值。
+- 生态刷鱼依赖 `zoneAt` 判区（珊瑚花园/沉船沙地 → 花园鳗；深海岩廊 → 灯笼鱼）；玩家在区域边缘时可能几秒内不刷（等靠近开阔点）。
+- 4 新种未接入 `STAGE_SEQ`（理由见上）；因此「全物种图鉴 sp34」的 34 目标未改 —— 达成后 4 新种仍可继续吃但不再增加该成就。
+
+## v7.4 / mrg3：合并 D 组（gp4：4 新种 + 鱼群 boids/群猎/花园鳗/灯笼鱼 + GP-008）进 main（v7.4 + gp3）
+
+- 合并 `fish/gp4`（79afc52 / 28c3a5c / 7413c1b / a169053 / 8e1df6d，基线 v7.3）进 `fish/mrg3`（main = v7.4 + gp3 巨兽/三模式）。冲突：`README.md`(1)、`main.js`(3)、`min/main.js`(1，terser 重压)、`tests/README.md`(3)、`tests/probes.py`(1)、`tests/run_tests.py`(2)、`tests/suite.json`(1)；两边功能全保留。
+- `main.js`：`game` 同时有 gp3 的 `modeId/timedLeft/modeTideT` 与 gp4 的 `gardenT/lanternT/giantT`；`refreshNpcEco` / `resolveNpcSolids` 同时跳过 `_boss`（gp3）与 `_garden`（gp4，`b._garden` 也不被 NPC 吃）；`PREY_POOL`/`PRED_POOL`/`PRED_HUNTERS` 含 gp4 的 lantern/swordfish，gp3 的 `BOSS_KINDS` 仍只取允许的 4 种大型鱼（不受新种影响）；`updateSpawner` 顶部 gp3 限时到点结算 + 底部 gp4 生态刷鱼整块（`game.spawnT < 1e8` 静音约定）共存，`predT` 用 gp3 的模式倍率；`startGame` 同时 `bossReset()` + `modeTideT/timedLeft` 与 `gardenT/lanternT/giantT`；`showOver('time')`、`scoreK()`、`updateBoss(dt)`（每帧在 `updateFishAI` 之后）原样；`__evo.boss / __evo.mode / __evo.eco` 三个调试面都在。
+- `tests/`：`suite.json` = **83 条（`--fast` 44 条）** —— GP-001..007（A/B/C 组）+ **GP-008**（D 组，`probe: gp_eco`）；`probes.py` 同时注册 `gp_boss / gp_modes / gp_eco`（`_wait_boot` 用 `__glbTotal || 38`）；`run_tests.py` 同时有 `_gp_eval_boss / _gp_eval_modes / _gp_eval_eco` 及三个 `section` 分支；资产计数 34→38（STATIC-002/004/006/009/016、BOOT-001、ASSET-002/008、`ALL_FISH`、`GLB_KINDS`/`SPECIES`）；旧断言（34 目标 `sp34` 成就等）原样。
+- 验证：`--only GP-006,GP-007,GP-008,GP-001,GP-002,GP-003,STATIC-002` → **7/7 PASS**（246.6s）；`python3 tests/run_tests.py --fast` → **44/44 PASS**（1666.5s；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；零 console/page 报错；WORLD-011 794.6s 最长；GP-008 77.9s / GP-006 50.1s / GP-007 44.5s），归档 `tests/report_fast.{md,json}` 与 `tests/report.{md,json}`。
+- 实拍（`tools/mrg3_shots.py`，自起静态服务，零 console/CDP 报错）：`shots2/mrg3_modes{,_mobile}.png`（开始页 3 模式 chip）、`shots2/mrg3_boss{,_mobile}.png`（深海巨兽 + 血条 + 剑鱼/灯笼鱼群/座头鲸/花园鳗群同屏），数据 `shots2/mrg3_report.json`（HUD overlaps=[]，4 新种 glb 全真）。
+- 未改：`STAGE_SEQ`/`STAGES`、既有 34 种数值、玩法/碰撞/进化链、`sp34` 目标 34；`shots2/` 仍不入库。
