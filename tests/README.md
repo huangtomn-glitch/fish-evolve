@@ -75,7 +75,7 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 | `lb_api` | `tests/lb_api_check.py --json` | v6.7 排行榜 API 验收（LB-001，--fast）：本机 127.0.0.1:8790 全量 + 公网 funnel 写入/读回 + 清理 `lbtest-*`；环境变量 `LB_LOCAL_URL` / `LB_PUBLIC_URL` / `LB_FILE` 可覆盖 |
 | `plays_api` | `tests/plays_api_check.py --json` | v7.1 游玩人次 API 验收（PL-001，--fast）：本机 127.0.0.1:8790 全量（幂等/匿名/跨日/损坏重建/并发 10 写/限流 10 次每 10s/与排行榜隔离）+ 公网 funnel 读/写/读回 + 结束时恢复 `fish_stats.json` 原状；环境变量 `PLAY_LOCAL_URL` / `PLAY_PUBLIC_URL` / `PLAY_STATS_FILE` / `PLAY_LB_FILE` 可覆盖 |
 | `glbpage` | `tests/probes.py::glb_ingame` | legacy 页面（等 KINDS 13 种 `__glbState=ok/fail` 后再量；长度容差 4.5%） |
-| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision` / `lb_ui`） | `select.section`：hud / camera / floor / eat / codex（v5.7 图鉴已移除 → 断言无图鉴/不剧透）/ perf / separation / predator / hud_views / shaft_black / rock_collision / lb_login / lb_offline / lb_plays；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含）；`lb_ui`（v6.7/v7.1）自起 `tests/lb_mock.py` mock 排行榜 + 人次 API，跑桌面+手机各一轮：LB-002 首次登记/刷新不再弹/HUD 昵称/结算 POST/排行榜（得分·体长·刷新·关闭·改名卡·0 重叠），LB-003 端口不通时的离线回退，LB-004 开始页底部/排行榜头部的「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」+ 开局 POST /plays + 刷新 + 再来一次（`--fast` 含，共用一次执行） |
+| `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision` / `lb_ui` / `ground_audit`） | `select.section`：hud / camera / floor / eat / codex（v5.7 图鉴已移除 → 断言无图鉴/不剧透）/ perf / separation / predator / hud_views / shaft_black / rock_collision / lb_login / lb_offline / lb_plays / ground_audit；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含）；`ground_audit`（v7.4，WORLD-012）自跑桌面+手机：每实例底部圆周 9 点 × 实例矩阵对 `env.seabedY` 的 maxGap>0.06m 悬浮=0（glb / flora / v10 前景环带分列，`tools/ground_audit_js.js`）；`lb_ui`（v6.7/v7.1）自起 `tests/lb_mock.py` mock 排行榜 + 人次 API，跑桌面+手机各一轮：LB-002 首次登记/刷新不再弹/HUD 昵称/结算 POST/排行榜（得分·体长·刷新·关闭·改名卡·0 重叠），LB-003 端口不通时的离线回退，LB-004 开始页底部/排行榜头部的「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」+ 开局 POST /plays + 刷新 + 再来一次（`--fast` 含，共用一次执行） |
 
 新增探针：在 `tests/probes.py` 写 `async def xxx(base_index, root_url)` 返回 dict，注册进 `PROBES`，再在 `run_tests.py::_probe_eval` 加一个 `section` 分支。
 
@@ -96,15 +96,15 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           80 条用例定义（--fast 41 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003 与 B 组 GP-004/GP-005）
+  suite.json           81 条用例定义（--fast 42 条；含 v6.7 的 LB-001/002/003、v7.1 的 PL-001/LB-004、A 组 GP-001..003 与 B 组 GP-004/GP-005、v7.4 严格贴地 WORLD-012）
   lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
   plays_api_check.py   PL-001：游玩人次 API 验收（本机 8790 + 公网 funnel，幂等/匿名/跨日/损坏/并发/限流/隔离，测试后恢复 fish_stats.json）
   lb_mock.py           LB-002/LB-003/LB-004 与截图用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142）
   run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval 判定）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / ground_audit）
   ../tools/gp2_shots.py  GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
-  report.md / report.json   最近一次运行报告（入库；合并后 --fast 41 条全 PASS，旧 --all 全量归档见 report_all.*）
+  report.md / report.json   最近一次运行报告（入库；合并后 --fast 42 条全 PASS，旧 --all 全量归档见 report_all.*）
   report_all.*              上一轮 --all 全量存档（65 条；含新 WORLD-008 的 66 条全量待重跑）
-  report_fast.*             --fast 实跑存档（41 条：PASS 41 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..003 与 GP-004/GP-005）
+  report_fast.*             --fast 实跑存档（42 条：PASS 42 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..003、GP-004/GP-005、WORLD-012）
   artifacts/                运行产物（gitignore）
 ```
