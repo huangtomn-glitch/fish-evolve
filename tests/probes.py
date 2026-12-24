@@ -41,6 +41,10 @@ try:
     CAM2_JS = open(os.path.join(ROOT, "tools", "cam2_probe_js.js"), encoding="utf-8").read()
 except Exception:
     CAM2_JS = None
+try:
+    SURFACE_JS = open(os.path.join(ROOT, "tools", "surface_audit_js.js"), encoding="utf-8").read()
+except Exception:
+    SURFACE_JS = None
 
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
@@ -3383,7 +3387,42 @@ async def ground_audit(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit, "gp_eco": gp_eco, "gp_cam": gp_cam}
+# --------------------------------------------------------------------------- v7.6 surface audit (WORLD-013)
+# 全场景静态装饰贴地（WORLD-012 之外的 env / glowWorld 合并网格 + zones 实例复核）：
+#   env.js mergeParts/addBlade 记录每部件顶点区间（geometry.userData.parts）→ 探针取真实世界顶点：
+#   底部环（y<=minY+max(0.012,3%高)）环心+8 方位共 9 点，gap = y − max(sandH, 石面)（石面 = E.solids layers y1 / env 旧圆柱 top−0.47 余量；
+#   far 外海剪影/沉船不计；掩体塔顶附生 on=cover 放宽石顶容差）；maxGap>0.06m 记悬浮；
+#   根类（海带/海草/海扇 或 rt=1）要求 maxGap<=-0.045（根插入沙面/石面 ≥0.05m）。
+#   同时审计 zones flora InstancedMesh（kelp/coral.*）与 glb 珊瑚（zone.* 单列）。桌面 1280×800 ?q=high + 手机 390×844 ?q=medium。
+
+async def _surface_session(base_index, w, h, q, tag):
+    if not SURFACE_JS:
+        return {"boot": False, "res": {"err": "surface_audit_js.js missing"}, "errors": ["missing surface js"]}
+    b = Browser(w, h, tag)
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=" + q)
+        boot = await _wait_boot(b)
+        await asyncio.sleep(0.5)
+        r = await b.ev(SURFACE_JS)
+        if not isinstance(r, dict):
+            r = {"err": str(r)[:400]}
+        return {"boot": boot, "res": r, "errors": _errs(b)}
+    finally:
+        await b.close()
+
+
+async def surface_audit(base_index, root_url):
+    out = {"probe": "surface_audit", "errors": []}
+    d = await _surface_session(base_index, 1280, 800, "high", "surface-desk")
+    m = await _surface_session(base_index, 390, 844, "medium", "surface-mob")
+    out["desktop"] = d
+    out["mobile"] = m
+    out["errors"] = (d.get("errors") or []) + ["[mobile] " + e for e in (m.get("errors") or [])]
+    return out
+
+
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit, "surface_audit": surface_audit, "gp_eco": gp_eco, "gp_cam": gp_cam}
 
 
 async def _run(name, base_index, root_url):
