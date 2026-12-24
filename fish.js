@@ -6994,7 +6994,7 @@ window.DSF = window.DSF || {};
         pitchV: 0, _vyS: 0, _lyPrev: y, _head0: dir > 0 ? 0 : Math.PI,   // n1：平滑俯仰 / 垂向速度估计 / 上一帧 laneY / 初始朝向（水母不掉头）
         flapK: 1,
         _fleeZ: 0, _fleeYawT: 0, _fleeYaw: 0, _wasAlerted: false, _turnCd: 0,   // 受惊逃跑偏折 / 群居回头冷却
-        _fl: null, _flockAlert: false, _panicFlee: false, _seedT: 0, _glowK: 0.3, _garden: null,   // D 组：boids 快照 / 群惊（连锁标记）/ 直接威胁种子计时 / 灯笼发光强度 / 花园鳗（main.js 注入）
+        _fl: null, _flockAlert: false, _panicFlee: false, _seedT: 0, _magnet: false, _glowK: 0.3, _garden: null,   // D 组：boids 快照 / 群惊（连锁标记）/ 直接威胁种子计时 / 磁力吸取中 / 灯笼发光强度 / 花园鳗（main.js 注入）
       };
       const swp = SWIM[kind] || {};
       f.freqK = swp.freqK || 1;
@@ -7126,12 +7126,12 @@ window.DSF = window.DSF || {};
         const fl = a._fl;
         if (!fl || !fl.n) continue;
         const k = 1 - Math.exp(-(a._alerted ? 0.25 : 0.9) * dt);     // 聚合轻拉力（dt 无关指数）；受惊时松手让位给逃跑
-        if (!a._alerted) {       // 聚合：向群中心收拢（速率限幅 横 ≤2.4 m/s / 垂 ≤1.2 m/s → 大半径也稳、不瞬移）
+        if (!a._alerted && !a._magnet) {       // 聚合：向群中心收拢（速率限幅 横 ≤2.4 m/s / 垂 ≤1.2 m/s → 大半径也稳、不瞬移）；磁力吸取中的鱼除外
           const kz = (fl.cz - a.laneZ) * k, ky = (fl.cy - a.laneY) * k, kx = 2.4 * dt, km = 1.2 * dt;
           a.laneZ += Math.max(-kx, Math.min(kx, kz));
           a.laneY += Math.max(-km, Math.min(km, ky));
         }
-        if (fl.sepZ || fl.sepY) {       // 分离：过近同伴 → 横向 ≤1.6 m/s / 垂向 ≤0.9 m/s 推开，不再叠模
+        if (!a._magnet && (fl.sepZ || fl.sepY)) {       // 分离：过近同伴 → 横向 2.0 m/s / 垂向 1.0 m/s 推开，不再叠模（磁力珠吸取中不推开，避免抵消吸引）
           const sk = 1 - Math.exp(-4.0 * dt);
           a.laneZ += fl.sepZ * 2.0 * sk;
           a.laneY += fl.sepY * 1.0 * sk;

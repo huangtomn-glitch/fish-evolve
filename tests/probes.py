@@ -2012,9 +2012,12 @@ GP_ECO_JS = r"""(async () => {
       if (f) { f._spd = f.baseSpeed; f.wobA = 0.02; f.wobZ = 0.02; f.wobF = 0.2; f.catchR = 0.3; sh.push(f); }
     }
     await sleep(300);
-    const nearN = sh.filter((f) => Math.hypot(f.x - (bx - 2.4), f.y - by, f.z - bz) < 3.2).length;
+    let leftC = sh[0], leftX = 1e9;
+    for (const f of sh) if (f.x < leftX) { leftX = f.x; leftC = f; }
+    const px = leftC.x - 2.2, pz = leftC.z, py = leftC.y;      // 玩家贴到「当前最左一条」左 2.2m（鱼已前游 0.3s，不能再用出生坐标）
+    const nearN = sh.filter((f) => Math.hypot(f.x - px, f.y - py, f.z - pz) < 3.2).length;
     const pan0 = window.__eco.flockPanics;
-    P.x = bx - 2.4; P.z = bz; P.y = by; P.vx = P.vy = P.vz = 0;
+    P.x = px; P.z = pz; P.y = py; P.vx = P.vy = P.vz = 0;
     let maxAlert = 0, maxFlag = 0;
     for (let i = 0; i < 16; i++) { await sleep(100); const q = ECO.flock(); if (q.alertN > maxAlert) maxAlert = q.alertN; if (q.alertFlag > maxFlag) maxFlag = q.alertFlag; }
     await put(arena.x, arena.z, 4.0);

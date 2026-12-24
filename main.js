@@ -2002,6 +2002,7 @@ window.DSF = window.DSF || {};
       const fl = f.len * f.scale;
       const dx = f.x - player.x, dy = f.y - player.y, dz = f.z - player.z, d = Math.hypot(dx, dy, dz);
       if (f._seedT > 0) f._seedT -= dt;            // D 组·群惊种子计时（被直接威胁 → 0.45s 内有效，供 fish.js boids 100ms 桶读取）
+      if (f._magnet) f._magnet = false;            // D 组：磁力吸取标记每帧由猎物分支重写（非猎物/磁力结束即复位）
       // ---- D 组·花园鳗：沙中直立的静态群（不追不吃不逃）；玩家靠近 3m 缩回沙里（快收 7/s），离开后慢慢伸出（0.9/s）
       if (f._garden) {
         const gd = f._garden;
@@ -2081,6 +2082,7 @@ window.DSF = window.DSF || {};
         const nt = f._npcThreat;
         const npcClose = !!(nt && nt.d < 4.6 && nt.f && nt.f.state === 'swim' && nt.f.root && nt.f.root.parent);
         const magnet = player.alive && player.magnetT > 0 && d <= MAGNET_R;   // A 组·磁力珠：12m 内可吃小鱼被缓缓吸向玩家
+        f._magnet = magnet;          // D 组：被磁力吸引的鱼不参与鱼群聚合/分离（否则分离推力会抵消吸引，吞不到）
         if (magnet) {
           f._alerted = false; f._juke = false; f._fleeHold = 0; f._npcFleeing = false;
           const hx = player.x - f.x;
@@ -2872,14 +2874,19 @@ window.DSF = window.DSF || {};
   function spawnChest() {
     if (!chest.grp) makeChest();
     const zn = dynPickZone('wreck');
-    let pt = dynNearPoint(zn, 8, 13), half = pt;
-    for (let k = 0; k < 6; k++) {
+    // gp4 修：旧实现 6 次尝试后仍可能把箱子放进硬珊瑚里（dynPushOutSolids 3 轮推不出去；核心珊瑚礁尤其密），
+    // 玩家从 1.9m 被碰撞推走就永远开不了箱。改为 24 个候选里取「到最近固体间隙最大」的一点，≥3.2m 提前收手。
+    let bestPt = null, bestClear = -1e9;
+    for (let k = 0; k < 24; k++) {
+      const pt = dynNearPoint(zn, 8, 13);
       const yb = env.seabedY(pt.x, pt.z) + 0.5;                 // 以沙面高度判断石头是否挡路（top 是世界 y）
-      half = dynPushOutSolids(pt.x, pt.z, yb, 3.6);             // 箱体四周留 3.6m 空圈（玩家绕到任一侧都能贴近开启）
-      if (Math.hypot(half.x - pt.x, half.z - pt.z) < 0.05) break;
-      pt = dynNearPoint(zn, 9, 14);
+      const half = dynPushOutSolids(pt.x, pt.z, yb, 3.6);       // 箱体四周留 3.6m 空圈（玩家绕到任一侧都能贴近开启）
+      let cl = 1e9;
+      for (const s of solids) { if (yb > s.top) continue; const dx = half.x - s.x, dz = half.z - s.z, dd = Math.hypot(dx, dz) - s.r; if (dd < cl) cl = dd; }
+      if (cl > bestClear) { bestClear = cl; bestPt = half; }
+      if (cl >= 3.2) break;
     }
-    const x = half.x, z = half.z, y = env.seabedY(x, z) + 0.12;
+    const x = bestPt.x, z = bestPt.z, y = env.seabedY(x, z) + 0.12;
     const zz = zoneAt(x, z);
     chest.x = x; chest.y = y; chest.z = z; chest.active = true; chest.opened = false; chest.openT = 0;
     chest.zone = zz ? zz.name : '开阔海域';
