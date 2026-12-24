@@ -2354,5 +2354,380 @@
     "preview_bytes": 645547,
     "preview_s": 3.24,
     "total_s": 6.51
+  },
+  "lantern": {
+    "species": "lantern",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.14,
+      "lo_build_uv_s": 0.02,
+      "rig_s": 0.0
+    },
+    "hi_tris": 61196,
+    "lo_tris": 4848,
+    "lo_verts": 2660,
+    "uv_method": "smart_project",
+    "fin_faces": 1188,
+    "bake_s": {
+      "basecolor": 0.93,
+      "roughness": 0.83,
+      "normal": 0.81
+    },
+    "bake_total_s": 2.57,
+    "normal_strength": 2.0,
+    "fin_alpha": 0.97,
+    "tail_boost": {
+      "k": 1.2,
+      "span_k": 1.1
+    },
+    "mouth": {
+      "corner_x": 0.29,
+      "length": 0.13,
+      "depth_k": 0.7936,
+      "line_w": 0.021,
+      "lip": 0.0155,
+      "t_ext": 1.478,
+      "maw": true,
+      "mouth_tris": 428,
+      "jawline": [
+        -0.01755,
+        0.045425,
+        0.022,
+        0.42,
+        0.29,
+        0.13
+      ]
+    },
+    "rough_range": {
+      "belly": 0.62,
+      "dorsal": 0.42
+    },
+    "scales": {
+      "sx": 0.06,
+      "sz": 0.05,
+      "rows_around": 22
+    },
+    "skeleton": {
+      "bones": [
+        "bone_head",
+        "spine",
+        "spine2",
+        "tailbase",
+        "tail",
+        "tailfin"
+      ],
+      "n_bones": 6,
+      "weight": "x-hat LBS (<=2 bones/vert, normalized)",
+      "joint_x": [
+        0.36,
+        0.2362,
+        0.1125,
+        -0.0113,
+        -0.135,
+        -0.2588,
+        -0.3826
+      ],
+      "joint_z": [
+        0.0054,
+        0.0008,
+        -0.0001,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stats": {
+        "verts": 2660,
+        "max_influences": 2,
+        "unweighted": 0
+      }
+    },
+    "glb": "lantern.glb",
+    "glb_bytes": 2473952,
+    "textures": {
+      "basecolor": 456409,
+      "normal": 1162290,
+      "roughness": 524811
+    },
+    "preview": "lantern_preview.png",
+    "preview_bytes": 721584,
+    "preview_s": 4.51,
+    "total_s": 8.14
+  },
+  "swordfish": {
+    "species": "swordfish",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.09,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 64640,
+    "lo_tris": 4544,
+    "lo_verts": 2304,
+    "uv_method": "smart_project",
+    "fin_faces": 1300,
+    "bake_s": {
+      "basecolor": 0.71,
+      "roughness": 0.71,
+      "normal": 0.71
+    },
+    "bake_total_s": 2.13,
+    "normal_strength": 2.0,
+    "fin_alpha": 0.97,
+    "tail_boost": {
+      "k": 1.12,
+      "span_k": 1.1
+    },
+    "mouth": {
+      "corner_x": 0.395,
+      "length": 0.065,
+      "depth_k": 0.704,
+      "line_w": 0.0098,
+      "lip": 0.0078,
+      "t_ext": 1.434,
+      "maw": false,
+      "mouth_tris": null,
+      "jawline": []
+    },
+    "rough_range": {
+      "belly": 0.46,
+      "dorsal": 0.24
+    },
+    "scales": {
+      "sx": 0.06,
+      "sz": 0.05,
+      "rows_around": 8
+    },
+    "skeleton": {
+      "bones": [
+        "bone_head",
+        "spine",
+        "spine2",
+        "tailbase",
+        "tail",
+        "tailfin"
+      ],
+      "n_bones": 6,
+      "weight": "x-hat LBS (<=2 bones/vert, normalized)",
+      "joint_x": [
+        0.4,
+        0.2363,
+        0.0727,
+        -0.091,
+        -0.2546,
+        -0.4183,
+        -0.5819
+      ],
+      "joint_z": [
+        0.0086,
+        0.0031,
+        0.0003,
+        -0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stats": {
+        "verts": 2304,
+        "max_influences": 2,
+        "unweighted": 0
+      }
+    },
+    "glb": "swordfish.glb",
+    "glb_bytes": 2437892,
+    "textures": {
+      "basecolor": 706038,
+      "normal": 1037786,
+      "roughness": 406466
+    },
+    "preview": "swordfish_preview.png",
+    "preview_bytes": 650379,
+    "preview_s": 3.75,
+    "total_s": 6.34
+  },
+  "humpback": {
+    "species": "humpback",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.1,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 44800,
+    "lo_tris": 3384,
+    "lo_verts": 1710,
+    "uv_method": "smart_project",
+    "fin_faces": 852,
+    "bake_s": {
+      "basecolor": 0.77,
+      "roughness": 0.78,
+      "normal": 0.79
+    },
+    "bake_total_s": 2.35,
+    "normal_strength": 2.0,
+    "fin_alpha": 0.97,
+    "tail_boost": {
+      "k": 1.1,
+      "span_k": 1.05
+    },
+    "mouth": {
+      "corner_x": 0.365,
+      "length": 0.085,
+      "depth_k": 0.704,
+      "line_w": 0.0154,
+      "lip": 0.0093,
+      "t_ext": 1.434,
+      "maw": false,
+      "mouth_tris": null,
+      "jawline": []
+    },
+    "rough_range": {
+      "belly": 0.52,
+      "dorsal": 0.3
+    },
+    "scales": {
+      "sx": 0.09,
+      "sz": 0.08,
+      "rows_around": 9
+    },
+    "skeleton": {
+      "bones": [
+        "bone_head",
+        "spine",
+        "spine2",
+        "tailbase",
+        "tail",
+        "tailfin"
+      ],
+      "n_bones": 6,
+      "weight": "x-hat LBS (<=2 bones/vert, normalized)",
+      "joint_x": [
+        0.39,
+        0.2221,
+        0.0542,
+        -0.1137,
+        -0.2817,
+        -0.4496,
+        -0.6175
+      ],
+      "joint_z": [
+        0.0104,
+        0.0028,
+        0.0003,
+        -0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stats": {
+        "verts": 1710,
+        "max_influences": 2,
+        "unweighted": 0
+      }
+    },
+    "glb": "humpback.glb",
+    "glb_bytes": 2174644,
+    "textures": {
+      "basecolor": 589952,
+      "normal": 952751,
+      "roughness": 424635
+    },
+    "preview": "humpback_preview.png",
+    "preview_bytes": 616882,
+    "preview_s": 3.67,
+    "total_s": 6.29
+  },
+  "gardeneel": {
+    "species": "gardeneel",
+    "res": 1024,
+    "steps": {
+      "hi_build_s": 0.1,
+      "lo_build_uv_s": 0.01,
+      "rig_s": 0.0
+    },
+    "hi_tris": 24384,
+    "lo_tris": 2200,
+    "lo_verts": 1110,
+    "uv_method": "smart_project",
+    "fin_faces": 260,
+    "bake_s": {
+      "basecolor": 0.41,
+      "roughness": 0.38,
+      "normal": 0.38
+    },
+    "bake_total_s": 1.17,
+    "normal_strength": 2.0,
+    "fin_alpha": 0.97,
+    "tail_boost": {
+      "k": 1.0,
+      "span_k": 1.0
+    },
+    "mouth": {
+      "corner_x": 0.42,
+      "length": 0.05,
+      "depth_k": 0.6656,
+      "line_w": 0.0056,
+      "lip": 0.0047,
+      "t_ext": 1.4,
+      "maw": false,
+      "mouth_tris": null,
+      "jawline": []
+    },
+    "rough_range": {
+      "belly": 0.5,
+      "dorsal": 0.3
+    },
+    "scales": {
+      "sx": 0.06,
+      "sz": 0.05,
+      "rows_around": 6
+    },
+    "skeleton": {
+      "bones": [
+        "bone_head",
+        "spine",
+        "spine2",
+        "tailbase",
+        "tail",
+        "tailfin"
+      ],
+      "n_bones": 6,
+      "weight": "x-hat LBS (<=2 bones/vert, normalized)",
+      "joint_x": [
+        0.41,
+        0.248,
+        0.086,
+        -0.076,
+        -0.238,
+        -0.4,
+        -0.562
+      ],
+      "joint_z": [
+        0.0008,
+        0.0003,
+        -0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "stats": {
+        "verts": 1110,
+        "max_influences": 2,
+        "unweighted": 0
+      }
+    },
+    "glb": "gardeneel.glb",
+    "glb_bytes": 1012356,
+    "textures": {
+      "basecolor": 308038,
+      "normal": 354368,
+      "roughness": 211196
+    },
+    "preview": "gardeneel_preview.png",
+    "preview_bytes": 596476,
+    "preview_s": 3.07,
+    "total_s": 4.48
   }
 }
