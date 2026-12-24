@@ -127,3 +127,17 @@ tests/
   report_fast.*             --fast 实跑存档（44 条：PASS 44 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..008）
   artifacts/                运行产物（gitignore）
 ```
+
+### cam2（v7.5 / 鱼头第一人称 + 拖拽降敏）
+
+```
+  suite.json           85 条用例定义（--fast 46 条；新增 GP-009 cam2 相机降敏 + 第一人称，桌面 1280×800 + 手机 390×844）
+  run_tests.py         新增 _gp_eval_cam（GP-009；probe: gp_cam）
+  probes.py            新增 gp_cam 探针（读 tools/cam2_probe_js.js；桌面 ?q=high + 手机 ?q=medium 各一轮）
+  ../tools/cam2_probe_js.js   GP-009 探针脚本：拖拽 200px 灵敏度 / 40px 冲激阻尼 / 60 帧抖动二阶差 / 1s↺ 跟头比 /
+                             视角循环（按钮/C/V）/ follow→fp 与 fp→orbit 过渡采样 / 第一人称几何（鱼头/朝向/FOV/隐藏自身/准星）/
+                             环视 pan/tilt + 回中 + 限位 / 贴 4 块大石逐帧不穿石 + camFinalGuard 每帧 / HUD 重叠
+  ../tools/cam2_shots.py     实拍：shots2/cam2_{follow,fp}_{desktop,mobile}.png + shots2/cam2_shots.json
+  report.md / report.json     最近一次运行报告（入库；--fast 46 条全 PASS）
+  report_fast.*               --fast 实跑存档（46 条：PASS 45 / FAIL 1（WORLD-008 既有探针偶发，见 README「已知偶发」）/ KNOWN_FAIL 0；含 GP-009 PASS）
+```

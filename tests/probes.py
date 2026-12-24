@@ -37,6 +37,10 @@ try:
     GROUND_JS = open(os.path.join(ROOT, "tools", "ground_audit_js.js"), encoding="utf-8").read()
 except Exception:
     GROUND_JS = None
+try:
+    CAM2_JS = open(os.path.join(ROOT, "tools", "cam2_probe_js.js"), encoding="utf-8").read()
+except Exception:
+    CAM2_JS = None
 
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
@@ -3181,6 +3185,43 @@ async def gp_eco(base_index, root_url):
     return out
 
 
+async def gp_cam(base_index, root_url):
+    """GP-009 / cam2 相机：拖拽降敏 57% + 死区 + 指数阻尼（不硬跟）+ followK 3.6→3.2（1s ↺ 相机/鱼 yaw 比 0.55–0.85）
+    + 视角循环（跟随 → 第一人称 → 环绕：按钮 / C / V）+ 0.3s 平滑过渡（无瞬跳、FOV 连续）
+    + 第一人称鱼头 POV（相机在鱼头 0.42L/+0.1H、朝向=鱼朝向+pan/tilt、FOV 72/78、隐藏自身 + 准星、可环视/缓回中、不穿石且 camFinalGuard 每帧生效）。
+    桌面 1280×800 ?q=high 与手机 390×844 ?q=medium 各跑一轮（全新 profile）。"""
+    out = {"probe": "gp_cam", "desktop": {}, "mobile": {}, "errors": []}
+    if not CAM2_JS:
+        out["errors"].append("tools/cam2_probe_js.js 缺失")
+        return out
+    for dev, w, h, q in (("desktop", 1280, 800, "high"), ("mobile", 390, 844, "medium")):
+        b = Browser(w, h, f"gp9-cam-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            await b.goto(base_index + "?q=" + q)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.6)
+            rec["main"] = await b.ev("(async () => { window.__camProbeCfg = " + json.dumps({"mobile": dev == "mobile"}) + "; return await (" + CAM2_JS + "); })()")
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+        v = rec.get("main")
+        d = v if isinstance(v, dict) else {"__jsErr": str(v)[:400] if v is not None else rec.get("err")}
+        d["boot"] = rec.get("boot")
+        d["errors"] = rec.get("errors") or []
+        out[dev] = d
+        if d.get("__jsErr"):
+            out["errors"].append(f"{dev}: " + str(d["__jsErr"])[:220])
+        if rec.get("err") or rec.get("boot") is not True:
+            out["errors"].append(f"{dev}: boot={rec.get('boot')} err={str(rec.get('err'))[:160]}")
+        if rec.get("errors"):
+            out["errors"] += [f"{dev}: {str(x)[:160]}" for x in rec["errors"][:4]]
+    return out
+
+
 async def gp_goals(base_index, root_url):
     """GP-004 / GP-005：每日任务（按日 seed/进度/完成奖励/自动补位/跨日重置/localStorage）与
     成就（真实触发/横幅/累计存档/开始页+结算面板入口/游戏内无按钮/HUD 不重叠）。桌面 1280×800 + 手机 390×844，各用全新 profile。"""
@@ -3287,7 +3328,7 @@ async def ground_audit(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit, "gp_eco": gp_eco}
+PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit, "gp_eco": gp_eco, "gp_cam": gp_cam}
 
 
 async def _run(name, base_index, root_url):

@@ -1505,6 +1505,118 @@ def _gp_eval_modes(res):
     return ok, trunc(ev, 2600)
 
 
+def _gp_eval_cam(res):
+    """GP-009 / cam2：拖拽降敏（−57%）+ 死区 + 指数阻尼（不硬跟）+ followK 3.6→3.2（1s ↺ 相机/鱼 yaw 比 0.55–0.85）
+    + 视角循环（跟随 → 第一人称 → 环绕，按钮/C/V）+ 0.3s 平滑过渡（无瞬跳、FOV 连续）
+    + 第一人称鱼头 POV（相机在鱼头 0.42L/+0.1H、朝向=鱼朝向+pan/tilt、FOV 72/78、隐藏自身+准星、可环视/缓回中、不穿石且 camFinalGuard 每帧生效）。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = res.get(dev) or {}
+        mob = dev == "mobile"
+        base_fov, fp_fov = (58, 78) if mob else (44, 72)
+        if d.get("__jsErr"):
+            fails.append(f"{dev} jsErr={str(d.get('__jsErr'))[:160]}")
+            continue
+        if d.get("boot") is not True:
+            fails.append(f"{dev} boot={d.get('boot')}")
+        # ---- 常量 ----
+        c = d.get("consts") or {}
+        cs, fp, md = c.get("CAM_SENS") or {}, c.get("CAM_FP") or {}, c.get("modes") or []
+        if not (GP_N(cs.get("yaw"), 9) <= 0.003 and GP_N(cs.get("pitch"), 9) <= 0.002 and 0.25 <= GP_N(c.get("CAM_TRANS"), 0) <= 0.35
+                and 0.2 <= GP_N(c.get("CAM_DRAG_DEAD"), 0) <= 3 and 8 <= GP_N(c.get("CAM_DRAG_SMOOTH"), 0) <= 60 and md == ["follow", "fp", "orbit"]):
+            fails.append(f"{dev} 常量 {str(c)[:200]}")
+        if not (abs(GP_N(fp.get("headL"), 9) - 0.42) < 1e-6 and abs(GP_N(fp.get("headH"), 9) - 0.10) < 1e-6 and fp.get("fov") == 72 and fp.get("fovTall") == 78
+                and GP_N(fp.get("hold"), 0) >= 0.8 and GP_N(fp.get("recenter"), 0) > 0):
+            fails.append(f"{dev} 第一人称参数 {str(fp)[:200]}")
+        # ---- A. follow 1s ↺ 相机/鱼 yaw 比（followK 6.0→3.6/3.2）----
+        a = d.get("A_followTurn") or {}
+        ratio = GP_N(a.get("ratio"), 9)
+        if not (a.get("sameDir") and 0.55 <= ratio <= 0.85 and GP_N(a.get("lagMax"), 0) >= 0.15 and a.get("convT") is not None and GP_N(a.get("dyaw"), 0) > 1.0):
+            fails.append(f"{dev} follow 转向比 {str(a)[:200]}")
+        # ---- B. 拖拽灵敏度（200px）----
+        b = d.get("B_drag") or {}
+        rpp = GP_N(b.get("radPerPx"), 9)
+        if not (0.0020 <= rpp <= 0.0030 and 0.50 <= GP_N(b.get("reducePct"), 0) <= 0.70 and abs(GP_N(b.get("dragCamDelta"), 0)) >= 0.35
+                and GP_N(b.get("pendingEnd"), 9) <= 0.01 and abs(GP_N(b.get("afterRelease"), 9) - GP_N(b.get("dragCamDelta"), 0)) <= 0.02):
+            fails.append(f"{dev} 拖拽灵敏度 {str(b)[:220]}")
+        # ---- B2. 单次 40px 冲激：第一帧 <85%（阻尼，不硬跟），≥2 帧才到 90% ----
+        b2 = d.get("B2_impulse") or {}
+        if not (GP_N(b2.get("firstRatio"), 9) <= 0.85 and GP_N(b2.get("framesTo90"), 0) >= 2 and abs(abs(GP_N(b2.get("total"), 0)) - GP_N(b2.get("raw"), 0)) <= 0.015):
+            fails.append(f"{dev} 拖拽阻尼 {str(b2)[:200]}")
+        # ---- C. 60 帧抖动输入：二阶差 ≤ 0.45 × 硬跟基线 ----
+        c2 = d.get("C_smooth60") or {}
+        if not (c2.get("frames") == 60 and GP_N(c2.get("hardMeanAbsD2"), 0) > 0.02 and GP_N(c2.get("d2Ratio"), 9) <= 0.45 and GP_N(c2.get("meanAbsD2"), 9) <= 0.045):
+            fails.append(f"{dev} 60 帧二阶差 {str(c2)[:200]}")
+        # ---- D. 视角循环 ----
+        dd = d.get("D_cycle") or {}
+        seq = dd.get("seq") or []
+        modes = [s.get("mode") for s in seq]
+        labels = [s.get("btn") for s in seq]
+        ons = [s.get("on") for s in seq]
+        exp_m = ["follow", "fp", "orbit", "follow", "fp", "orbit", "follow", "fp"]
+        exp_l = ["🎥 跟随", "👁 第一视角", "🎥 固定", "🎥 跟随", "👁 第一视角", "🎥 固定", "🎥 跟随", "👁 第一视角"]
+        if not (modes == exp_m and labels == exp_l and ons == [True, True, False, True, True, False, True, True] and dd.get("fpK") == 0):
+            fails.append(f"{dev} 视角循环 modes={modes} labels={labels} on={ons}")
+        # ---- E. follow → fp 平滑过渡 ----
+        e = d.get("E_toFp") or {}
+        if not (e.get("mode") == "fp" and e.get("fov0") == base_fov and abs(GP_N(e.get("fovEnd"), 0) - fp_fov) <= 0.05 and abs(GP_N(e.get("fovTgt"), 0) - fp_fov) <= 0.05
+                and GP_N(e.get("nMid"), 0) >= 4 and 0 < GP_N(e.get("durT"), 9) <= 0.36 and GP_N(e.get("maxStepRel"), 9) <= 0.40 and GP_N(e.get("maxDfov"), 9) <= 6
+                and GP_N(e.get("pathLen"), 0) >= 1.0 and GP_N(e.get("headErr"), 9) <= 0.03 and GP_N(e.get("dirErr"), 9) <= 0.03
+                and e.get("selfHidden") is True and e.get("rootVisible") is False and e.get("cross") is True and e.get("meOff") is True and e.get("fpK") == 1):
+            fails.append(f"{dev} 切到第一人称过渡 {str(e)[:260]}")
+        # ---- F. 第一人称几何 ----
+        f = d.get("F_fp") or {}
+        if not (f.get("mode") == "fp" and f.get("fpK") == 1 and abs(GP_N(f.get("fov"), 0) - fp_fov) <= 0.05 and GP_N(f.get("headErr"), 9) <= 0.03 and GP_N(f.get("dirErr"), 9) <= 0.02
+                and abs(GP_N(f.get("camDist"), 9) - GP_N(f.get("aimLen"), 0)) <= 0.03 and f.get("selfHidden") is True and f.get("rootVisible") is False and f.get("cross") is True):
+            fails.append(f"{dev} 第一人称相机 {str(f)[:260]}")
+        # ---- G. 第一人称转向/升降：视线跟鱼头 ----
+        g = d.get("G_fpTurn") or {}
+        if not (0.85 <= GP_N(g.get("ratio"), 9) <= 1.08 and GP_N(g.get("headErrMax"), 9) <= 0.05 and GP_N(g.get("dy"), 0) >= 0.8 and GP_N(g.get("headErrMaxUp"), 9) <= 0.08 and GP_N(g.get("dyaw"), 0) > 0.8):
+            fails.append(f"{dev} 第一人称转向/升降 {str(g)[:220]}")
+        # ---- H. 环视：pan/tilt、不改鱼朝向、hold 后缓回中、俯仰限位 ----
+        h = d.get("H_fpDrag") or {}
+        if not (abs(GP_N(h.get("panDelta"), 9) - GP_N(h.get("expectPan"), 0)) <= 0.02 and abs(GP_N(h.get("yawChanged"), 9)) <= 0.01
+                and abs(GP_N(h.get("panHold08"), 0)) >= 0.15 and abs(GP_N(h.get("panEnd32"), 9)) <= 0.05
+                and abs(GP_N(h.get("tiltDown"), 9) - GP_N(h.get("tiltMin"), 0)) <= 0.02 and abs(GP_N(h.get("tiltUp"), 9) - GP_N(h.get("tiltMax"), 0)) <= 0.02
+                and GP_N(h.get("dirErrMid"), 9) <= 0.05 and GP_N(h.get("dirErrAfter"), 9) <= 0.05):
+            fails.append(f"{dev} 第一人称环视 {str(h)[:240]}")
+        # ---- I. 第一人称贴石：不穿石 + camFinalGuard/camResolvePosition 每帧 ----
+        i = d.get("I_fpRocks") or {}
+        if not (GP_N(i.get("frames"), 0) >= 30 and GP_N(i.get("nearOk"), 0) >= 3 and i.get("inside") == 0 and i.get("under") == 0
+                and GP_N(i.get("minGap"), -9) >= 0.05 and GP_N(i.get("fpGuardFrames"), 0) >= GP_N(i.get("frames"), 0) and i.get("mode") == "fp"):
+            fails.append(f"{dev} 第一人称贴石 {str(i)[:260]}")
+        # ---- J. 退出第一人称：平滑 + 自身恢复 ----
+        j = d.get("J_back") or {}
+        j2 = d.get("J_back2") or {}
+        if not (j.get("mode") == "orbit" and abs(GP_N(j.get("fov0"), 0) - fp_fov) <= 0.05 and j.get("fovEnd") == base_fov and GP_N(j.get("nMid"), 0) >= 4 and 0 < GP_N(j.get("durT"), 9) <= 0.36
+                and GP_N(j.get("maxStepRel"), 9) <= 0.40 and GP_N(j.get("maxDfov"), 9) <= 6 and j.get("fpK") == 0
+                and j.get("rootVisible") is True and j.get("selfHidden") is False and j.get("cross") is False and j.get("meOff") is False
+                and j2.get("mode") == "follow" and GP_N(j2.get("lagAbs"), 9) <= 0.08 and j2.get("rootVisible") is True and j2.get("fov") == base_fov):
+            fails.append(f"{dev} 退出第一人称 {str(j)[:200]} / {str(j2)[:120]}")
+        # ---- K. HUD：长文案按钮不重叠/不出屏 ----
+        k = d.get("K_hud") or {}
+        if not (k.get("overlaps") == [] and k.get("outOfView") == [] and GP_N(k.get("scrollW"), 9999) <= GP_N(k.get("vw"), 0) and k.get("btn") == "👁 第一视角"):
+            fails.append(f"{dev} HUD {str(k)[:200]}")
+        if d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str(d.get('errors')[:2])[:200]}")
+        evs.append(
+            f"{dev}: 拖拽 {b.get('radPerPx')} rad/px（旧 0.006，−{round(GP_N(b.get('reducePct'), 0) * 100)}%）200px→{b.get('dragCamDelta')}rad；阻尼 首帧{b2.get('firstRatio')}/{b2.get('framesTo90')}帧到90%；"
+            f"60帧二阶差 {c2.get('meanAbsD2')} vs 硬跟 {c2.get('hardMeanAbsD2')}（{c2.get('d2Ratio')}×）；follow 1s↺ 相机/鱼={a.get('ratio')}（滞后 {a.get('lagMax')}，追平 {a.get('convT')}s）；"
+            f"循环 {'→'.join(modes[:4])}…；过渡 切FP {e.get('durT')}s/{e.get('nMid')}帧 步长比 {e.get('maxStepRel')} FOV {e.get('fov0')}→{e.get('fovEnd')}；"
+            f"FP 相机在鱼头 误差 {f.get('headErr')}m 朝向误差 {f.get('dirErr')}rad FOV {f.get('fov')} 隐藏自身={f.get('rootVisible') is False} 准星={f.get('cross')}；"
+            f"转向比 {g.get('ratio')} 升降 {g.get('dy')}m 头误差 {max(GP_N(g.get('headErrMax'), 0), GP_N(g.get('headErrMaxUp'), 0))}；环视 pan {h.get('panDelta')}（鱼 yaw 不变={abs(GP_N(h.get('yawChanged'), 0)) < 0.01}）回中 {h.get('panHold08')}→{h.get('panEnd32')}；"
+            f"贴石 {i.get('nearOk')} 块/{i.get('frames')} 帧 入石={i.get('inside')} 入沙={i.get('under')} 最小间隙 {i.get('minGap')}m 守卫生效帧 {i.get('fpGuardFrames')}；退出过渡 {j.get('durT')}s 步长比 {j.get('maxStepRel')} → follow 追平 {j2.get('lagAbs')}；"
+            f"HUD 重叠={k.get('overlaps')} 出屏={k.get('outOfView')} scrollW={k.get('scrollW')}/{k.get('vw')}")
+    errs = res.get("errors") or []
+    if errs:
+        fails.append("errors=" + str(errs[:2])[:300])
+    ok = not fails
+    ev = "；".join(evs)
+    if fails:
+        ev += " | FAIL: " + format_fails(fails)
+    return ok, trunc(ev, 2600)
+
+
 def _probe_eval(case, res):
     sel = case.get("select") or {}
     sec = sel.get("section")
@@ -1532,6 +1644,8 @@ def _probe_eval(case, res):
         return _gp_eval_events(res)
     if sec == "gp_stun":
         return _gp_eval_stun(res)
+    if sec == "gp_cam":
+        return _gp_eval_cam(res)
     if sec == "gp_eco":
         return _gp_eval_eco(res)
     if sec == "lb_offline":

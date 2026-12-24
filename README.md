@@ -1612,3 +1612,66 @@ D
 - 验证：`--only GP-006,GP-007,GP-008,GP-001,GP-002,GP-003,STATIC-002` → **7/7 PASS**（246.6s）；`python3 tests/run_tests.py --fast` → **44/44 PASS**（1666.5s；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；零 console/page 报错；WORLD-011 794.6s 最长；GP-008 77.9s / GP-006 50.1s / GP-007 44.5s），归档 `tests/report_fast.{md,json}` 与 `tests/report.{md,json}`。
 - 实拍（`tools/mrg3_shots.py`，自起静态服务，零 console/CDP 报错）：`shots2/mrg3_modes{,_mobile}.png`（开始页 3 模式 chip）、`shots2/mrg3_boss{,_mobile}.png`（深海巨兽 + 血条 + 剑鱼/灯笼鱼群/座头鲸/花园鳗群同屏），数据 `shots2/mrg3_report.json`（HUD overlaps=[]，4 新种 glb 全真）。
 - 未改：`STAGE_SEQ`/`STAGES`、既有 34 种数值、玩法/碰撞/进化链、`sp34` 目标 34；`shots2/` 仍不入库。
+
+## v7.5 / cam2：鼠标拖拽降敏 + 平滑防晃 + 第一人称（鱼头 POV，分支 fish/cam2）
+
+> 反馈「用鼠标玩，特别敏感，镜头切换速度很快，很晃」+「可以切换成第一视角吗？」。只改 `main.js` 的相机（+ `index.html` 一个准星 div/按钮文案、`min/main.js` 重压）；**不改玩法 / 数值 / 碰撞 / 模型**。新增 `tests/` **GP-009**（`probe: gp_cam`）、`tools/cam2_probe_js.js`、`tools/cam2_shots.py`；`tools/cam1_probe_js.js` 的拖拽期望值改成新灵敏度。
+
+### 1) 拖拽降敏 + 阻尼（鼠标 / 触摸）
+
+| 项 | 改前（v7.5 / cam1） | cam2 | 说明 |
+|---|---|---|---|
+| 鼠标右键/Shift 拖拽 水平 | 0.006 rad/px | **0.0026 rad/px（−57%）** | 200px 拖动：1.20 rad → **0.52 rad** |
+| 鼠标拖拽 俯仰 | 0.004 rad/px | **0.0017 rad/px（−57.5%）** | 同样夹 −0.25..+1.05 rad |
+| 双指触摸拖拽 | 0.008 / 0.005 | **0.0034 / 0.0021（−57.5%）** | 张合缩放不变 |
+| 死区 | 无 | **累计 1.2px 内不产生转角** | 滤手抖/触摸抖动（慢拖仍累计生效，不丢行程） |
+| 拖拽跟随方式 | 硬跟（pointermove 当帧直接加到 cam.yaw） | **指数阻尼 26/s（τ≈38ms）**：pointermove 只写「待应用增量」，主循环 `dQ -= dQ·(1−e^(−dt·26))` 逐帧消费 | 单次 40px 冲激：首帧只吃 **35%（60fps）/ 73%（dt=0.05 低帧率）**，3 帧 / 2 帧到 90%，总转角不变（0.104 rad） |
+| 拖拽后自由保持 | 松手 2s（`CAM_FREE_HOLD`） | 不变 **2s**，且**手势结束瞬间重新起算**（按住不动一会儿再松手也足 2s） | `_endTouch` 里 右键拖拽 / 双指手势结束时 `cam.manualT = T` |
+
+- 60 帧手抖式输入（22/6px 交替，桌面 1280×800）：cam yaw 二阶差均值 **0.018–0.023 rad**，同一输入的硬跟基线 0.096 rad（**0.19–0.24×**）；第一人称/第三人称同一套拖拽管道（第一人称落 `cam.pan/tilt`）。
+- 双指缩放（pinch）与滚轮缩放走 `setUserDist`，不变。
+
+### 2) 跟随阻尼 followK 6.0 → 3.6/3.2（不再猛甩）
+
+- `followK = 3.6 − 0.4·sizeK`：≤5m **3.6/s** → ≥10m **3.2/s**（原 6.0 → 5.0）；`cam.yaw += d·(1−e^(−dt·followK))` 不变。
+- `tools/cam1_probe.py --tag cam2 --mobile --shots` 重跑（真实页面 + 真实按键，`shots2/cam1_probe_cam2.{json,md}`）：
+
+| stage | 测试 1.0s | Δyaw / ΔcamYaw（Δcam/Δyaw） | 按住最大滞后 | 松手追平 |
+|---|---|---|---|---|
+| 0（1.6m） | ↺ / ↻ / ▲+↺ | 5.71/4.28（**75%**）/ −5.62/−4.15（**74%**）/ 5.81/4.33（**74%**） | 1.43–1.44 rad | 0.72–0.73s |
+| 0 | 按 r 调俯仰后立刻 ↺ | 5.71/4.32（**76%**） | 1.43 | 0.70s |
+| 20（10.12m） | ↺ / ↻ / ▲+↺ | 2.64/1.91（**72%**）/ −2.63/−1.91（**73%**）/ 2.54/1.82（**72%**） | 0.76–0.77 | 0.58s |
+| 手机 390×844 stage 0 | ↺ / ↻ / ▲+↺ | 5.59/4.16（**74%**）/ −5.80/−4.32（**74%**）/ 5.51/4.03（**73%**） | 1.43–1.44 | 0.70–0.73s |
+
+- 比例全在 **0.69–0.76**（验收 0.55–0.85；不是「视角不动」：滞后 1.43 rad、能追平）；同向；几何 azimuth 与 cam.yaw 一致；固定视角（orbit）按 ↺ 仍不抢（ΔcamYaw=0）、切回跟随 1.07–1.17s 追平；锁定目标时相机看目标夹角 0.05–0.07 rad。
+- 拖拽自由视角（真实右键 8×18px）：Δcam **−0.37 = 期望 −0.37**（新灵敏度 0.0026×144px），**松手 2s 内漂移 0**（改前同测试 0.85 rad），之后渐回 lag 0.11。手机双指拖拽：Δcam −0.245、松手后 2.5s 回位。
+
+### 3) 切视角：0.3s 平滑过渡（不硬切）+ 三模式循环
+
+- **循环**：`跟随（默认）→ 第一人称（鱼头）→ 环绕/固定 → 跟随`。`#btn-cam`（文案 `🎥 跟随 / 👁 第一视角 / 🎥 固定`，`on` 只给跟随/第一人称）、快捷键 **C**（原 `C` 两态切换 → 三态循环）与 **V**（新增，同 C）。手机/桌面同一按钮，长文案 `#btn-cam` 在 390×844 与 1280×800 下 0 重叠 0 出屏（GP-009 K 段逐块 rect 审计）。
+- **不硬切**：`setCamMode` 不再直接改 `cam.pitch` / 调 `applyCamera()`；改为
+  - `cam.pitch` 缓变到目标（`1−e^(−dt·12)`，≈0.3s 到位；拖拽/`r/f` 会立即取消该目标）；
+  - **`cam.fpK` 0↔1 线性过渡（`CAM_TRANS = 0.30s`，按游戏 dt 计时）**：相机位置 = 第三人称位置（已过 `camResolvePosition`+`camFinalGuard`）与鱼头位置按 `smoothstep(fpK)` 插值；注视点同样插值（第三人称注视点 → 鱼头 + 视线×12m）；FOV = 基础 44（竖屏 58）↔ 第一人称 72（竖屏 78）按 fpK 连续变化 → 位置/朝向/FOV 全连续，没有一帧瞬跳。
+  - 离开第一人称时 `cam.yaw = player.yaw − π/2`（第三人称从鱼尾正后方起，过渡观感＝从鱼头顺着鱼身往后拉）。
+- 实测（GP-009，桌面 1280×800 / 手机 390×844）：follow→fp：`fpK` 中间帧 5–9 帧、**0.30–0.33s（游戏时间）到 1**、单帧位移 ≤0.25× 总位移（总 4–6.5m）、单帧 FOV 变化 ≤4.67°、FOV 44→72 / 58→78；fp→orbit：0.30–0.33s、单帧位移 ≤0.23×、FOV 回 44/58、自身模型/头顶箭头恢复、准星隐藏；→follow 方位追平 0。
+- 进/出第一人称的头 1–2 帧也走同一套守卫：`camFpBlend` 内先 `camResolvePosition(look, 0.12)` 再 `camFinalGuard(look)`（`cam.guardN` 计数「实际拉回」次数、`cam.fpN` 计数第一人称逐帧守卫帧数）。
+
+### 4) 第一人称（鱼头 POV）
+
+- **相机位置** = 鱼头：`player.pos + 前向·0.42L + 背上·0.10H`（`L=player.len`、`H=parts.H×scale`，前向/背上含鱼渲染俯仰 `tilt`，与 `f.root.rotation(yaw,tilt)` 同一套轴）。实测：相机到鱼头误差 **0.000m**、到鱼心距离 0.675m = 0.42L（L=1.6）。
+- **朝向** = 鱼朝向 `player.yaw` + 拖拽 `cam.pan`（±1.9 rad）；俯仰 = 拖拽 `cam.tilt`（−0.95..+0.95 rad，限位实测夹死）+ 鱼俯仰 `tilt×0.5`（转弯/升降时视线跟着鱼头走）。拖拽环视**不改鱼朝向**（实测鱼 yaw 变化 0），也**不影响转向**（转向输入仍走键盘/方向键 + 原有 `updateTarget`；`updateTarget` 在第一人称按 `player.yaw+pan−π/2` 映射屏幕方位，鼠标游动方向跟视野一致）。
+- **FOV** 72（竖屏 78），第一人称进入后恒为 72/78。
+- **隐藏自身**：`camSelfHidden() = mode==='fp' || fpK>0.5` → `player.f.root.visible=false`（第一人称及过渡后半段）、`playerShadow` 隐藏、头顶 `#me` 箭头 `off`；HUD 显示小准星 `#fp-cross`（`#hud.fp` 才显示，默认 `display:none`，不影响其它 HUD 审计）。
+- **缓回中**：拖拽结束（手势结束瞬间起算）`CAM_FP.hold = 1.2s` 后 `pan/tilt` 按 `2.4/s` 指数回正中（实测：pan −0.234 在 0.75s 仍 −0.234，2.5s 时 −0.005）。
+- **转向/升降**：fp 下按 ↺ 0.5s，相机视线 yaw 变化 = 鱼 yaw 变化（比 **1.00**）、头误差 0；按 Q 上浮 0.45s：+2.2m，头误差 0。
+- **不穿石**：贴 4 块大石（r≥2，面朝石心按 ▲ 0.8s，桌面/手机 74–78 帧）：逐帧对**全部**保守圆柱的间隙 ≥**0.192m**（入石 0 帧）、不低于沙面 +0.12m（入沙 0 帧）、`camFinalGuard` 每帧都跑（fpGuardFrames ≥ 采样帧）。推离半径用 `CAM_FP.pushPad=0.12`（第三人称仍 0.5）避免贴石时被横向弹开；守卫拉到交点前 0.35m 时相机仍不会进入网格。
+
+### 5) 验收与文件
+
+- `python3 tests/run_tests.py --only GP-009` → **PASS**（94s）；`--fast`（`TMPDIR=/tmp/cam2tmp`，无并发）→ **45/46 PASS**（1790s，0 SKIP / 0 KNOWN_FAIL）：唯一 FAIL 是 `WORLD-008` 的鼻/尾端点采样（本次为「掠食者鼻/尾端点穿石 maxTip=0.46」，见下「已知偶发」），**GP-009 / QUALITY-003 / WORLD-010 全部 PASS**。同一工作树另 4 次 `--fast` 里 `WORLD-008` 3 PASS / 2 FAIL（0.48 / 0.42）、`WORLD-011` 因另两个 worktree 同时跑全量而 2 次 boot 超时、`GP-002`（宝箱）/`GP-008`（花园鳗）各 1 次重负载时序抖动（单独重跑均 PASS）——都是既有用例的偶发，与本次相机改动无关。`tests/report_fast.{md,json}` 为该次 45/46 存档。
+- GP-009 证据（桌面 + 手机）：拖拽 0.0026 rad/px（−57%）、200px→−0.52rad、阻尼首帧 ≤0.73/≥2 帧到 90%、60 帧二阶差 0.19–0.24× 硬跟、follow 1s↺ 比 0.74–0.75（滞后 1.43、追平 0.70s）、循环 8 步（按钮/C/V）文案与 on 类全对、过渡 0.30–0.33s（步长比 ≤0.25、FOV 44↔72 / 58↔78）、FP 相机在鱼头（误差 0m/朝向 0rad）、隐藏自身 + 准星、转向比 1.0、环视 pan −0.234 + 回中、贴石 入石 0/入沙 0/最小间隙 0.192m、退出后恢复显示、HUD 0 重叠 0 出屏、零页面/探针报错。
+- 其它相机相关用例：`WORLD-010`（相机 360° 防穿石，279 块/桌面）**PASS**、`QUALITY-003`（相机自适应取景）**PASS**。
+- 实拍（`tools/cam2_shots.py`，桌面 1280×800 `?q=high` / 手机 390×844 `?q=medium`，零报错）：`shots2/cam2_follow_{desktop,mobile}.png`（跟随：鱼在尾后视角）、`shots2/cam2_fp_{desktop,mobile}.png`（第一人称：前方 4 条小鱼 + 准星 + 无自身模型）；数据 `shots2/cam2_shots.json`（follow→fp：fpK 1、FOV 72/78、selfHidden=true、rootVisible=false、cross=true、btn=👁 第一视角）。
+- 已知偶发（与本次改动无关，既有探针对渲染端点的瞬时采样）：`WORLD-008` 的鼻/尾端点子项有两条随机路径 —— ① 玩家在探针期间**吃到小鱼** → `player.chomp=1` → 渲染 root 放大 `1+0.16·chomp`（至多 +16%，L≈10m 时鼻尖外伸 ~0.8m）→ `tipPen` 在贴石帧量到 0.4~0.5m「穿透」（在改动前基线树 dcef944 同样观察到探针期内 `eaten 1→3` 与 `root.scale 8.379 > base 7.785`；本次用带 `chomp/eaten/sc` 采集的探针副本复核过）；② 掠食者（狮子鱼）追猎绕石时鼻/尾端点瞬时贴入 0.46m（NPC 碰撞/追猎逻辑本次未改）。两条都在同一棵树的不同次运行里 PASS/FAIL 交替。本次未改碰撞/探针口径/重试策略。
+- 未做（优先级低）：开始页/设置里的灵敏度滑杆或 3 档选项 —— 本次按需求默认降 57%，`CAM_SENS` 已是集中常量，后续加档位只改这一处。
+- 文件：`main.js`、`min/main.js`、`index.html`（准星 `#fp-cross` + `#btn-cam` 文案/title）、`tools/cam1_probe_js.js`（拖拽期望值）、`tools/cam2_probe_js.js`（GP-009 探针）、`tools/cam2_shots.py`（实拍）、`tests/{suite.json,probes.py,run_tests.py,README.md}`、`tests/report*.{md,json}`；`shots2/` 与 `tests/artifacts/` 不入库。
