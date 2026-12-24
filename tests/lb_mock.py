@@ -3,14 +3,16 @@
 
 行为与 duel_server 的 /fish-evolve/api/{leaderboard,plays} 对齐（GET/POST/OPTIONS + CORS），数据在内存里：
   GET  leaderboard -> {ok, entries(按 score 前 50), byLen(按 len 前 50), total, ts, you?}
-  POST leaderboard -> 按 id 去重只留更高分；返回 {ok, updated, entry, rank, total}
+  POST leaderboard -> 按归一化昵称归并（同名只留最高分一条；同 id 更高分覆盖；返回 updated/renamed/reason/note/entry/rank/total）
   GET  plays       -> {ok, plays, today, players, days, ts}（样例 12,480 / 56 / 3,421 / 142）
   POST plays {id?} -> 同 id 当天只计一次（匿名每次计 1）；返回 {ok, plays, today, players, days, counted, ts}
+LbMock(merge_names=False) 可模拟旧的「只按 id 去重」后端（原样返回同名多条，供 LB-005 前端防御性归并测试）。
 自带 6 条样例数据；记录收到的 POST（供前端探针断言）。可当脚本直接跑：
   python3 tests/lb_mock.py --port 8965 [--seed 0]
 """
 import argparse
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,12 +33,36 @@ SAMPLE = [
 ]
 
 
+def _name_key(name):
+    """昵称归一化（与线上 lb_name_key 同口径）：压缩空白 + trim + 大小写不敏感。"""
+    return re.sub(r"\s+", " ", str(name or "")).strip().casefold()
+
+
+def _rank_key(e):
+    return (-e["score"], e["ts"], e["id"])
+
+
+def _dedupe(entries):
+    """按归一化昵称归并：同一昵称只保留最高分的一条（同分取更早 ts、再按 id），保持首次出现顺序。"""
+    best, order = {}, []
+    for e in entries:
+        k = _name_key(e["name"])
+        cur = best.get(k)
+        if cur is None:
+            best[k] = e
+            order.append(k)
+        elif _rank_key(e) < _rank_key(cur):
+            best[k] = e
+    return [best[k] for k in order]
+
+
 class LbMock:
-    def __init__(self, seed=True, port=0, plays_seed=None):
+    def __init__(self, seed=True, port=0, plays_seed=None, merge_names=True):
         self.entries = [dict(e) for e in SAMPLE] if seed else []
         self.posts = []
         self.lock = threading.Lock()
         self.requests = []
+        self.merge_names = merge_names   # False = 模拟旧的「只按 id 去重」后端（LB-005 前端防御性归并测试用）
         self.srv = None
         self.port = port
         self._t = None
@@ -52,20 +78,24 @@ class LbMock:
         self.play_gets = 0          # 收到的 GET /plays 次数
 
     # ---- 数据（与线上 API 同一套排序/名次口径）----
+    def _ents(self):
+        return _dedupe(self.entries) if self.merge_names else self.entries
+
     def _sorted(self, key):
-        return sorted(self.entries, key=lambda e: (-e[key], e["ts"], e["id"]))
+        return sorted(self._ents(), key=lambda e: (-e[key], e["ts"], e["id"]))
 
     def _rank(self, ent):
         me = (-ent["score"], ent["ts"], ent["id"])
-        return 1 + sum(1 for e in self.entries if (-e["score"], e["ts"], e["id"]) < me)
+        return 1 + sum(1 for e in self._ents() if (-e["score"], e["ts"], e["id"]) < me)
 
     def get(self, pid=""):
         with self.lock:
-            by_score = [dict(e) for e in self._sorted("score")[:50]]
+            ents = self._ents()
+            by_score = [dict(e) for e in sorted(ents, key=_rank_key)[:50]]
             by_len = [dict(e) for e in self._sorted("len")[:50]]
-            out = {"ok": True, "entries": by_score, "byLen": by_len, "total": len(self.entries), "ts": int(time.time())}
+            out = {"ok": True, "entries": by_score, "byLen": by_len, "total": len(ents), "ts": int(time.time())}
             if pid:
-                mine = next((e for e in self.entries if e["id"] == pid), None)
+                mine = next((e for e in ents if e["id"] == pid), None)
                 if mine:
                     out["you"] = {"rank": self._rank(mine), "entry": dict(mine)}
             return out
@@ -86,16 +116,60 @@ class LbMock:
                      "stageName": str(body.get("stageName") or "")[:24], "fish": str(body.get("fish") or "")[:24],
                      "len": round(float(body.get("len") or 0), 2), "bestCombo": int(body.get("bestCombo") or 0),
                      "ts": int(time.time())}
-            cur = next((e for e in self.entries if e["id"] == pid), None)
-            updated = False
-            if cur is None:
-                self.entries.append(fresh)
-                cur, updated = fresh, True
-            elif score > cur["score"]:
-                cur.update(fresh)
-                updated = True
-            self.posts.append({"body": dict(body), "updated": updated})
-            return 200, {"ok": True, "updated": updated, "entry": dict(cur), "rank": self._rank(cur), "total": len(self.entries)}
+            updated, renamed, reason, note = False, False, "", ""
+            key = _name_key(name)
+            if self.merge_names:
+                # 与 duel_server.lb_post 同口径：按归一化昵称归并，同名只留最高分一条
+                ents = _dedupe(self.entries)
+                cur = next((e for e in ents if e["id"] == pid), None)
+                target = next((e for e in ents if e["id"] != pid and _name_key(e["name"]) == key), None)
+                if cur is None:
+                    if target is None:
+                        ents.append(fresh)
+                        inst, updated = fresh, True
+                    elif score > target["score"]:
+                        ents[ents.index(target)] = fresh
+                        inst, updated = fresh, True
+                        reason, note = "same_name_merged", f"同名已有 {target['score']} 分，本次 {score} 分更高：只保留最高分"
+                    else:
+                        inst = target
+                        reason, note = "same_name_occupied", f"同名已有 {target['score']} 分，本次 {score} 分未超过：不新增记录"
+                elif score > cur["score"]:
+                    if target is not None and score <= target["score"]:
+                        cur.update(dict(fresh, name=cur["name"]))
+                        inst, updated = cur, True
+                        reason, note = "name_taken", f"昵称「{name}」已被 {target['score']} 分的记录占用：未改名，保留原名「{cur['name']}」"
+                    else:
+                        if target is not None:
+                            ents.remove(target)
+                            reason, note = "same_name_merged", f"昵称「{name}」原 {target['score']} 分记录被本次 {score} 分合并"
+                        renamed = name != cur["name"]
+                        cur.update(fresh)
+                        inst, updated = cur, True
+                else:
+                    inst = cur
+                    if key == _name_key(cur["name"]):
+                        if name != cur["name"]:
+                            cur["name"] = name
+                            renamed = True
+                    elif target is not None:
+                        reason, note = "name_taken", f"昵称「{name}」已被 {target['score']} 分的记录占用：未改名，保留原名「{cur['name']}」"
+                    else:
+                        cur["name"] = name
+                        renamed = True
+                self.entries = _dedupe(ents)
+            else:
+                cur = next((e for e in self.entries if e["id"] == pid), None)
+                if cur is None:
+                    self.entries.append(fresh)
+                    cur, updated = fresh, True
+                elif score > cur["score"]:
+                    cur.update(fresh)
+                    updated = True
+                inst = cur
+            self.posts.append({"body": dict(body), "updated": updated, "reason": reason})
+            return 200, {"ok": True, "updated": updated, "renamed": renamed, "entry": dict(inst),
+                         "rank": self._rank(inst), "total": len(self._ents()), "reason": reason, "note": note}
 
     # ---- 游玩人次（与线上 API 同一口径：plays/today/players/days；同 id 同天只计一次）----
     def get_plays(self):

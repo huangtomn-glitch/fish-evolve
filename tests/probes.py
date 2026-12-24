@@ -1790,13 +1790,33 @@ LB_PLAYS_B = LB_DIAG_FN + r"""(async () => {
 })()"""
 
 
+LB_MERGE_JS = LB_DIAG_FN + r"""(async () => {
+  // LB-005：mock 以「旧后端」模式原样返回同名多条（含大小写/空白变体）→ 前端防御性归并：同名只留最高分一条
+  const $ = (id) => document.getElementById(id), E = window.__evo, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  out.state0 = E.lb.state();
+  $('btn-lb-start').click(); await sleep(900);
+  out.board = __lbDiag();
+  out.rows = [...document.querySelectorAll('#lb-body tr')].map((r) => [...r.children].map((td) => td.textContent));
+  out.meCount = document.querySelectorAll('#lb-body tr.me').length;
+  $('lb-tab-len').click(); await sleep(300);
+  out.lenTab = __lbDiag();
+  out.lenRows = [...document.querySelectorAll('#lb-body tr')].map((r) => [...r.children].map((td) => td.textContent));
+  out.lenMeCount = document.querySelectorAll('#lb-body tr.me').length;
+  $('lb-close').click(); await sleep(150);
+  out.stateAfter = E.lb.state();
+  out.errors = window.__errs || [];
+  return JSON.stringify(out);
+})()"""
+
+
 async def lb_ui(base_index, root_url):
     """LB-002 / LB-003 / LB-004：mock 排行榜 + 人次 API + 真实页面，验证首次登记→昵称→开局→结算 POST→排行榜（得分/体长/刷新/关闭/改名）
     以及 API 不可达时的离线回退（本机榜 + “离线”标注 + 零报错）。桌面 1280×800 与手机 390×844 各跑一轮。"""
     import urllib.parse
     from lb_mock import LbMock
 
-    out = {"probe": "lb_ui", "login": {}, "offline": {}, "plays": {}, "errors": []}
+    out = {"probe": "lb_ui", "login": {}, "offline": {}, "plays": {}, "merge": {}, "errors": []}
     for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
         mock = LbMock(seed=True)
         mock.start()
@@ -1877,6 +1897,41 @@ async def lb_ui(base_index, root_url):
         out["plays"][dev] = rec
         if rec.get("errors"):
             out["errors"] += [f"plays/{dev}: {x}" for x in rec["errors"][:4]]
+
+    # LB-005：前端防御性归并（旧后端原样返回同名多条 → 榜上同名只留最高分一条；高亮仍按 id；榜位按归并后）
+    for dev, w, h in (("desktop", 1280, 800), ("mobile", 390, 844)):
+        mock = LbMock(seed=True, merge_names=False)      # 旧后端：只按 id 去重，GET 原样返回同名多条
+        mock.entries.extend([
+            # 与 seed「深海旅人#0412」同昵称（带多余空白）、分更低 → 应被归并丢弃
+            {"id": "legacy-dup1", "name": "  深海旅人#0412  ", "score": 9000, "stage": 3, "stageName": "阶段2 · 中型鱼",
+             "fish": "蓝唐王鱼", "len": 5.0, "bestCombo": 4, "ts": 1797900011},
+            # 与 seed「珊瑚游侠#7788」同昵称、分更高（20,000 > 18,240）→ 应保留这条，且它正是本机玩家（高亮按 id）
+            {"id": "legacy-dup2", "name": "珊瑚游侠#7788", "score": 20000, "stage": 8, "stageName": "阶段2 · 中型鱼",
+             "fish": "鲸鲨", "len": 2.5, "bestCombo": 9, "ts": 1797900012},
+        ])
+        mock.start()
+        b = Browser(w, h, f"lb5-merge-{dev}")
+        rec = {"err": None}
+        try:
+            await b.start()
+            url = base_index + "?q=high&lb=" + urllib.parse.quote(mock.url, safe="")
+            await b.goto(url)
+            await b.ev("localStorage.setItem('fish_evo.player.v1', JSON.stringify({id:'legacy-dup2', name:'珊瑚游侠#7788'})); true")
+            await b.goto(url)
+            rec["boot"] = await _wait_boot(b)
+            await asyncio.sleep(0.9)
+            rec["res"] = await b.ev(LB_MERGE_JS)
+            rec["rawN"] = len(mock.entries)
+            rec["rawNames"] = [e["name"] for e in mock.entries]
+            rec["errors"] = _errs(b)
+        except Exception as e:  # noqa: BLE001
+            rec["err"] = repr(e)
+        finally:
+            await b.close()
+            mock.stop()
+        out["merge"][dev] = rec
+        if rec.get("errors"):
+            out["errors"] += [f"merge/{dev}: {x}" for x in rec["errors"][:4]]
     return out
 
 

@@ -11,9 +11,10 @@
   POST /fish-evolve/api/leaderboard  {id,name,score,stage,stageName?,fish,len,bestCombo?}
   OPTIONS 同路径（CORS 预检）
 
-覆盖：POST→GET、同 id 更高分覆盖、低分/同分不覆盖（仅允许改名）、非法 name 被清洗/拒绝、
+覆盖：POST→GET、同 id 更高分覆盖、低分/同分不覆盖（仅允许改名）、按归一化昵称归并（同名不同 id 低分不新增、
+      更高分取高去低、大小写/空白归一、改名冲突不覆盖高分条/更高分合并）、非法 name 被清洗/拒绝、
       id/score/JSON 非法被拒、并发 10 写不坏 JSON（原子写 + 锁）、限流 5 次/10s、CORS 头、
-      公网 funnel 实际写入+读回、测试数据清理（只删 id 以 lbtest- 开头的条目）。
+      公网 funnel 实际写入+读回（同名低分/更高分各一次，只留最高分）、测试数据清理（只删 id 以 lbtest- 开头的条目）。
 """
 import argparse
 import json
@@ -71,6 +72,11 @@ def get_entry(api, pid, headers=None):
         if e.get("id") == pid:
             return e, st, hs
     return None, st, hs
+
+
+def name_key(raw):
+    """测试侧昵称归一化（与后端 lb_name_key 同口径：压缩空白 + trim + 大小写不敏感）。"""
+    return " ".join(str(raw or "").split()).casefold()
 
 
 def clean_test_entries(lb_file, prefix="lbtest-"):
@@ -168,6 +174,112 @@ def run(local, public, lb_file, local_only=False):
     add("低分改名：名字同步（去标签）、成绩不动", st == 200 and js and js.get("renamed") is True and g5 and g5.get("name") == "改名"
         and g5.get("score") == 9000, f"renamed={(js or {}).get('renamed')} entry={g5}")
 
+    # ---- 按昵称归并：同一昵称在榜上只保留最高分的一条 ----
+    # (1) 同名不同 id：低分不新增（updated=false + reason/note）；更高分取高去低（替换旧条目，total 不变）
+    nm = "同名归并#M1"
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-m1", "name": nm, "score": 7000, "stage": 2,
+                                     "stageName": "阶段1 · 小型鱼", "fish": "沙丁鱼", "len": 2.0, "bestCombo": 2}, headers=xff("m1"))
+    add("同名不同 id：首个 id 建档", st == 200 and js and js.get("updated") is True and (js.get("entry") or {}).get("id") == pre + "-m1",
+        f"status={st} entry={(js or {}).get('entry')}")
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-m2", "name": nm, "score": 5000, "len": 1.5}, headers=xff("m2"))
+    st2, _, gj, _ = req(api)
+    same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key(nm)]
+    total_nm = (gj or {}).get("total")
+    add("同名不同 id 低分：不新增（updated=false + reason/note），榜上仍只有 7000 那条",
+        st == 200 and js and js.get("updated") is False and js.get("reason") == "same_name_occupied" and js.get("note")
+        and (js.get("entry") or {}).get("id") == pre + "-m1" and len(same) == 1 and same[0].get("score") == 7000,
+        f"status={st} updated={(js or {}).get('updated')} reason={(js or {}).get('reason')} note={(js or {}).get('note')} same_n={len(same)}")
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-m3", "name": nm, "score": 8000, "stage": 3,
+                                     "stageName": "阶段2 · 中型鱼", "fish": "蓝唐王鱼", "len": 3.3, "bestCombo": 6}, headers=xff("m3"))
+    st2, _, gj, _ = req(api)
+    same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key(nm)]
+    same_len = [e for e in (gj or {}).get("byLen") or [] if name_key(e.get("name")) == name_key(nm)]
+    ids = {e.get("id") for e in (gj or {}).get("entries") or []}
+    add("同名不同 id 更高分：取高去低（替换为高分条，旧 id 下榜，entries/byLen 同名仅一条，total 不变）",
+        st == 200 and js and js.get("updated") is True and js.get("reason") == "same_name_merged"
+        and (js.get("entry") or {}).get("id") == pre + "-m3" and (js.get("entry") or {}).get("score") == 8000
+        and len(same) == 1 and same[0].get("id") == pre + "-m3" and same[0].get("score") == 8000
+        and len(same_len) == 1 and same_len[0].get("id") == pre + "-m3"
+        and pre + "-m1" not in ids and pre + "-m2" not in ids and (gj or {}).get("total") == total_nm,
+        f"status={st} updated={(js or {}).get('updated')} reason={(js or {}).get('reason')} entry={(js or {}).get('entry')} same={same} total={total_nm}->{(gj or {}).get('total')}")
+
+    # (2) 同名大小写/空白归一：'Deep Sea#X' 与 '  deep   sea#x  ' 视为同一昵称
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-c1", "name": "Deep Sea#X", "score": 6000, "len": 2.2}, headers=xff("c1"))
+    add("归一化：大小写混合昵称建档", st == 200 and js and js.get("updated") is True, f"status={st} entry={(js or {}).get('entry')}")
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-c2", "name": "  deep   sea#x  ", "score": 5000, "len": 2.4}, headers=xff("c2"))
+    st2, _, gj, _ = req(api)
+    same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key("Deep Sea#X")]
+    add("归一化：大小写/多余空白同名低分 → updated=false 不新增（同名仅一条，保留原写法）",
+        st == 200 and js and js.get("updated") is False and js.get("reason") == "same_name_occupied"
+        and len(same) == 1 and same[0].get("id") == pre + "-c1" and same[0].get("score") == 6000 and same[0].get("name") == "Deep Sea#X",
+        f"status={st} updated={(js or {}).get('updated')} reason={(js or {}).get('reason')} same={same}")
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-c2", "name": "DEEP  SEA#x", "score": 7000, "len": 2.8}, headers=xff("c2b"))
+    st2, _, gj, _ = req(api)
+    same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key("Deep Sea#X")]
+    ids = {e.get("id") for e in (gj or {}).get("entries") or []}
+    add("归一化：同名（大小写/空白不同）更高分 → 取高去低，合并为一条（新 id/分数/写法）",
+        st == 200 and js and js.get("updated") is True and js.get("reason") == "same_name_merged"
+        and (js.get("entry") or {}).get("id") == pre + "-c2" and (js.get("entry") or {}).get("score") == 7000
+        and len(same) == 1 and same[0].get("id") == pre + "-c2" and same[0].get("score") == 7000
+        and same[0].get("name") == "DEEP SEA#x" and pre + "-c1" not in ids,
+        f"status={st} updated={(js or {}).get('updated')} reason={(js or {}).get('reason')} same={same}")
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-c2", "name": "deep sea#x", "score": 6500}, headers=xff("c2c"))
+    st2, _, gj, _ = req(api)
+    gc2 = next((e for e in (gj or {}).get("entries") or [] if e.get("id") == pre + "-c2"), None)
+    same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key("Deep Sea#X")]
+    add("归一化：同 id 仅改大小写/空白写法（低分）→ renamed=true、成绩不动、仍只一条",
+        st == 200 and js and js.get("updated") is False and js.get("renamed") is True
+        and gc2 and gc2.get("name") == "deep sea#x" and gc2.get("score") == 7000 and len(same) == 1,
+        f"status={st} updated={(js or {}).get('updated')} renamed={(js or {}).get('renamed')} entry={gc2} same_n={len(same)}")
+    # 同 id 高分覆盖已有（分数与体长一起更新）
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-c2", "name": "deep sea#x", "score": 7500, "len": 3.0}, headers=xff("c2d"))
+    g75, _, _ = get_entry(api, pre + "-c2", xff("c2e"))
+    add("归一化后同 id 更高分覆盖已有（7500 覆盖 7000，连同体长）", st == 200 and js and js.get("updated") is True
+        and g75 and g75.get("score") == 7500 and abs((g75.get("len") or 0) - 3.0) < 1e-6, f"status={st} entry={g75}")
+
+    # (3) 改名冲突：新名已被更高分占用 → 不覆盖高分条、保留原名；分数超过时才合并
+    req(api, "POST", {"id": pre + "-r1", "name": "冲突甲", "score": 9000, "len": 3.0}, headers=xff("r1"))
+    req(api, "POST", {"id": pre + "-r2", "name": "冲突乙", "score": 4000, "len": 2.0}, headers=xff("r2"))
+    req(api, "POST", {"id": pre + "-r3", "name": "冲突丙", "score": 3000, "len": 1.8}, headers=xff("r3"))
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-r2", "name": "冲突甲", "score": 2500}, headers=xff("r2b"))
+    st2, _, gj, _ = req(api)
+    ga = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key("冲突甲")]
+    gb = next((e for e in (gj or {}).get("entries") or [] if e.get("id") == pre + "-r2"), None)
+    add("改名冲突（低分）：新名被更高分占用 → 不改名不覆盖（renamed=false、reason=name_taken、原名/成绩不变、高分条唯一）",
+        st == 200 and js and js.get("updated") is False and js.get("renamed") is False and js.get("reason") == "name_taken" and js.get("note")
+        and gb and gb.get("name") == "冲突乙" and gb.get("score") == 4000
+        and len(ga) == 1 and ga[0].get("id") == pre + "-r1" and ga[0].get("score") == 9000,
+        f"status={st} updated={(js or {}).get('updated')} renamed={(js or {}).get('renamed')} reason={(js or {}).get('reason')} r2={gb} 甲={ga}")
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-r3", "name": "冲突甲", "score": 5000}, headers=xff("r3b"))
+    st2, _, gj, _ = req(api)
+    ga = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key("冲突甲")]
+    gc = next((e for e in (gj or {}).get("entries") or [] if e.get("id") == pre + "-r3"), None)
+    add("改名冲突（分高但不及占名高分）：不覆盖 冲突甲(9000)、不改名（保留 冲突丙）但自己成绩更新 5000",
+        st == 200 and js and js.get("updated") is True and js.get("renamed") is False and js.get("reason") == "name_taken"
+        and gc and gc.get("name") == "冲突丙" and gc.get("score") == 5000
+        and len(ga) == 1 and ga[0].get("id") == pre + "-r1" and ga[0].get("score") == 9000,
+        f"status={st} updated={(js or {}).get('updated')} renamed={(js or {}).get('renamed')} reason={(js or {}).get('reason')} r3={gc} 甲={ga}")
+    total_r = (gj or {}).get("total") or 0
+    st, hs, js, _ = req(api, "POST", {"id": pre + "-r2", "name": "冲突甲", "score": 9500, "len": 3.6}, headers=xff("r2c"))
+    st2, _, gj, _ = req(api)
+    ga = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key("冲突甲")]
+    ids = {e.get("id") for e in (gj or {}).get("entries") or []}
+    add("改名冲突（分更高）：合并同名高分条（只留 9500 这条，旧高分 id 下榜，total-1）",
+        st == 200 and js and js.get("updated") is True and js.get("renamed") is True and js.get("reason") == "same_name_merged"
+        and (js.get("entry") or {}).get("id") == pre + "-r2" and (js.get("entry") or {}).get("score") == 9500
+        and len(ga) == 1 and ga[0].get("id") == pre + "-r2" and ga[0].get("score") == 9500
+        and pre + "-r1" not in ids and pre + "-r2" in ids
+        and (gj or {}).get("total") == total_r - 1,
+        f"status={st} updated={(js or {}).get('updated')} renamed={(js or {}).get('renamed')} reason={(js or {}).get('reason')} 甲={ga} total={total_r}->{(gj or {}).get('total')}")
+
+    st, hs, gj, _ = req(api)
+    ekeys = [name_key(e.get("name")) for e in (gj or {}).get("entries") or []]
+    lkeys = [name_key(e.get("name")) for e in (gj or {}).get("byLen") or []]
+    add("归并后榜面：entries/byLen 归一化昵称无重复，total 与条数一致",
+        len(ekeys) == len(set(ekeys)) and len(lkeys) == len(set(lkeys))
+        and ((gj or {}).get("total") == len(ekeys) if len(ekeys) < 50 else (gj or {}).get("total", 0) >= 50),
+        f"entries={len(ekeys)} uniq={len(set(ekeys))} byLen={len(lkeys)} uniq={len(set(lkeys))} total={(gj or {}).get('total')}")
+
     # 非法 name：清洗（去标签/控制符/零宽）与拒绝（空/纯符号）
     dirty = {"id": pre + "-b", "name": "<b>Hi</b>\x07\u200b <script>alert(1)</script>", "score": 1200, "stage": 1,
              "stageName": "<i>阶段1</i>", "fish": "<u>小丑鱼</u>", "len": 2.1, "bestCombo": 3}
@@ -243,14 +355,35 @@ def run(local, public, lb_file, local_only=False):
         add("公网 GET 200 + CORS", ok_pub, f"status={st} acao={hs.get('access-control-allow-origin')} total={(js or {}).get('total')}")
         if ok_pub:
             pid = pre + "-pub"
-            body = {"id": pid, "name": "公网验收#lb1", "score": 24680, "stage": 4, "stageName": "阶段1 · 小型鱼",
+            pub_name = "公网验收#" + run_id.replace("-", "")[-8:]      # 每次运行唯一昵称（≤16 字），不碰真实同名记录
+            body = {"id": pid, "name": pub_name, "score": 24680, "stage": 4, "stageName": "阶段1 · 小型鱼",
                     "fish": "花斑拟鳞鲀", "len": 2.6, "bestCombo": 6}
             st, hs, js, _ = req(public, "POST", body)
             ok_w = st == 200 and js and js.get("ok") is True and (js.get("entry") or {}).get("id") == pid
             add("公网 POST 写入", ok_w, f"status={st} updated={(js or {}).get('updated')} rank={(js or {}).get('rank')} err={(js or {}).get('error')}")
-            st, hs, js, _ = req(public + "?id=" + pid)
+            # 同名第二次（不同 id、低分 24,000）→ updated=false + 说明；GET 该昵称仅一条 = 24,680
+            pid2 = pre + "-pub2"
+            st2, hs2, js2, _ = req(public, "POST", dict(body, id=pid2, score=24000))
+            st3, _, gj, _ = req(public)
+            pub_same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key(pub_name)]
+            add("公网 POST 同名低分（不同 id）：updated=false + 说明；GET 该昵称只有一条 24,680",
+                st2 == 200 and js2 and js2.get("updated") is False and js2.get("reason") == "same_name_occupied" and js2.get("note")
+                and len(pub_same) == 1 and pub_same[0].get("id") == pid and pub_same[0].get("score") == 24680,
+                f"status={st2} updated={(js2 or {}).get('updated')} reason={(js2 or {}).get('reason')} same={pub_same}")
+            # 同名第三次（不同 id、更高分 25,000）→ 取高去低：GET 该昵称仅一条 25,000（新 id），旧 id 下榜
+            pid3 = pre + "-pub3"
+            st4, hs4, js4, _ = req(public, "POST", dict(body, id=pid3, score=25000))
+            st5, _, gj, _ = req(public)
+            pub_same = [e for e in (gj or {}).get("entries") or [] if name_key(e.get("name")) == name_key(pub_name)]
+            pub_ids = {e.get("id") for e in (gj or {}).get("entries") or []}
+            add("公网 POST 同名高分（不同 id）：取高去低 → GET 该昵称只有一条 25,000（新 id）",
+                st4 == 200 and js4 and js4.get("updated") is True and js4.get("reason") == "same_name_merged"
+                and len(pub_same) == 1 and pub_same[0].get("id") == pid3 and pub_same[0].get("score") == 25000
+                and pid not in pub_ids and pid2 not in pub_ids,
+                f"status={st4} updated={(js4 or {}).get('updated')} reason={(js4 or {}).get('reason')} same={pub_same}")
+            st, hs, js, _ = req(public + "?id=" + pid3)
             you = (js or {}).get("you") or {}
-            hit = any(e.get("id") == pid and e.get("score") == 24680 for e in (js or {}).get("entries") or [])
+            hit = any(e.get("id") == pid3 and e.get("score") == 25000 for e in (js or {}).get("entries") or [])
             add("公网 GET 读回自己（entries + you.rank）", st == 200 and hit and you.get("rank", 0) >= 1,
                 f"status={st} hit={hit} you_rank={you.get('rank')} total={(js or {}).get('total')}")
             pub["checked"] = True

@@ -76,7 +76,7 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 | `v9beauty` | `tools/v9_beauty.py --tag t2` | 读 `v9_stats.json` + `v9_t2_<device>.json` 指标断言 |
 | `r2cap` | `tools/r2_capture.py --tag t2 --fps-rounds 2` | 实例数/贴地/水母材质与外观 |
 | `r1fishm` | `tools/r1_fish_m.py` | problems=[], 34/34, lapRatioMedian>=0.85 |
-| `lb_api` | `tests/lb_api_check.py --json` | v6.7 排行榜 API 验收（LB-001，--fast）：本机 127.0.0.1:8790 全量 + 公网 funnel 写入/读回 + 清理 `lbtest-*`；环境变量 `LB_LOCAL_URL` / `LB_PUBLIC_URL` / `LB_FILE` 可覆盖 |
+| `lb_api` | `tests/lb_api_check.py --json` | v6.7 排行榜 API 验收（LB-001，--fast）：本机 127.0.0.1:8790 全量 + 公网 funnel 写入/读回 + 清理 `lbtest-*`；v7.5/lb2 追加同名归并断言（同名不同 id 取高去低、trim/空白/大小写归一、改名冲突、公网同名多次只留最高分；公网每次用唯一昵称）；环境变量 `LB_LOCAL_URL` / `LB_PUBLIC_URL` / `LB_FILE` 可覆盖 |
 | `plays_api` | `tests/plays_api_check.py --json` | v7.1 游玩人次 API 验收（PL-001，--fast）：本机 127.0.0.1:8790 全量（幂等/匿名/跨日/损坏重建/并发 10 写/限流 10 次每 10s/与排行榜隔离）+ 公网 funnel 读/写/读回 + 结束时恢复 `fish_stats.json` 原状；环境变量 `PLAY_LOCAL_URL` / `PLAY_PUBLIC_URL` / `PLAY_STATS_FILE` / `PLAY_LB_FILE` 可覆盖 |
 | `glbpage` | `tests/probes.py::glb_ingame` | legacy 页面（等 KINDS 13 种 `__glbState=ok/fail` 后再量；长度容差 4.5%） |
 | `probe` | `tests/probes.py`（`mobile_core` / `desktop_core` / `hud_matrix` / `shaft_black` / `rock_collision` / `lb_ui` / `gp1` / `gp_goals` / `gp_boss` / `gp_modes`） | `select.section`：hud / camera / floor / eat / codex（v5.7 图鉴已移除 → 断言无图鉴/不剧透）/ perf / separation / predator / hud_views / shaft_black / rock_collision / lb_login / lb_offline / lb_plays；同探针的用例共享一次浏览器会话；`rock_collision` 自带桌面 1280×800 ?q=high + 手机 390×844 ?q=medium 两次浏览器会话（WORLD-008，`--fast` 含）；`lb_ui`（v6.7/v7.1）自起 `tests/lb_mock.py` mock 排行榜 + 人次 API，跑桌面+手机各一轮：LB-002 首次登记/刷新不再弹/HUD 昵称/结算 POST/排行榜（得分·体长·刷新·关闭·改名卡·0 重叠），LB-003 端口不通时的离线回退，LB-004 开始页底部/排行榜头部的「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」+ 开局 POST /plays + 刷新 + 再来一次（`--fast` 含，共用一次执行） |
@@ -127,3 +127,11 @@ tests/
   report_fast.*             --fast 实跑存档（44 条：PASS 44 / FAIL 0 / KNOWN_FAIL 0；含 GP-001..008）
   artifacts/                运行产物（gitignore）
 ```
+
+## v7.5 / lb2：排行榜按昵称归并（同名只留最高分）
+
+- `suite.json`：**85 条 / `--fast` 46 条** —— 新增 **LB-005**（leaderboard，browser，`probe: lb_ui / section: lb_merge`，fast）：用 `LbMock(merge_names=False)` 模拟旧后端（6 条样例 + 2 条同名注入 = 原样 8 条），前端防御性归并后 6 行（同名只留最高分、名次连续、仅 1 行 me 高亮、总人数=归并后条数、体长榜同口径）；断言在 `run_tests.py::_lb_merge_eval`。
+- `lb_api_check.py`（LB-001）：34 子项（+14）：同名不同 id 低分 `updated=false`+`reason/note`/榜上仍只有高分条；更高分取高去低（旧 id 下榜、`entries`/`byLen` 同名各一条、`total` 不变）；`Deep Sea#X` / `  deep   sea#x  ` 归一化（低分不新增、高分合并为新写法、同 id 改写法 `renamed=true`）；同 id 高分覆盖；改名冲突（低分不改名不覆盖、分高但不及占名高分→成绩更新保留原名、分更高→合并 total−1）；归并后榜面无重复；公网段唯一昵称连发低分/高分，GET 同昵称始终一条。
+- `lb_mock.py`：`post/get` 按归一化昵称归并（与线上同口径，含 `reason/note/renamed`）；`merge_names=False` 为旧后端模式（供 LB-005 用）。
+- `probes.py::lb_ui` 增加 `merge` 段（`LB_MERGE_JS`，桌面 + 手机各一次全新 profile）；`run_tests.py` 增加 `_lb_merge_eval` 与 `_probe_eval` 的 `lb_merge` 分支。
+- `python3 tests/run_tests.py --only LB-001,LB-002,LB-003,LB-004,LB-005 --no-shots` → **5/5 PASS**（85.7s）；`python3 tests/run_tests.py --fast` → **46/46 PASS**（见 `report_fast.{md,json}`）。

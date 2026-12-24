@@ -1538,6 +1538,8 @@ def _probe_eval(case, res):
         return _lb_offline_eval(res)
     if sec == "lb_plays":
         return _lb_plays_eval(res)
+    if sec == "lb_merge":
+        return _lb_merge_eval(res)
     if sec == "gp_daily":
         return _gp_daily_eval(res)
     if sec == "gp_ach":
@@ -2433,11 +2435,62 @@ def _lb_plays_eval(res):
     if fails:
         ev += " | FAIL: " + format_fails(fails)
     return ok, trunc(ev, 2000)
+
+
+def _lb_merge_eval(res):
+    """LB-005：前端防御性归并（旧后端原样返回同名多条 → 榜上同名只留最高分一条；高亮按 id；榜位按归并后名次）。"""
+    fails, evs = [], []
+    for dev in ("desktop", "mobile"):
+        d = (res.get("merge") or {}).get(dev) or {}
+        if d.get("err"):
+            fails.append(f"{dev} probe err={str(d.get('err'))[:140]}")
+            continue
+        if d.get("boot") is not True:
+            fails.append(f"{dev} boot timeout")
+        raw_names = d.get("rawNames") or []
+        if not (d.get("rawN") == 8 and "  深海旅人#0412  " in raw_names and raw_names.count("珊瑚游侠#7788") == 2):
+            fails.append(f"{dev} mock 未按旧后端原样返回同名多条 rawN={d.get('rawN')} names={raw_names}")
+        x = d.get("res") or {}
+        st0 = x.get("state0") or {}
+        if not (st0.get("id") == "legacy-dup2" and st0.get("name") == "珊瑚游侠#7788" and st0.get("status") == "online"
+                and st0.get("entries") == 6 and st0.get("byLen") == 6 and st0.get("total") == 6):
+            fails.append(f"{dev} 归并后状态 {str(st0)[:220]}")
+        bd = x.get("board") or {}
+        names = bd.get("names") or []
+        keys = [" ".join(str(n or "").split()).casefold() for n in names]
+        rows = x.get("rows") or []
+        if not (bd.get("visible") and bd.get("rows") == 6 and len(keys) == 6 and len(set(keys)) == 6
+                and "深海旅人#0412" in str(bd.get("first")) and "24,680" in str(bd.get("first"))
+                and x.get("meCount") == 1 and bd.get("meIndex") == 1
+                and "珊瑚游侠#7788" in str(bd.get("meRow")) and "20,000" in str(bd.get("meRow"))
+                and "已连接" in str(bd.get("status")) and "共 6 人" in str(bd.get("status"))
+                and "第 2 名" in str(bd.get("meInfo")) and bd.get("thead") == LB_THEAD
+                and bd.get("panelInView") is True and not bd.get("overlaps") and bd.get("scrollW", 9999) <= bd.get("vw", 0)):
+            fails.append(f"{dev} 得分榜归并 {str(bd)[:260]} names={names} meCount={x.get('meCount')} rows={rows[:2]}")
+        # 榜位连续：🥇🥈🥉 后为 4..6；被丢掉的重复条（深海旅人 9,000 / len 5.0）不出现
+        ranks = [str(r[0]) for r in rows if r]
+        if not (len(rows) == 6 and ranks[:3] == ["🥇", "🥈", "🥉"] and ranks[3:] == ["4", "5", "6"]
+                and all((r[5] if len(r) > 5 else "") != "5.0 m" for r in rows)
+                and len(rows) > 1 and rows[1][1] == "珊瑚游侠#7788" and rows[1][2] == "20,000"):
+            fails.append(f"{dev} 榜位/被丢重复条 ranks={ranks} row1={rows[1] if len(rows) > 1 else None}")
+        lt = x.get("lenTab") or {}
+        lnames = [" ".join(str(n or "").split()).casefold() for n in (lt.get("names") or [])]
+        lrows = x.get("lenRows") or []
+        if not (lt.get("tab") == "len" and lt.get("rows") == 6 and len(set(lnames)) == 6
+                and "星砂拾贝人#8899" in str(lt.get("first")) and "4.2 m" in str(lt.get("first"))
+                and x.get("lenMeCount") == 1 and lt.get("meIndex") == 3
+                and "珊瑚游侠#7788" in str(lt.get("meRow")) and "共 6 人" in str(lt.get("status"))
+                and all((r[5] if len(r) > 5 else "") != "5.0 m" for r in lrows)
+                and not lt.get("overlaps") and lt.get("scrollW", 9999) <= lt.get("vw", 0)):
+            fails.append(f"{dev} 体长榜归并 {str(lt)[:240]} lrows={lrows[:3]}")
+        if x.get("errors") or d.get("errors"):
+            fails.append(f"{dev} 页面错误 {str((x.get('errors') or d.get('errors'))[:2])[:200]}")
+        evs.append(f"{dev}: 旧后端原样 8 条（含同名空白变体 / 同名高分 20,000）→ 前端归并 6 行（深海旅人#0412 24,680 保留、珊瑚游侠#7788 20,000 取代 18,240、重复条 9,000/5.0m 消失）→ 榜位 🥇🥈🥉/4/5/6 连续、仅 1 行 me(idx1,第2名)→ 体长榜 6 行首行星砂 4.2m、me idx3、无 5.0m；状态 共 6 人")
     ok = not fails
     ev = "；".join(evs)
     if fails:
         ev += " | FAIL: " + format_fails(fails)
-    return ok, trunc(ev, 2000)
+    return ok, trunc(ev, 1800)
 
 
 GP_ACH_ALL = ["eat10", "eat100", "stage5", "stage10", "stage15", "stage20", "score1000", "score5000",

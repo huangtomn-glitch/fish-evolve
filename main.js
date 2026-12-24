@@ -3945,6 +3945,26 @@ window.DSF = window.DSF || {};
       .replace(/\s+/g, ' ').trim();
     return Array.from(s).slice(0, LB_NAME_MAX).join('');
   }
+  function lbNameKey(raw) {
+    return String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function lbRowBetter(a, b) {
+    // 同一昵称（归一化后）保留哪条：分高 > 体长大 > 更早 ts > id 小（与后端 lb_dedupe 同口径）
+    return (Number(a.score) || 0) - (Number(b.score) || 0) || (Number(a.len) || 0) - (Number(b.len) || 0)
+      || -(Number(a.ts) || 0) + (Number(b.ts) || 0) || String(b.id || '').localeCompare(String(a.id || ''));
+  }
+  function lbDedupeByName(list) {
+    // 防御性归并：即使后端返回旧数据（同名多条 / 大小写或空白差异），榜上也只留最高分的一条
+    const best = new Map(), order = [];
+    for (const e of list || []) {
+      if (!e) continue;
+      const k = lbNameKey(e.name) || ('#id:' + String(e.id || ''));
+      const old = best.get(k);
+      if (!old) { best.set(k, e); order.push(k); }
+      else if (lbRowBetter(e, old) > 0) best.set(k, e);
+    }
+    return order.map((k) => best.get(k));
+  }
   function lbRandomName() {
     const a = LB_RAND_A[Math.floor(Math.random() * LB_RAND_A.length)];
     const b = LB_RAND_B[Math.floor(Math.random() * LB_RAND_B.length)];
@@ -4020,8 +4040,12 @@ window.DSF = window.DSF || {};
     return lbFetchJson('POST', LB.api, body).then((r) => {
       if (!r || r.ok !== true) { LB.lastSubmit = null; return null; }
       LB.lastSubmit = r; LB.status = 'online';
-      LB.myRank = Number(r.rank) || LB.myRank;
-      LB.myScore = (r.entry && Number(r.entry.score)) || rec.score;
+      if (r.entry && r.entry.id === LB.id) {              // 榜上保留的是自己这条：同步榜位/最高分
+        LB.myRank = Number(r.rank) || LB.myRank;
+        LB.myScore = Number(r.entry.score) || rec.score;
+      } else {                                            // 同名已被更高分占用：本次未上榜，不冒用别人的名次
+        LB.myRank = 0; LB.myScore = rec.score;
+      }
       LB.total = Number(r.total) || LB.total;
       lbSyncHud();
       return r;
@@ -4031,9 +4055,12 @@ window.DSF = window.DSF || {};
     return lbFetchJson('GET', lbUrl(LB.id ? 'id=' + encodeURIComponent(LB.id) : '')).then((j) => {
       if (!j || j.ok !== true || !Array.isArray(j.entries)) { LB.status = 'offline'; return false; }
       LB.status = 'online';
-      LB.entries = j.entries; LB.total = Number(j.total) || j.entries.length;
-      LB.byLen = (Array.isArray(j.byLen) && j.byLen.length) ? j.byLen
-        : j.entries.slice().sort((a, b) => (Number(b.len) || 0) - (Number(a.len) || 0));
+      const rawEnts = j.entries, dedEnts = lbDedupeByName(rawEnts);
+      const dupN = Math.max(0, rawEnts.length - dedEnts.length);
+      LB.entries = dedEnts;
+      LB.total = Math.max(dedEnts.length, (Number(j.total) || rawEnts.length) - dupN);
+      LB.byLen = lbDedupeByName((Array.isArray(j.byLen) && j.byLen.length) ? j.byLen
+        : rawEnts.slice().sort((a, b) => (Number(b.len) || 0) - (Number(a.len) || 0)));
       if (j.you && j.you.rank) { LB.myRank = Number(j.you.rank) || 0; if (j.you.entry) LB.myScore = Number(j.you.entry.score) || 0; }
       LB.fetchedAt = Date.now();
       lbLsSet(LB_KEYS.cache, { ts: LB.fetchedAt, entries: LB.entries.slice(0, 50), byLen: LB.byLen.slice(0, 50), total: LB.total });
@@ -4112,7 +4139,8 @@ window.DSF = window.DSF || {};
     lbSaveHist();
     lbSetRankText('🏆 正在登记成绩…');
     lbSubmit(rec).then((r) => {
-      if (r) lbSetRankText('🏆 榜位 #' + (r.rank || '—') + ' · 共 ' + (r.total || 0) + ' 人 · 历史最高 ' + bestTxt);
+      if (r && r.reason === 'same_name_occupied') lbSetRankText('🏆 昵称「' + (LB.name || '') + '」已有更高分记录 · 本次未记入 · 共 ' + (r.total || 0) + ' 人');
+      else if (r) lbSetRankText('🏆 榜位 #' + (r.rank || '—') + ' · 共 ' + (r.total || 0) + ' 人 · 历史最高 ' + bestTxt);
       else lbSetRankText('📴 离线 · 成绩已保存到本机 · 历史最高 ' + bestTxt, true);
     });
   }
@@ -4190,15 +4218,16 @@ window.DSF = window.DSF || {};
       }
       list = Array.from(map.values());
     }
-    list = list.slice().sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0) || (Number(b.score) || 0) - (Number(a.score) || 0)
+    list = lbDedupeByName(list).slice().sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0) || (Number(b.score) || 0) - (Number(a.score) || 0)
       || String(a.id).localeCompare(String(b.id))).slice(0, 50);
     body.textContent = '';
     const frag = document.createDocumentFragment();
     const medals = ['🥇', '🥈', '🥉'];
+    let meShown = false;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       const tr = document.createElement('tr');
-      if (LB.id && e.id === LB.id) tr.className = 'me';
+      if (LB.id && e.id === LB.id && !meShown) { tr.className = 'me'; meShown = true; }   // 同名只留一条：只高亮一条
       const add = (cls, txt) => { const td = document.createElement('td'); td.className = cls; td.textContent = txt; tr.appendChild(td); };
       add('rk', i < 3 ? medals[i] : String(i + 1));
       add('name', String(e.name || '深海旅人'));
@@ -4223,8 +4252,10 @@ window.DSF = window.DSF || {};
       else {
         const own = offline ? lbOwnBest() : null;
         const best = LB.myScore || (own ? Number(own.score) || 0 : 0);
+        const myIdx = offline ? -1 : list.findIndex((x) => x && x.id === LB.id);   // 榜位按归并后的名次
+        const myRank = myIdx >= 0 ? myIdx + 1 : LB.myRank;
         meEl.textContent = '我：' + (LB.name || '深海旅人') + (best ? (' · 最好 ' + Math.round(best).toLocaleString('en-US') + ' 分') : '')
-          + (offline ? ' · 离线仅本机' : (LB.myRank ? (' · 第 ' + LB.myRank + ' 名') : ' · 未上榜'));
+          + (offline ? ' · 离线仅本机' : (myRank ? (' · 第 ' + myRank + ' 名') : ' · 未上榜'));
       }
     }
   }
