@@ -214,7 +214,7 @@
   let waited = 0;
   (function boot() {
     // 等 KINDS 这 13 种真正加载完（__glbState=ok/fail）再量：loader 按优先队列先载 KINDS，但 13 个 ready 时
-    // puffer/dolphin/shark 等可能还在路上 → 以前在 13/34 就 measure，量到的是程序化替身（glb=false）
+    // puffer/dolphin/shark 等可能还在路上 → 以前在 13/38 就 measure（D 组后池子 38 种；本页只验 13 种），量到的是程序化替身（glb=false）
     const st = window.__glbState || {};
     const settled = KINDS.every(k => st[k] === 'ok' || st[k] === 'fail');
     if (!settled && waited < 400) { waited++; return setTimeout(boot, 50); }
