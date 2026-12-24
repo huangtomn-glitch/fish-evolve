@@ -6,7 +6,7 @@
   python3 tools/f1_regression.py --base http://127.0.0.1:8797/index.html --tag f1 --screens shots2
 
 逐项（桌面 1280×800 = ?q=high；手机 390×844 = ?q=medium；另加手机 ?q=high&lite=1 顶点注入/水面着色器编译）:
-  A 开局：零报错、__glbReady=34、__envGlb 14/14 ok、__evoAudit() 全过、页面文本无「？」
+  A 开局：零报错、__glbReady=38、__envGlb 14/14 ok、__evoAudit() 全过、页面文本无「？」
   B 三档画质 q=low/medium/high 切换：无报错、qualityInfo 有值、水面网格/微法线/云层档位正确（手机封顶 48²/2/2）
   C 进化链：stage 0→26 逐个 evolve：HUD 当前形态名与 STAGES 一致、下一形态恒为？？？、模型 kind 与 UI 名一致、无报错、toast/横幅不泄露下一形态名
   D 捕食/被咬/张嘴：__evo.eat（+1 经验/分数、_biteT=0.66、uJaw 升到 ~0.9 再咬合）、__evo.bite（扣血、_jawSoft、掠食者 _biteT、uJaw 上升）
@@ -353,7 +353,7 @@ async def wait_boot(b, timeout=90):
     t0 = time.time()
     while time.time() - t0 < timeout:
         r = await b.ev("JSON.stringify({evo:!!window.__evo, glb:window.__glbReady, glbF:window.__glbFailed, zones:!!window.__zones, envR:window.__envGlb&&window.__envGlb.ready, envF:window.__envGlb&&window.__envGlb.failed, envT:window.__envGlb&&window.__envGlb.total})")
-        if isinstance(r, dict) and r.get("evo") and (r.get("glb", 0) + r.get("glbF", 0) >= 34) and r.get("zones") and (r.get("envR", 0) + r.get("envF", 0) >= (r.get("envT") or 7)):
+        if isinstance(r, dict) and r.get("evo") and (r.get("glb", 0) + r.get("glbF", 0) >= 38) and r.get("zones") and (r.get("envR", 0) + r.get("envF", 0) >= (r.get("envT") or 7)):
             return round(time.time() - t0, 2)
         await asyncio.sleep(0.3)
     return -1
@@ -417,7 +417,7 @@ def judge(d):
     aud = boot.get("audit") or {}
     items = [
         chk(d.get("bootWaitS", -1) > 0, f"启动等待 {d.get('bootWaitS')}s"),
-        chk(boot.get("glbReady") == 34 and boot.get("glbFailed") == 0, f"__glbReady={boot.get('glbReady')} failed={boot.get('glbFailed')} base={boot.get('glbBase')} lite={boot.get('lite')}"),
+        chk(boot.get("glbReady") == 38 and boot.get("glbFailed") == 0, f"__glbReady={boot.get('glbReady')} failed={boot.get('glbFailed')} base={boot.get('glbBase')} lite={boot.get('lite')}"),
         chk(env.get("ready") == 14 and env.get("failed") == 0 and env.get("total") == 14 and all(v == "ok" for v in (env.get("state") or {}).values()), f"__envGlb {env.get('ready')}/{env.get('total')} ok failed={env.get('failed')} base={env.get('base')} state={env.get('state')}"),
         chk(boot.get("zoneN") == 5, f"zones={boot.get('zoneN')}"),
         chk(aud.get("allOk") and aud.get("presetAllOk") and aud.get("mismatches") == [] and aud.get("uiNextHidden") and aud.get("uiNoCodex") and aud.get("noUnlockSpoiler"),

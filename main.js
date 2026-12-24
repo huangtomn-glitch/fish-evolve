@@ -39,8 +39,8 @@ window.DSF = window.DSF || {};
   }
   function stageLen(st) { return st.len || (st.scale * fishSys.SPECIES[st.kind].len); }
   function stageAt(i) { while (STAGES.length <= i) STAGES.push(makeStage(STAGES.length)); return STAGES[i]; }
-  const PREY_POOL = ['sardine', 'shrimp', 'seahorse', 'clown', 'tang', 'yellowtail', 'butterfly', 'angel', 'wrasse', 'triggerfish', 'snapper', 'lionfish', 'parrot', 'sunfish', 'eel', 'grouper', 'tuna', 'barracuda', 'mahi', 'squid', 'crab', 'octopus'];
-  const PRED_POOL = ['crab', 'angler', 'turtle', 'parrot', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'manta', 'stingray', 'hammerhead', 'sunfish', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark'];
+  const PREY_POOL = ['sardine', 'shrimp', 'seahorse', 'clown', 'tang', 'yellowtail', 'butterfly', 'angel', 'wrasse', 'triggerfish', 'snapper', 'lionfish', 'parrot', 'sunfish', 'eel', 'grouper', 'tuna', 'barracuda', 'mahi', 'squid', 'crab', 'octopus', 'lantern'];
+  const PRED_POOL = ['crab', 'angler', 'turtle', 'parrot', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'manta', 'stingray', 'hammerhead', 'sunfish', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark', 'swordfish'];
   // 名称以 fish.js SPECIES[kind].zh 为准（此处仅作无 SPECIES 时的兜底；v4.9 t1 物种审核已统一）
   const FISH_NAME = {
     crab: '青蟹', octopus: '真蛸', squid: '枪乌贼', seahorse: '海马', shrimp: '日本囊对虾', dolphin: '宽吻海豚',
@@ -49,6 +49,7 @@ window.DSF = window.DSF || {};
     sardine: '沙丁鱼', snapper: '红笛鲷', wrasse: '新月锦鱼', lionfish: '翱翔蓑鲉', triggerfish: '花斑拟鳞鲀', mahi: '鲯鳅',
     sunfish: '翻车鲀', eel: '海鳗', whaleshark: '鲸鲨', orca: '虎鲸', hammerhead: '无沟双髻鲨', stingray: '蓝斑条尾魟',
     tang: '蓝唐王鱼', yellowtail: '黄尾笛鲷', clown: '小丑鱼',
+    swordfish: '剑鱼', lantern: '灯笼鱼', humpback: '座头鲸', gardeneel: '花园鳗',
   };
 
   // ---------- 渲染 ----------
@@ -498,14 +499,14 @@ window.DSF = window.DSF || {};
     return _nearSolids;
   }
   // 把实体 o {x,y,z,vx,vz} 从单个碰撞体推出；命中时写 o._hitNx/_hitNz（最近一次法线，供 NPC 正面撞石掉头判定）
-  // v7.4 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
+  // v7.5 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
   //   入则把整体沿径向推出到端点在外 —— 细长鱼（鲨鱼/金枪鱼/鳗/海马等）拐弯时鼻尖/尾尖不刺入石面。
-  // v7.4：鼻/尾端点按渲染俯仰 tilt 计算实际高度（nose y = o.y + sin(tilt)·tipLen，tail y = o.y − …）：
+  // v7.5：鼻/尾端点按渲染俯仰 tilt 计算实际高度（nose y = o.y + sin(tilt)·tipLen，tail y = o.y − …）：
   //   旧版端点竖直只按身体半高判层 —— 大个体俯冲/上浮时鼻尖可离开身体竖直范围 ±0.8·tipLen（stage8 4.3m 鱼 ±1.7m），
   //   会漏掉该层（fuzz：stage8 珊瑚层顶差 2cm 时鼻尖穿 0.71m 而中心球 0）。y0/y1 给定时端点球按自身 y 判层。
   function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR, sinT, y0, y1) {
     let hit = false;
-    const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));   // v7.4：俯仰时端点水平投影 = tipLen·cos(tilt)（fuzz 抓到深俯冲鼻尖缩短后更靠内撞侧珊瑚）
+    const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));   // v7.5：俯仰时端点水平投影 = tipLen·cos(tilt)（fuzz 抓到深俯冲鼻尖缩短后更靠内撞侧珊瑚）
     for (let sg = -1; sg <= 1; sg += 2) {
       const ty = o.y + sg * sy * tipLen;
       if (y0 !== undefined && (ty - tipR >= y1 || ty + tipR <= y0)) continue;
@@ -569,7 +570,7 @@ window.DSF = window.DSF || {};
     const h = (f && f.parts && f.parts.H) ? f.parts.H : ((f && f.len) || 1) * 0.4;
     return h * 0.5 * sc;
   }
-  // 迭代推出：最多 6 轮（v7.4：硬质珊瑚让礁石密度升高，3 轮在密集珊瑚丛里对大鱼不够 → 6 轮；无命中提前结束）
+  // 迭代推出：最多 6 轮（v7.5：硬质珊瑚让礁石密度升高，3 轮在密集珊瑚丛里对大鱼不够 → 6 轮；无命中提前结束）
   // v5.10 子步防隧穿：冲刺（2.15× 速度）在低帧率 dt=0.05 下单帧位移可达 ~1.0m，一步从石缘跨过薄层/细顶会被推到另一侧。
   //   本帧位移 > 0.6m（且 ≤ 8m，超过视为传送/瞬移不重放）时按 ≤0.6m 拆 2~4 步，从上一位置逐段前进并每段推出。
   //   prev 由调用方给（玩家=积分前位置；NPC=fishSys.update 前快照）→ 测试/重置里的瞬移不会被当成高速运动。
@@ -597,7 +598,7 @@ window.DSF = window.DSF || {};
     }
     return mp;
   }
-  // v7.4 缝隙兜底：大个体（stage14+ 体长 9~11m，碰撞球半径 4.2~5m）在两根礁柱/珊瑚之间会被径向推出 A→B 来回弹（间距比鱼体直径窄 0.2m），
+  // v7.5 缝隙兜底：大个体（stage14+ 体长 9~11m，碰撞球半径 4.2~5m）在两根礁柱/珊瑚之间会被径向推出 A→B 来回弹（间距比鱼体直径窄 0.2m），
   //   6~10 轮径向迭代卡在 0.02~0.1m 残留穿透。这里在常规推出后仍有余量时，沿 24 个方向 + 向上逐小步找「总穿透最小」的落点（切线滑出窄缝/爬顶），
   //   只移动刚好够的小步（≤1m/轮，共 ≤8 轮），不改变正常非卡住路径。
   const _penTry = { x: 0, y: 0, z: 0 };
@@ -763,7 +764,7 @@ window.DSF = window.DSF || {};
       wC: wC, wN: wN, wT: wT
     };
   };
-  // v7.4：r7 咬合 lunge 视觉前伸限幅——driveJaw（fish.js）对 root 叠 translateX ≤0.16L（后仰 −0.06L）并叠加顶点着色器头拉伸 ≤0.15L，
+  // v7.5：r7 咬合 lunge 视觉前伸限幅——driveJaw（fish.js）对 root 叠 translateX ≤0.16L（后仰 −0.06L）并叠加顶点着色器头拉伸 ≤0.15L，
   //   逻辑碰撞（±0.5L 端点）通过后渲染鼻尖仍可能伸进石/硬珊瑚（大个体 0.16L≈1.6m）。这里按当前 uBite.x 检查渲染鼻/尾点，
   //   超界就把 uBite.x 按比例收回到刚好不穿（同步 root 位置）→ 动画仍真实，但只在空间够时前扑。
   const _lungeAxis = new THREE.Vector3();
@@ -940,7 +941,7 @@ window.DSF = window.DSF || {};
   function coverAt(x, y, z) { const pad = Math.max(1.5, (player.len || 2) * 0.6); for (const c of covers) { const dx = x - c.x, dz = z - c.z, rr = c.r + pad; if (dx * dx + dz * dz < rr * rr && y < c.top + 0.6) return c; } return null; }   // 贴近礁石塔的一圈就算隐蔽（碰撞会把鱼推到塔边）
 
   // ---------- 生态事件计数（NPC 互食 / 小鱼逃散；自动化验收读取） ----------
-  window.__eco = { npcEat: 0, npcHunts: 0, npcFlee: 0, badTargets: 0, npcEatKinds: {} };
+  window.__eco = { npcEat: 0, npcHunts: 0, npcFlee: 0, badTargets: 0, npcEatKinds: {}, packSpawns: 0, packN: 0, gardenClusters: 0, lanternShoals: 0, flockPanics: 0 };
 
   // ---------- 隐蔽：地形 / 速度 → 被掠食者发现的距离倍率 ----------
   // 隐蔽系数 terrainK：海藻（海藻森林区域 或 海带丛 6m 内）×1.8；珊瑚/礁石 ×1.4；开阔水域 ×0.9。
@@ -1102,7 +1103,7 @@ window.DSF = window.DSF || {};
   const boss = { phase: 'idle', kind: null, name: '', t: 0, lead: 0, nextT: rand(90, 150), count: 0, armed8: false, hp: 0, maxHp: 0, life: 0,
     f: null, glow: null, charge: 'none', chargeT: 0, chargeCd: 0, dashHitCd: 0, hitCd: 0, flashT: 0, lastKill: null, lastLeave: null };
   const game = { started: false, time: 0, best: 0, shake: 0, spawnT: 0, predT: 2.4, safeT: 0, overT: -1, punch: 0, eventT: 14, pickupT: 7, evoZoomT: 0, evoZoomBase: null,
-    modeId: 'classic', timedLeft: 0, modeTideT: 0 };
+    modeId: 'classic', timedLeft: 0, modeTideT: 0, gardenT: 1.5, lanternT: 2.0, giantT: 30 };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Number.isFinite(s.best)) game.best = s.best; } catch (e) { /* ignore */ }
   game.modeId = MODE.id;
 
@@ -1127,10 +1128,10 @@ window.DSF = window.DSF || {};
     player.biteKick = 0;
     player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
     player._nearLocked = null; player._lockToastT = -99;
-    gpRun = { zones: {} }; gpDashAcc = 0;                      // v7.4 B：本局到过的海域 / 冲刺累计清零
+    gpRun = { zones: {} }; gpDashAcc = 0;                      // v7.5 B：本局到过的海域 / 冲刺累计清零
     if (ACH.stats) ACH.stats.cleanCur = 0;                     // 新的一局：无伤进化连击重新计
     if (DAILY.loaded) { DAILY.accAlive = 0; DAILY.accDash = 0; DAILY.pendXp = 0; }
-    if (window.__eco) { window.__eco.npcEat = 0; window.__eco.npcHunts = 0; window.__eco.npcFlee = 0; window.__eco.badTargets = 0; window.__eco.npcEatKinds = {}; }
+    if (window.__eco) { window.__eco.npcEat = 0; window.__eco.npcHunts = 0; window.__eco.npcFlee = 0; window.__eco.badTargets = 0; window.__eco.npcEatKinds = {}; window.__eco.packSpawns = 0; window.__eco.packN = 0; window.__eco.gardenClusters = 0; window.__eco.lanternShoals = 0; window.__eco.flockPanics = 0; }
     if ($('btn-stealth')) $('btn-stealth').classList.remove('on');
     player.stamina = player.maxStamina = 100; player.trailT = 0;
     makePlayerFish();
@@ -1181,7 +1182,67 @@ window.DSF = window.DSF || {};
     return spawnFish(kind, scale, { y: atY });
   }
   // 肉食性掠食者（狮/梭/鳗/鲨/锤头/石斑/笛鲷/扳机/虎鲸/鲸鲨/鮟鱇/金枪/鲯鳅/海豚/鱿/章鱼）优先；体型匹配不上才回退整池（蟹/龟/鹦嘴/蝠鲼/鳐/翻车鱼）
-  const PRED_HUNTERS = ['angler', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'hammerhead', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark', 'snapper', 'triggerfish'];
+  const PRED_HUNTERS = ['angler', 'grouper', 'tuna', 'barracuda', 'lionfish', 'mahi', 'hammerhead', 'eel', 'squid', 'octopus', 'dolphin', 'shark', 'orca', 'whaleshark', 'snapper', 'triggerfish', 'swordfish'];
+  // D 组·掠食者群猎：虎鲸 / 大白鲨 / 双髻鲨 出现时 20% 概率带 1–2 条同种同伴（小群）一起追（同伴 _packLeader 指向头鱼，
+  // 头鱼 _chasing 时同伴在 34m 内可直接“跟追”——见 updateFishAI 的 canSee；头鱼 _packN 记录同伴数供验收）
+  const PACK_KINDS = ['orca', 'shark', 'hammerhead'];
+  // D 组·通用定点刷鱼（花园鳗群 / 灯笼鱼群 / 座头鲸 / 群猎同伴）：显式坐标 + 与 spawnFish 相同的巡游初值
+  function ecoSpawnAt(kind, x, y, z, scale, dir) {
+    const f = fishSys.spawn(kind, { x, y, z, dir: dir !== undefined ? dir : (Math.random() < 0.5 ? 1 : -1), scale: scale || 1 });
+    if (!f) return null;
+    const floorY = env.seabedY(x, z) + 0.8;
+    f.y = Math.max(y, floorY); f.laneY = f.y;
+    f._spd = f.baseSpeed; f._chasing = false; f._chaseT = 0; f._restT = 0;
+    f.catchR = f.len * (scale || 1) * 0.5 + 0.2;
+    f.wobF = rand(0.9, 1.9); f.wobA = Math.min(f.wobA, 0.85); f.wobZ = Math.min(f.wobZ, 0.4);
+    f.root.position.set(f.x, f.y, f.z);
+    return f;
+  }
+  // D 组·花园鳗群：cx,cz 附近 3.2m 沙面成簇 12–20 条（避开礁石/硬珊瑚），全部贴沙直立（fish.js 花园鳗分支驱动），无碰撞/可穿
+  function spawnGardenCluster(cx, cz, n) {
+    const want = Math.min(20, Math.max(12, n || (12 + Math.floor(Math.random() * 9))));
+    const made = [];
+    for (let k = 0; k < want * 3 && made.length < want; k++) {
+      const x = cx + rand(-3.2, 3.2), z = cz + rand(-3.2, 3.2);
+      if (Math.abs(x) > WORLD.halfW - 4 || Math.abs(z) > WORLD.halfD - 4) continue;
+      let ok = true;
+      for (const s of solids) { const dx = x - s.x, dz = z - s.z, rr = s.r + 0.9; if (dx * dx + dz * dz < rr * rr) { ok = false; break; } }
+      if (!ok) continue;
+      const yb = env.seabedY(x, z);
+      const f = fishSys.spawn('gardeneel', { x, y: yb + 0.7, z, dir: 1, scale: rand(0.82, 1.18) });
+      if (!f) continue;
+      f.catchR = 0.3;
+      f._garden = { baseX: x, baseZ: z, baseY: yb, ph: rand(0, 6.28), expose: rand(0.52, 0.80), rise: 0, yaw: rand(-0.30, 0.30), swayA: rand(0.07, 0.14), swayB: rand(0.03, 0.07), swayW: rand(0.75, 1.15) };
+      f.laneY = f.y; f.laneZ = z; f._spd = 0; f.baseSpeed = 0; f.speed = 0;
+      made.push(f);
+    }
+    window.__eco.gardenClusters++;
+    return made;
+  }
+  // D 组·灯笼鱼群：深海岩廊成群（4–7 条，发光点由 fish.js 挂在钓球处，靠近更亮）
+  function spawnLanternShoal(cx, cy, cz, n) {
+    const want = Math.min(8, Math.max(3, n || (4 + Math.floor(Math.random() * 4))));
+    const made = [];
+    for (let k = 0; k < want; k++) {
+      const x = cx + rand(-3.6, 3.6), z = cz + rand(-3.6, 3.6), y = cy + rand(-1.1, 1.1);
+      if (Math.abs(x) > WORLD.halfW - 4 || Math.abs(z) > WORLD.halfD - 4) continue;
+      const yb = env.seabedY(x, z);
+      const f = ecoSpawnAt('lantern', x, Math.max(y, yb + 1.2), z, rand(0.72, 1.05));
+      if (f) made.push(f);
+    }
+    window.__eco.lanternShoals++;
+    return made;
+  }
+  // D 组·座头鲸：偶尔从玩家 14–24m 外缓缓游过（_cruise 巡游：不追人，撞上才咬；体型 ≥ 鲸鲨/虎鲸，需大后期才能吃）
+  function spawnHumpback() {
+    const side = Math.random() < 0.5 ? 1 : -1, ang = rand(-0.5, 0.5), dist = rand(14, 24);
+    const x = clamp(player.x + side * dist * Math.cos(ang), -WORLD.halfW + 8, WORLD.halfW - 8);
+    const z = clamp(player.z + dist * Math.sin(ang), -WORLD.halfD + 8, WORLD.halfD - 8);
+    const y = clamp(player.y + rand(0.6, 3.2), env.seabedY(x, z) + 3.2, WORLD.yMax - 3.2);
+    const f = ecoSpawnAt('humpback', x, y, z, rand(0.72, 0.95), side > 0 ? -1 : 1);
+    if (f) { f._cruise = true; f._packN = 0; }
+    return f;
+  }
   function spawnPredator() {
     const target = player.len * rand(1.16, 1.72);
     let best = null, bestD = 99, bestH = null, bestHD = 99;
@@ -1196,7 +1257,21 @@ window.DSF = window.DSF || {};
     if (bestH && Math.random() < 0.72) best = bestH;          // 肉食性占比 ~72%：有可匹配的肉食种时优先，其余仍保留龟/蝠鲼/翻车鱼等
     if (!best || bestD > 90) best = target > fishSys.SPECIES.manta.len ? 'orca' : 'tuna';
     const scale = clamp(target / fishSys.SPECIES[best].len, 0.5, 1.7);
-    return spawnFish(best, scale, { y: clamp(player.y + rand(-2.4, 2.4), fishSys.bounds.yMin + 0.8, fishSys.bounds.yMax - 0.6), pred: true, near: true });
+    const p = spawnFish(best, scale, { y: clamp(player.y + rand(-2.4, 2.4), fishSys.bounds.yMin + 0.8, fishSys.bounds.yMax - 0.6), pred: true, near: true });
+    if (p && PACK_KINDS.indexOf(best) >= 0 && Math.random() < 0.2) {   // D 组·群猎：20% 带 1–2 条同种同伴
+      const n = 1 + (Math.random() < 0.5 ? 1 : 0);
+      let made = 0;
+      for (let k = 0; k < n; k++) {
+        const px = clamp(p.x + (k ? 3.2 : -3.2) + rand(-1.2, 1.2), -WORLD.halfW + 2, WORLD.halfW - 2);
+        const pz = clamp(p.z + (k ? 2.4 : -2.4) + rand(-1.2, 1.2), -WORLD.halfD + 3, WORLD.halfD - 3);
+        const py = clamp(p.y + rand(-1.0, 1.0), env.seabedY(px, pz) + 1.6, WORLD.yMax - 1.0);
+        const q = ecoSpawnAt(best, px, py, pz, clamp(Math.max(scale * rand(0.86, 0.98), (player.len * 1.06) / fishSys.SPECIES[best].len), 0.5, 1.7), p.dir);
+        if (!q) continue;
+        q._packLeader = p; q._packN = 0; made++;
+      }
+      if (made) { p._packN = made; window.__eco.packSpawns++; window.__eco.packN += made; }
+    }
+    return p;
   }
   // （原 preyList/predList 的 filter 每次调用都新建数组；刷鱼判断改为下方 updateSpawner 里的计数循环）
 
@@ -1357,7 +1432,7 @@ window.DSF = window.DSF || {};
   const keys = {};
   const KEYMAP = { arrowleft: 'tl', a: 'tl', arrowright: 'tr', d: 'tr', arrowup: 'fw', w: 'fw', arrowdown: 'bk', s: 'bk', z: 'fw', x: 'bk', q: 'u', e: 'd' };
   window.addEventListener('keydown', (e) => {
-    if (lbKeyGuard(e)) return;                                 // v7.4：昵称输入卡打开时不触发 W/A/S/D/H 等游戏按键
+    if (lbKeyGuard(e)) return;                                 // v7.5：昵称输入卡打开时不触发 W/A/S/D/H 等游戏按键
     const k = e.key.toLowerCase();
     if (KEYMAP[k]) { keys[KEYMAP[k]] = true; if (k.startsWith('arrow')) e.preventDefault(); }
     if (e.key === ' ') { e.preventDefault(); if (game.started) dash(); }
@@ -1392,7 +1467,7 @@ window.DSF = window.DSF || {};
     if (player.stealth) setStealth(false, '🫥 冲刺攻击，隐蔽解除');   // 主动攻击（冲刺）自动解除隐蔽
     if (!vital) player.stamina = Math.max(0, player.stamina - DASH_COST);
     player.dashT = 0.3; player.dashCd = vital ? 0.9 : 1.8; player.invuln = Math.max(player.invuln, 0.4); player.trailT = 0.05;
-    gpOnDash();                                                // v7.4 B：冲刺次数（成就）
+    gpOnDash();                                                // v7.5 B：冲刺次数（成就）
     audio.click(); audio.bubble();
     env.bubbleBurst(player.x, player.y, player.z, 6);
     spawnDashGhost();
@@ -1618,11 +1693,11 @@ window.DSF = window.DSF || {};
     // 石头实体碰撞（所有礁石/活石/礁石丘/沉船）：鱼体包围球（半径 len×0.46、半高 parts.H×scale/2）不穿模；
     // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
     const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
-    player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, Math.hypot(player.vx, player.vz))), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);   // v7.4：先定本帧渲染俯仰，端点按倾角算实际高度（horiz 在后面才声明，这里直接算速度模长）
+    player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, Math.hypot(player.vx, player.vz))), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);   // v7.5：先定本帧渲染俯仰，端点按倾角算实际高度（horiz 在后面才声明，这里直接算速度模长）
     const tipSin = Math.sin(player.tilt || 0);
     {
       const pyaw = player.yaw || 0, phx = Math.cos(pyaw), phz = -Math.sin(pyaw);
-      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);   // v7.4 鼻/尾端点同样不入石
+      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);   // v7.5 鼻/尾端点同样不入石
     }
     // 石体碰撞/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1656,8 +1731,8 @@ window.DSF = window.DSF || {};
       const followVel = pActive || !!ky || !!(lock && lock.state === 'swim') || Math.abs(_yaWrap(velYaw - (player.yaw || 0))) < Math.PI * 0.5;
       if (followVel) player.yaw = velYaw;
     }
-    // v7.4：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
-    // v7.4：用「渲染朝向」= yaw + 摆头 ±0.07rad（root.rotation.y 同款）核对：大个体 5m 半长 × 0.07rad ≈ 0.35m 摆头位移，按逻辑 yaw 核对会漏
+    // v7.5：渲染朝向（速度方向回写 yaw）定稿后，再按最终朝向核对鼻/尾端点（±0.5L）——拐弯/贴石滑行时尖端不入石
+    // v7.5：用「渲染朝向」= yaw + 摆头 ±0.07rad（root.rotation.y 同款）核对：大个体 5m 半长 × 0.07rad ≈ 0.35m 摆头位移，按逻辑 yaw 核对会漏
     {
       const _sw = 5.2 + sp * 0.9, tyaw = (player.yaw || 0) + Math.sin(game.time * _sw * 0.5 + 0.3) * 0.07;
       resolveEntitySolids(player, pr, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);
@@ -1690,7 +1765,7 @@ window.DSF = window.DSF || {};
     }
     player.bubbleT -= dt;
     if (sp > 3.4 && player.bubbleT <= 0) { player.bubbleT = 0.17; env.bubbleBurst(player.x - player.dir * player.len * 0.35, player.y - 0.25, player.z, 1); }
-    if (player.dashT > 0) gpDashAcc += Math.hypot(player.x - pvx0, player.y - pvy0, player.z - pvz0);   // v7.4 B：冲刺距离（每日任务）
+    if (player.dashT > 0) gpDashAcc += Math.hypot(player.x - pvx0, player.y - pvy0, player.z - pvz0);   // v7.5 B：冲刺距离（每日任务）
   }
 
   // ---------- 大鱼吃小鱼：AI 行为 + 吃 / 被咬 ----------
@@ -1808,6 +1883,7 @@ window.DSF = window.DSF || {};
       const a = list[i];
       if (a.state !== 'swim' || a === player.f) { a._hunt = null; a._npcThreat = null; continue; }
       if (a._boss) { a._hunt = null; a._npcThreat = null; continue; }   // C 组：深海巨兽不参与 NPC 互食
+      if (a._garden) { a._hunt = null; a._npcThreat = null; continue; }   // D 组：花园鳗不捕猎也不被 NPC 捕猎（贴沙静态群）
       const afl = a.len * (a.scale || 1);
       // 1) 分桶：较大的 NPC 在 visionRange 内找最近的可吃小 NPC（_huntCd 每帧在 updateFishAI 里递减）
       if (a._chasing || (a._counterT || 0) > 0 || afl < NPC_MIN_HUNTER) { a._hunt = null; }
@@ -1822,7 +1898,7 @@ window.DSF = window.DSF || {};
           let best = null, bestD2 = vis2;
           for (let j = 0; j < n; j++) {
             const b = list[j];
-            if (b === a || !npcCanEat(a, b)) continue;
+            if (b === a || b._garden || !npcCanEat(a, b)) continue;
             const dx = b.x - ax, dy = _npcPosY(b) - ay, dz = _npcPosZ(b) - az, d2 = dx * dx + dy * dy + dz * dz;
             if (d2 < bestD2) { bestD2 = d2; best = b; }
           }
@@ -1897,11 +1973,12 @@ window.DSF = window.DSF || {};
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
       if (f.state !== 'swim' || f === player.f || f._boss) continue;   // C 组：巨兽不做 NPC 石头推挤（避免巨型身体被卡在礁石间）
+      if (f._garden) { f._hitNx = 0; f._hitNz = 0; f._hitTop = false; continue; }   // D 组：花园鳗贴沙直立、无碰撞/可穿
       const fl = f.len * (f.scale || 1), nbodyR = fl * 0.46 + 0.06, nhalfH = solidBodyHalfH(f);
       const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
       f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
       const fyaw = (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw), fhx = Math.cos(fyaw), fhz = -Math.sin(fyaw);
-      clampBiteLunge(f, f.x, f.y, f.z);                                // v7.4：NPC 咬合 lunge 视觉前伸同样限幅（不把鼻/尾推进石）
+      clampBiteLunge(f, f.x, f.y, f.z);                                // v7.5：NPC 咬合 lunge 视觉前伸同样限幅（不把鼻/尾推进石）
       if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0, fhx, fhz, fl * 0.5, Math.max(0.05, fl * 0.04), 0)) {
         f.laneZ = f.z - zWob;
         if (f._hitTop) f.laneY = f.y;                                 // 从上方落到石顶：锁在顶面以上
@@ -1956,6 +2033,27 @@ window.DSF = window.DSF || {};
       if (f.state !== 'swim' || f === player.f || f._boss) continue;   // C 组：深海巨兽走 updateBoss 专用 AI，不进通用掠食/猎物/互食分支
       const fl = f.len * f.scale;
       const dx = f.x - player.x, dy = f.y - player.y, dz = f.z - player.z, d = Math.hypot(dx, dy, dz);
+      if (f._seedT > 0) f._seedT -= dt;            // D 组·群惊种子计时（被直接威胁 → 0.45s 内有效，供 fish.js boids 100ms 桶读取）
+      if (f._magnet) f._magnet = false;            // D 组：磁力吸取标记每帧由猎物分支重写（非猎物/磁力结束即复位）
+      // ---- D 组·花园鳗：沙中直立的静态群（不追不吃不逃）；玩家靠近 3m 缩回沙里（快收 7/s），离开后慢慢伸出（0.9/s）
+      if (f._garden) {
+        const gd = f._garden;
+        const dn = Math.hypot(dx, dz);
+        const want = (player.alive && dn < 3.0) ? 0.05 : 1;
+        if (gd.rise === undefined) gd.rise = 0;
+        const kr = want < gd.rise ? 7.0 : 1.4;
+        gd.rise += (want - gd.rise) * (1 - Math.exp(-kr * dt));
+        if (Math.abs(gd.rise - want) < 0.01) gd.rise = want;
+        const hid = gd.rise < 0.5;
+        if (hid && gd.rose) { gd.rose = false; window.__eco.gardenHides = (window.__eco.gardenHides || 0) + 1; }   // 真正“缩回”(先伸出过) 才计数
+        if (!hid && gd.rise > 0.35) gd.rose = true;
+        f.baseSpeed = 0; f.speed = 0; f._alerted = false; f._chasing = false; f._hunt = null;
+        setAI(f, hid ? 'FLEE' : (f._nb ? 'SCHOOLING' : 'IDLE'));
+        if (player.alive && gd.rise > 0.55 && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);   // 露头时贴脸才能吃（缩回沙里吃不到）
+        continue;
+      }
+      // ---- D 组·灯笼鱼：发光点亮度随玩家距离（2.5m 内最亮 → 12m 外回到微光）；写入 f._glowK 由 fish.js 逐帧应用到发光球
+      if (f.kind === 'lantern') { const gk = clamp(1 - (d - 2.5) / 9.5, 0, 1); f._glowK = gk * gk * (3 - 2 * gk); }
       // ---- NPC 互食：暂停进食 → 追猎更小 NPC（玩家优先；不抢玩家 1.0m 内 / 已锁定的猎物） ----
       if (f._huntCd > 0) f._huntCd -= dt;
       if (f._eatPause > 0) f._eatPause -= dt;
@@ -2016,6 +2114,7 @@ window.DSF = window.DSF || {};
         const nt = f._npcThreat;
         const npcClose = !!(nt && nt.d < 4.6 && nt.f && nt.f.state === 'swim' && nt.f.root && nt.f.root.parent);
         const magnet = player.alive && player.magnetT > 0 && d <= MAGNET_R;   // A 组·磁力珠：12m 内可吃小鱼被缓缓吸向玩家
+        f._magnet = magnet;          // D 组：被磁力吸引的鱼不参与鱼群聚合/分离（否则分离推力会抵消吸引，吞不到）
         if (magnet) {
           f._alerted = false; f._juke = false; f._fleeHold = 0; f._npcFleeing = false;
           const hx = player.x - f.x;
@@ -2025,9 +2124,11 @@ window.DSF = window.DSF || {};
           setAI(f, 'IDLE');
         } else if (d < 3.2 || npcClose) {
           const fromNpc = npcClose && (d >= 3.2 || nt.d < d);
+          f._seedT = 0.45;                           // D 组·群惊种子：被玩家/NPC 直接威胁 → 0.45s 内同种同伴（fish.js boids 桶）读到并一起逃散
           const away = fromNpc ? (f.x - nt.f.x) : dx;
           const fleeDir = away >= 0 ? 1 : -1;   // 远离威胁的方向
           f.baseSpeed = f._spd * (fromNpc ? 1.85 : 1.55);
+          f._panicFlee = false;
           if (!f._alerted) {
             f._alerted = true; f._juke = false;
             f.dir = fleeDir; f._dirCd = 0.28;                          // 初惊：立即逃离（不经冷却），随后 0.28s 内不再反号
@@ -2038,7 +2139,18 @@ window.DSF = window.DSF || {};
           else { f._juke = false; faceDir(f, fleeDir, away, 0.5); }        // n2：持续逃跑迟滞+冷却（威胁在正上/正下或刚掉头时不左右抽）
           f._fleeHold = 1.5;                         // 逃离后保持 FLEE 标签 1.5s 再回 IDLE
           setAI(f, 'FLEE');
-        } else { f.baseSpeed = f._spd; f._alerted = false; f._juke = false;
+        } else if (f.sp.school && f._flockAlert && player.alive) {
+          // D 组·群惊：4.5m 内同种同伴正在逃（fish.js boids 100ms 桶写 _flockAlert）→ 整群一起逃散，威胁过去后自动重新聚集
+          f.baseSpeed = f._spd * 1.45; f._fleeHold = 1.2;
+          f._panicFlee = true;                 // 经群惊连锁逃跑 → 不再当「种子」（只有玩家贴脸直接触发的才算种子，威胁消失连锁即停）
+          const hx = f.x - player.x;
+          if (!f._alerted) {
+            f._alerted = true; f._juke = false; f.dir = hx >= 0 ? 1 : -1; f._dirCd = 0.3;
+            f.dash = Math.max(f.dash || 0, 0.20);
+            window.__eco.flockPanics++;
+          } else faceDir(f, hx >= 0 ? 1 : -1, hx, 0.5);
+          setAI(f, 'FLEE');
+        } else { f.baseSpeed = f._spd; f._alerted = false; f._panicFlee = false; f._juke = false;
           if (f._fleeHold > 0) { f._fleeHold -= dt; setAI(f, 'FLEE'); }
           else if (player.alive && d < 4.5) setAI(f, 'ALERT');                  // 发现玩家：警觉短暂停留（驻留 0.3s）
           else setAI(f, f._nb ? 'SCHOOLING' : 'IDLE');
@@ -2052,7 +2164,8 @@ window.DSF = window.DSF || {};
         if (player.alive && d < player.len * 0.44 + fl * 0.12 + 0.06) eatFish(f, fl);
       } else if (!isFinal() && fl > player.len * PRED_EDIBLE_K) {   // 掠食者：看到可吃玩家就 ALERT→CHASE→ATTACK；追丢 SEARCH 2.5s 再回巡逻
         const pDash = player.dashT > 0;
-        const canSee = player.alive && !player.hidden && !(f._restT > 0) && game.safeT <= 0 && d < senseR;   // 开局安全期 / 冷却中 / 躲进石头后 / 隐蔽超出探测距离 → 看不见
+        const packFollow = !!(f._packLeader && f._packLeader._chasing && d < 34);   // D 组·群猎：头鱼在追 → 同伴 34m 内跟追（仍需 no hidden/safeT 等条件）
+        const canSee = player.alive && !player.hidden && !(f._restT > 0) && game.safeT <= 0 && (d < senseR || packFollow);   // 开局安全期 / 冷却中 / 躲进石头后 / 隐蔽超出探测距离 → 看不见
         // 反击触发：正在追玩家时被玩家冲刺撞到（贴身），或被体型 ≥ 它 0.9 倍的玩家冲刺吓到 → 1.6s 掉头猛扑
         if ((f._counterT || 0) <= 0 && (f._counterCd || 0) <= 0 && f._chasing && !f._cruise && pDash &&
             (d < (player.len + fl) * 0.45 || player.len >= fl * 0.9)) {
@@ -2081,7 +2194,7 @@ window.DSF = window.DSF || {};
               f._searchT = 0; f._chaseT = 0; f._burstCd = 0;
             } else if (f._searchT <= 0) {             // 搜完没找到 → 短暂冷却后回巡逻
               f._chasing = false; f._searchT = 0; f._restT = PRED_REST_AFTER_SEARCH;
-              gpOnDodge(f);                           // v7.4 B：甩掉一次掠食者追击（每日任务/成就）
+              gpOnDodge(f);                           // v7.5 B：甩掉一次掠食者追击（每日任务/成就）
               f.baseSpeed = f._spd; setAI(f, 'IDLE');
             } else {                                   // SEARCH：朝最后目击点游、左右张望
               const lx = f._lastX === undefined ? player.x : f._lastX;
@@ -2219,7 +2332,7 @@ window.DSF = window.DSF || {};
     const cmult = 1 + Math.min(player.combo - 1, 15) * 0.15;
     const gain = Math.round((Math.round(fl * 12) + 10) * cmult * scoreK());   // C 组：生存模式得分 ×1.5（经典 ×1 → 与原式逐位相同）
     player.score += gain;
-    gpOnEat(f, fl);                                            // v7.4 B：每日任务/成就（只读事件 + 记录）
+    gpOnEat(f, fl);                                            // v7.5 B：每日任务/成就（只读事件 + 记录）
     player.hp = Math.min(player.maxHp, player.hp + 1);
     player.chomp = 1;                                          // 咬合挤压
     player.biteKick = 1;                                       // r7：咬中 0.08s 微后拉 2%（相机轻冲击）
@@ -2268,7 +2381,7 @@ window.DSF = window.DSF || {};
       }
       toast('👑 海洋食物链顶端！再进化 → 远古形态');
     }
-    gpOnEvolve();                                              // v7.4 B：每日任务/成就（进化计数/无伤连击/形态成就）
+    gpOnEvolve();                                              // v7.5 B：每日任务/成就（进化计数/无伤连击/形态成就）
     if (player.stage >= 8 && !boss.armed8 && boss.count === 0 && boss.phase === 'idle') {   // C 组：首次进化到 stage≥8 → 60–90s 后深海巨兽来袭
       boss.armed8 = true; boss.nextT = rand(BOSS.firstDelay[0], BOSS.firstDelay[1]);
     }
@@ -2277,7 +2390,7 @@ window.DSF = window.DSF || {};
   let evolveTimer = 0;
   function bitePlayer(f, fl) {
     if (player.invuln > 0 || !player.alive) return;
-    f._bitAt = game.time;                                      // v7.4 B：被咬到不算「甩掉追击」
+    f._bitAt = game.time;                                      // v7.5 B：被咬到不算「甩掉追击」
     if (player.stealth) setStealth(false, '🫥 受到攻击，隐蔽解除');   // 被咬/受击自动解除隐蔽
     if (player.shieldT > 0) {                       // 护盾挡一次
       player.shieldT = Math.max(0, player.shieldT - 1.5); player.invuln = 0.9;
@@ -2291,7 +2404,7 @@ window.DSF = window.DSF || {};
     }
     const dmg = clamp(Math.round(fl * 3.0), 6, 30);
     player.hp -= dmg; player.invuln = 1.1; player.hitFlash = 1.1;
-    gpOnHurt();                                                // v7.4 B：受伤 → 无伤进化连击清零
+    gpOnHurt();                                                // v7.5 B：受伤 → 无伤进化连击清零
     const dx = player.x - f.x, dy = player.y - f.y, dz = player.z - f.z, d = Math.hypot(dx, dy, dz) || 1;
     player.vx = dx / d * 17; player.vy = dy / d * 13; player.vz = dz / d * 17;
     // 咬完把掠食者推到玩家身体之外并暂时放弃（避免它穿过玩家身体、也避免连续咬导致一直抖）
@@ -2796,14 +2909,19 @@ window.DSF = window.DSF || {};
   function spawnChest() {
     if (!chest.grp) makeChest();
     const zn = dynPickZone('wreck');
-    let pt = dynNearPoint(zn, 8, 13), half = pt;
-    for (let k = 0; k < 6; k++) {
+    // gp4 修：旧实现 6 次尝试后仍可能把箱子放进硬珊瑚里（dynPushOutSolids 3 轮推不出去；核心珊瑚礁尤其密），
+    // 玩家从 1.9m 被碰撞推走就永远开不了箱。改为 24 个候选里取「到最近固体间隙最大」的一点，≥3.2m 提前收手。
+    let bestPt = null, bestClear = -1e9;
+    for (let k = 0; k < 24; k++) {
+      const pt = dynNearPoint(zn, 8, 13);
       const yb = env.seabedY(pt.x, pt.z) + 0.5;                 // 以沙面高度判断石头是否挡路（top 是世界 y）
-      half = dynPushOutSolids(pt.x, pt.z, yb, 3.6);             // 箱体四周留 3.6m 空圈（玩家绕到任一侧都能贴近开启）
-      if (Math.hypot(half.x - pt.x, half.z - pt.z) < 0.05) break;
-      pt = dynNearPoint(zn, 9, 14);
+      const half = dynPushOutSolids(pt.x, pt.z, yb, 3.6);       // 箱体四周留 3.6m 空圈（玩家绕到任一侧都能贴近开启）
+      let cl = 1e9;
+      for (const s of solids) { if (yb > s.top) continue; const dx = half.x - s.x, dz = half.z - s.z, dd = Math.hypot(dx, dz) - s.r; if (dd < cl) cl = dd; }
+      if (cl > bestClear) { bestClear = cl; bestPt = half; }
+      if (cl >= 3.2) break;
     }
-    const x = half.x, z = half.z, y = env.seabedY(x, z) + 0.12;
+    const x = bestPt.x, z = bestPt.z, y = env.seabedY(x, z) + 0.12;
     const zz = zoneAt(x, z);
     chest.x = x; chest.y = y; chest.z = z; chest.active = true; chest.opened = false; chest.openT = 0;
     chest.zone = zz ? zz.name : '开阔海域';
@@ -3280,8 +3398,8 @@ window.DSF = window.DSF || {};
 
   // ---------- 开始 / 结束 ----------
   function startGame() {
-    lbNameClose();                                             // v7.4：任何入口开局都收起昵称登记卡（自动/脚本直接 startGame 也不会留遮罩）
-    lbPlayPing();                                              // v7.4：真正开局 → 静默上报 1 次人次（未登录不发；失败不阻断）
+    lbNameClose();                                             // v7.5：任何入口开局都收起昵称登记卡（自动/脚本直接 startGame 也不会留遮罩）
+    lbPlayPing();                                              // v7.5：真正开局 → 静默上报 1 次人次（未登录不发；失败不阻断）
     for (const f of fishSys.list.slice()) fishSys.remove(f);
     resetPlayer();
     clearPickups();
@@ -3293,6 +3411,7 @@ window.DSF = window.DSF || {};
     game.safeT = _mc.safe;                                     // 开局安全期：经典 5s；生存模式 2s（期间掠食者不主动猎杀，第一条掠食者在安全期结束时/前刷出）
     game.modeTideT = _mc.tideEvery; game.timedLeft = _mc.timed;
     game.punch = 0; game.evoZoomT = 0; game.evoZoomBase = null; cam.evoK = 1; game.eventT = rand(11, 15); game.pickupT = 5;
+    game.gardenT = 1.5; game.lanternT = 2.0; game.giantT = rand(26, 42);       // D 组·生态：花园鳗群 / 灯笼鱼群 / 座头鲸 计时
     // v5.9.1：开始页彻底退出渲染与命中（.hidden=display:none!important + inline display:none + aria-hidden），
     // 且 #start 已无 backdrop-filter —— 避免 iOS Safari 遗留合成层把进入游戏后的画面盖黑/糊住
     const stEl = $('start');
@@ -3336,8 +3455,8 @@ window.DSF = window.DSF || {};
     $('o-best').textContent = Math.round(modeBest).toLocaleString('en-US');
     const om = $('o-mode'); if (om) om.textContent = '模式：' + mc.name + ' · 最佳纪录 ' + Math.round(modeBest).toLocaleString('en-US');
     $('over').classList.remove('hidden');
-    lbOnGameOver();                                            // v7.4：记本机历史 + 自动 POST 成绩（失败静默，面板显示离线）
-    gpOnGameOver();                                            // v7.4 B：成就/每日任务落盘 + 结算时再核一次
+    lbOnGameOver();                                            // v7.5：记本机历史 + 自动 POST 成绩（失败静默，面板显示离线）
+    gpOnGameOver();                                            // v7.5 B：成就/每日任务落盘 + 结算时再核一次
   }
 
   // ---------- 刷鱼节奏 ----------
@@ -3376,6 +3495,73 @@ window.DSF = window.DSF || {};
       if (preds < 3) {
         const p = spawnPredator();
         if (p && (p.kind === 'shark' || p.kind === 'manta')) toast('⚠ ' + (p.sp.zh || p.sp.name) + ' 正在附近游弋');
+      }
+    }
+    // ---- D 组·生态刷鱼（与既有 spawnT/predT 静音约定一致：spawnT>1e8 时整块跳过，探针不受影响）----
+    if (game.spawnT < 1e8 && player.alive) {
+      const zNow = zoneAt(player.x, player.z), zk = zNow ? zNow.kind : null;
+      game.gardenT -= dt;
+      if (game.gardenT <= 0) {
+        game.gardenT = 1.6;
+        if ((zk === 'coral' || zk === 'wreck') && game.safeT <= 0) {    // 花园鳗：珊瑚花园 / 沉船沙地，成簇 12–20 条
+          let gN = 0, gFar = 1e9;
+          for (let i = 0; i < fishSys.list.length; i++) {
+            const f = fishSys.list[i];
+            if (!f._garden || f.state !== 'swim') continue;
+            const dd = Math.hypot(f.x - player.x, f.z - player.z);
+            if (dd < 45) gN++;
+            if (dd < gFar) gFar = dd;
+          }
+          if (gN < 14 && gFar > 16 && fishSys.list.length < 150) {
+            for (let k = 0; k < 10; k++) {
+              const a = rand(0, 6.283), rr = rand(10, 19);
+              const cx = player.x + Math.cos(a) * rr, cz = player.z + Math.sin(a) * rr;
+              if (Math.abs(cx) > WORLD.halfW - 7 || Math.abs(cz) > WORLD.halfD - 7) continue;
+              const z2 = zoneAt(cx, cz);
+              if (!z2 || (z2.kind !== 'coral' && z2.kind !== 'wreck')) continue;
+              let clear = true;
+              for (const s of solids) { const dx = cx - s.x, dz = cz - s.z, q = s.r + 4.2; if (dx * dx + dz * dz < q * q) { clear = false; break; } }
+              if (!clear) continue;
+              spawnGardenCluster(cx, cz);
+              break;
+            }
+          }
+        }
+      }
+      game.lanternT -= dt;
+      if (game.lanternT <= 0) {
+        game.lanternT = 2.4;
+        if (zk === 'canyon' && game.safeT <= 0) {                       // 灯笼鱼：深海岩廊成群（4–7 条发光点）
+          let n = 0, near = 1e9;
+          for (let i = 0; i < fishSys.list.length; i++) {
+            const f = fishSys.list[i];
+            if (f.kind !== 'lantern' || f.state !== 'swim') continue;
+            const dd = Math.hypot(f.x - player.x, f.z - player.z);
+            if (dd < 40) n++;
+            if (dd < near) near = dd;
+          }
+          if (n < 14 && near > 13 && fishSys.list.length < 150) {
+            for (let k = 0; k < 6; k++) {
+              const a = rand(0, 6.283), rr = rand(9, 17);
+              const cx = player.x + Math.cos(a) * rr, cz = player.z + Math.sin(a) * rr;
+              if (Math.abs(cx) > WORLD.halfW - 8 || Math.abs(cz) > WORLD.halfD - 8) continue;
+              const z2 = zoneAt(cx, cz);
+              if (!z2 || z2.kind !== 'canyon') continue;
+              const cy = clamp(env.seabedY(cx, cz) + rand(3.0, 7.0), WORLD.yMin + 3, WORLD.yMax - 3);
+              spawnLanternShoal(cx, cy, cz);
+              break;
+            }
+          }
+        }
+      }
+      game.giantT -= dt;
+      if (game.giantT <= 0) {
+        game.giantT = rand(40, 66);
+        if (game.safeT <= 0) {
+          let hb = 0;
+          for (let i = 0; i < fishSys.list.length; i++) if (fishSys.list[i].kind === 'humpback' && fishSys.list[i].state === 'swim') hb++;
+          if (hb < 1 && fishSys.list.length < 150) spawnHumpback();     // 座头鲸：偶尔路过的巨兽（巡游）
+        }
       }
     }
   }
@@ -3683,7 +3869,7 @@ window.DSF = window.DSF || {};
     } else meEl.classList.add('off');
     lockInfoT -= dt;
     if (lockInfoT <= 0) { lockInfoT = 0.2; updateLockInfo(); }
-    gpTick(dt);                                                // v7.4 B：每日任务/成就（每秒落盘、本局统计、槽位补位）
+    gpTick(dt);                                                // v7.5 B：每日任务/成就（每秒落盘、本局统计、槽位补位）
     hudT -= dt;
     if (hudDirty || hudT <= 0) { hudDirty = false; hudT = 0.1; updateHUD(); }
     mmT -= dt;
@@ -3704,11 +3890,11 @@ window.DSF = window.DSF || {};
   }
 
   // ======================================================================
-  // v7.4 排行榜 + 无密码昵称登记（fish/lb1）
+  // v7.5 排行榜 + 无密码昵称登记（fish/lb1）
   //  · 昵称：首次打开开始页弹轻量登记卡（1–16 字，可随机），确认后 localStorage 存 {id: 随机 uuid, name}；
   //    以后不再弹；游戏内右上角昵称胶囊（#hud-me）点开可改名。
   //  · 成绩：结算时自动 POST（失败静默），同时在本机 history 里留一份；API 不可达也能正常玩，面板回退本机榜并注明“离线”。
-  //  · 人次（v7.4）：开局 startGame 时静默 POST /api/plays {id}（未登录不发；失败静默不阻断开局；同 id 同日后端幂等）；
+  //  · 人次（v7.5）：开局 startGame 时静默 POST /api/plays {id}（未登录不发；失败静默不阻断开局；同 id 同日后端幂等）；
   //    开始页底部与排行榜面板头部显示「🌊 已游玩 N 人次 · M 位探索者 · 今日 T」（千分位；离线隐藏，不报错）。
   //  · API：GET/POST https://…/fish-evolve/api/leaderboard 与 …/api/plays（?lb=<url> 或 window.__LB_API 覆盖，测试用；
   //    plays 默认由 leaderboard 地址推导同前缀 /plays，可用 ?plays=<url> 或 window.__PLAYS_API 单独覆盖）。
@@ -3867,7 +4053,7 @@ window.DSF = window.DSF || {};
       return ok;
     });
   }
-  // ---- v7.4 游玩人次：GET 拉统计 → 开始页底部 + 排行榜头部；POST 开局上报（同 id 同日由后端幂等） ----
+  // ---- v7.5 游玩人次：GET 拉统计 → 开始页底部 + 排行榜头部；POST 开局上报（同 id 同日由后端幂等） ----
   function lbPlaysText(s) {
     const f = (n) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
     return '🌊 已游玩 ' + f(s.plays) + ' 人次 · ' + f(s.players) + ' 位探索者 · 今日 ' + f(s.today);
@@ -4113,7 +4299,7 @@ window.DSF = window.DSF || {};
   }
 
   // ======================================================================
-  // v7.4 B（fish/gp2）：每日任务 + 长期成就 —— 只加目标/奖励/记录，不改已有数值/碰撞/模型
+  // v7.5 B（fish/gp2）：每日任务 + 长期成就 —— 只加目标/奖励/记录，不改已有数值/碰撞/模型
   //  · 每日任务：按本地日期 seed 从 12 个池子抽 3 个（同日同序、完成一个自动补下一个、跨日重置）；
   //    完成即给分数（+300~800）与进化经验 +1；localStorage['fish_evo.daily.v1']。
   //  · 成就：16 个长期目标（累计吞食 / 形态 / 单局得分 / 尝试鱼种 / 无伤进化 / 甩掉掠食者 / 顶级掠食者 / 踏遍五海 / 冲刺），
@@ -4518,8 +4704,8 @@ window.DSF = window.DSF || {};
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   resizePost();
   updateHUD();
-  lbInit();                                                    // v7.4：排行榜/昵称（读 localStorage、绑定按钮、首次弹登记卡、后台拉榜位）
-  gpInit();                                                    // v7.4 B：每日任务/成就（读 localStorage、折叠默认、绑定开始页/结算入口）
+  lbInit();                                                    // v7.5：排行榜/昵称（读 localStorage、绑定按钮、首次弹登记卡、后台拉榜位）
+  gpInit();                                                    // v7.5 B：每日任务/成就（读 localStorage、折叠默认、绑定开始页/结算入口）
   modeInit();                                                  // C 组：开始页模式 chip（经典 / 生存 / 限时冲刺；记住上次选择）
   collectEnvParticles();                                        // 收集海洋雪 / 发光浮游微粒（画质档位裁剪用）
   if (Q_PARAM) applyQuality(Q_PARAM, 'url');                    // ?q=low|medium|high
@@ -4533,7 +4719,7 @@ window.DSF = window.DSF || {};
     if (st) st.textContent = '进入深海'; else startBtn.textContent = '进入深海';
   }
   { const eb = $('err'); if (eb && !eb.classList.contains('err')) { eb.style.display = 'none'; eb.textContent = ''; } }
-  // v7.4 启动优化：首屏可点后再放行延后的 glb 解析（fetch 已在鱼/环境代码里并行跑），并记录可点时刻
+  // v7.5 启动优化：首屏可点后再放行延后的 glb 解析（fetch 已在鱼/环境代码里并行跑），并记录可点时刻
   if (window.__perfT) window.__perfT.startClick = Math.round(performance.now());
   if (window.__glbWake) window.__glbWake();
 
@@ -4726,6 +4912,16 @@ window.DSF = window.DSF || {};
     safeT: () => +game.safeT.toFixed(2),
     spawnPredator: () => spawnPredator(),
     predInfo: (f) => (f ? { ai: f.ai, chasing: !!f._chasing, alertT: +(f._alertT || 0).toFixed(2), searchT: +(f._searchT || 0).toFixed(2), restT: +(f._restT || 0).toFixed(2), speed: +f.speed.toFixed(2), base: +f.baseSpeed.toFixed(2), spd: +(f._spd || 0).toFixed(2) } : null),
+    // D 组·生态（GP-008 验收用）：4 新种 + boids 群游 / 群惊 / 群猎 / 花园鳗 / 灯笼鱼 只读状态 + 定点刷出
+    eco: {
+      kinds: ['swordfish', 'lantern', 'humpback', 'gardeneel'], packKinds: PACK_KINDS,
+      spawnGardenCluster, spawnLanternShoal, spawnHumpback,
+      garden: () => fishSys.list.filter((f) => f._garden).map((f) => ({ x: +f._garden.baseX.toFixed(2), z: +f._garden.baseZ.toFixed(2), rise: +(f._garden.rise || 0).toFixed(2), y: +f.y.toFixed(2), ground: +f._garden.baseY.toFixed(2), ai: f.ai, len: +(f.len * f.scale).toFixed(2) })),
+      lantern: () => fishSys.list.filter((f) => f.kind === 'lantern').map((f) => ({ glowK: +(f._glowK || 0).toFixed(2), core: f._glowCore ? +f._glowCore.material.opacity.toFixed(2) : null, halo: f._glowHalo ? +f._glowHalo.material.opacity.toFixed(2) : null, d: +Math.hypot(f.x - player.x, f.y - player.y, f.z - player.z).toFixed(2) })),
+      flock: () => { const out = { n: 0, alertN: 0, flN: 0, alertFlag: 0, panics: window.__eco.flockPanics || 0 }; for (const f of fishSys.list) { if (f.state === 'swim' && f.sp.school) { out.n++; if (f._alerted) out.alertN++; if (f._fl) out.flN++; if (f._flockAlert) out.alertFlag++; } } return out; },
+      pack: () => fishSys.list.filter((f) => f._packLeader).map((f) => ({ kind: f.kind, leaderChasing: !!f._packLeader._chasing, chasing: !!f._chasing, ai: f.ai })),
+      counters: () => ({ packSpawns: window.__eco.packSpawns, packN: window.__eco.packN, gardenClusters: window.__eco.gardenClusters, gardenHides: window.__eco.gardenHides || 0, lanternShoals: window.__eco.lanternShoals, flockPanics: window.__eco.flockPanics }),
+    },
     // 画质三档 / 低画质兼容开关 / 帧率 / 深度环境色状态（自动化与手机端可用）
     setQuality: (tier, source) => applyQuality(tier, source || 'manual'),
     qualityInfo,
@@ -4738,7 +4934,7 @@ window.DSF = window.DSF || {};
     get info() { return countCalls(); },   // __evo.info → { meshes, callsApprox, trisApprox }
     audit: evoAudit, evoPhases: EVO_PHASES,
     depthEnv: () => ({ y: player.y, fogHex: '#' + scene.fog.color.getHexString(), fogDensity: scene.fog.density, uFogCol: post.mat.uniforms.uFogCol.value.toArray(), exposure: renderer.toneMappingExposure, sun: env.lights ? env.lights.sun.intensity : 0 }),
-    // v7.4 排行榜 / 昵称（自动化验收用；只读状态 + 触发既有 UI/提交流程，不改玩法）
+    // v7.5 排行榜 / 昵称（自动化验收用；只读状态 + 触发既有 UI/提交流程，不改玩法）
     showOver,
     lb: {
       state: () => ({ id: LB.id, name: LB.name, api: LB.api, tab: LB.tab, status: LB.status, total: LB.total, myRank: LB.myRank, myScore: LB.myScore,
@@ -4751,7 +4947,7 @@ window.DSF = window.DSF || {};
       plays: () => (LB.plays ? Object.assign({ api: LB.playsApi }, LB.plays) : null), playsApi: () => LB.playsApi,
       ping: () => lbPlayPing(), fetchPlays: () => lbFetchPlays(),
     },
-    // v7.4 B 每日任务 / 成就（自动化验收用；只读状态 + 触发既有流程）
+    // v7.5 B 每日任务 / 成就（自动化验收用；只读状态 + 触发既有流程）
     daily: {
       state: () => JSON.parse(JSON.stringify({ date: DAILY.date, list: DAILY.list, serial: DAILY.serial, slots: DAILY.slots,
         kinds: DAILY.kinds, zones: DAILY.zones, doneCount: DAILY.doneCount, folded: !!DAILY.folded, saved: gpLsGet(GP_DAILY_KEY) })),
