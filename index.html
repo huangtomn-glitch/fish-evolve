@@ -283,7 +283,7 @@
       radial-gradient(66% 52% at 50% 46%, rgba(1, 12, 22, 0.64) 0%, rgba(1, 12, 22, 0.30) 58%, rgba(1, 12, 22, 0) 100%),
       radial-gradient(130% 90% at 50% 112%, rgba(1, 9, 16, 0.54) 0%, rgba(2, 14, 26, 0.15) 48%, rgba(2, 14, 26, 0) 72%),
       linear-gradient(180deg, rgba(2, 14, 26, 0.22) 0%, rgba(2, 12, 22, 0.04) 30%, rgba(1, 10, 18, 0.10) 62%, rgba(1, 8, 15, 0.46) 100%); }
-  /* v7.8：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
+  /* v7.9：开始页不再用 backdrop-filter blur —— iOS/iPadOS Safari 上全屏 backdrop 盖着 WebGL canvas 会让进入游戏后整屏黑/残留模糊。
      现在直接透出实时 3D 海底（更清晰），靠上面四层渐变压暗 + 标题重投影保证可读；隐藏时 .hidden(display:none) + main.js 再写 inline display:none。 */
   #start::before { content: ""; position: absolute; inset: -14% -18%; z-index: 0; pointer-events: none; filter: blur(5px);
     background:
@@ -351,7 +351,7 @@
   .cover-tips b { color: rgba(166, 238, 255, 0.92); font-weight: 700; }
   .cover-tips i { font-style: normal; opacity: 0.35; }
   .cover-ver { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); font-size: 10px; letter-spacing: 0.22em; color: rgba(190, 226, 245, 0.42); }
-  /* v7.8 游玩人次：开始页底部居中一行小字（绝对定位，不参与封面流式布局；离线/未加载时 .hidden 整行隐藏） */
+  /* v7.9 游玩人次：开始页底部居中一行小字（绝对定位，不参与封面流式布局；离线/未加载时 .hidden 整行隐藏） */
   .cover-plays { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
     max-width: 92vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; pointer-events: none;
     font-size: 11px; letter-spacing: 0.08em; line-height: 1.4; color: rgba(214, 240, 252, 0.62);
@@ -480,7 +480,7 @@
     #btn-dash::after, #btn-stealth.on, #hpfill::before, #stfill::after, #xpfill::after, .cta::before { animation: none !important; }
   }
 
-  /* ---------- v7.8 排行榜 / 昵称登记（fish/lb1）：毛玻璃黑金，不碰玩法与现有 HUD 布局 ---------- */
+  /* ---------- v7.9 排行榜 / 昵称登记（fish/lb1）：毛玻璃黑金，不碰玩法与现有 HUD 布局 ---------- */
   /* 右上昵称胶囊：在得分胶囊正下方（top = 安全区 + 50px）；--max 与左上状态卡同宽口径，窄屏不会压到 hud-tl */
   #hud-me { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 50px);
     display: none; align-items: center; gap: 6px; height: 28px; padding: 2px 10px 2px 3px; border-radius: 999px; cursor: pointer;
@@ -603,7 +603,7 @@
     .btn-main.over-lb, .over-lb { padding: 10px 16px; }
   }
   @media (max-width: 380px) { #hud-me { max-width: calc(44vw - 20px); } }
-  /* ---------- v7.8 B（fish/gp2）：每日任务 HUD（右上，可折叠）+ 成就横幅 / 成就面板 ---------- */
+  /* ---------- v7.9 B（fish/gp2）：每日任务 HUD（右上，可折叠）+ 成就横幅 / 成就面板 ---------- */
   /* 今日任务：右上、昵称胶囊下方；桌面让开 lock-info（top+88，高 ~30）→ top+126；≤560 竖屏挂到昵称胶囊下方（+80），默认折叠 */
   #daily { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 126px);
     width: 218px; padding: 5px 8px 7px; border-radius: 14px; z-index: 12; pointer-events: none; }
@@ -772,7 +772,7 @@
   window.addEventListener('unhandledrejection', function (ev) { var r = ev.reason; var msg = String((r && (r.message || r)) || ''); if (/Load failed|Failed to fetch|NetworkError|load failed|abort/i.test(msg)) return; window.__errShow('Promise错误: ' + (r && (r.stack || r.message) || r)); });
   setTimeout(function () { if (!window.__evo) window.__loadHint('正在生成海底世界…'); }, 1200);
   setTimeout(function () { if (!window.__evo) window.__loadHint('还在加载：网络或设备较慢时可能要 10 秒以上，请稍候…'); }, 9000);
-  // v7.8 启动性能打点（window.__perfT，只写不参与逻辑；README 有字段说明）：
+  // v7.9 启动性能打点（window.__perfT，只写不参与逻辑；README 有字段说明）：
   //   t0 首段内联脚本时刻 / startVisible 开始页首帧可见 / startClick 开始按钮可点 / gameStart 点击后可操作 / firstFish / glb10 / allFish / envAll / bytes
   window.__perfT = { t0: Math.round(performance.now()) };
   (function () {
@@ -801,7 +801,7 @@
     <div class="boss-track"><div id="boss-fill"></div></div>
   </div>
   <div id="hud-tl" class="glass">
-    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v7.8</span></div>
+    <div class="p-title"><span id="p-stage">沙丁鱼</span><span id="p-form">阶段1 · 小型鱼</span><span id="ver">v7.9</span></div>
     <div id="zone-cur">🌊 当前海域：<b>核心珊瑚礁</b></div>
     <div class="hpbar"><div id="hpfill"></div><span id="hptext">100</span></div>
     <div class="strow"><span class="st-lab">体力</span><div class="stbar"><div id="stfill"></div></div><span id="sttext">100</span></div>
@@ -818,7 +818,7 @@
   </div>
   <button id="hud-me" type="button" title="修改昵称（无需密码）"><span id="hud-av">鱼</span><span id="hud-nick">深海旅人</span><span id="hud-rank">未上榜</span></button>
   <!-- rls1：游戏内不再有排行榜入口（#btn-lb 已移除）；排行榜只在开始页 #btn-lb-start 与结算面板 #btn-lb-over 打开 -->
-  <!-- v7.8 B：今日任务（右上，3 行小进度，可折叠；不含下一形态/路线剧透） -->
+  <!-- v7.9 B：今日任务（右上，3 行小进度，可折叠；不含下一形态/路线剧透） -->
   <div id="daily" class="glass folded">
     <button id="daily-head" type="button" aria-expanded="false" aria-controls="daily-list" title="今日任务（点此展开 / 收起）">
       <span class="dl-ic" aria-hidden="true">📋</span><span class="dl-ttl">今日任务</span><span id="daily-count">✓0</span><span id="daily-fold" aria-hidden="true">▸</span>
@@ -870,7 +870,7 @@
     </div>
   </div>
   <div id="cover-plays" class="cover-plays hidden"></div>
-  <div class="cover-ver">v7.8 · DEEP SEA</div>
+  <div class="cover-ver">v7.9 · DEEP SEA</div>
 </div>
 
 <div id="over" class="overlay hidden">
@@ -893,7 +893,7 @@
   </div>
 </div>
 
-<!-- v7.8：无密码昵称登记卡（首次打开开始页弹出；右上昵称胶囊可再次打开改名） -->
+<!-- v7.9：无密码昵称登记卡（首次打开开始页弹出；右上昵称胶囊可再次打开改名） -->
 <div id="name-card" class="overlay hidden">
   <div class="panel name-panel">
     <div class="kicker" id="name-kicker">DEEP SEA · 登记昵称</div>
@@ -910,7 +910,7 @@
   </div>
 </div>
 
-<!-- v7.8：排行榜面板（得分榜 / 体长榜；离线回退本机榜） -->
+<!-- v7.9：排行榜面板（得分榜 / 体长榜；离线回退本机榜） -->
 <div id="lb" class="overlay hidden">
   <div class="panel lb-panel">
     <div class="lb-head">
@@ -940,7 +940,7 @@
   </div>
 </div>
 
-<!-- v7.8 B：成就面板（入口只在开始页 / 结算面板；游戏内不占屏、不放按钮） -->
+<!-- v7.9 B：成就面板（入口只在开始页 / 结算面板；游戏内不占屏、不放按钮） -->
 <div id="ach" class="overlay hidden">
   <div class="panel ach-panel">
     <div class="ach-head">
@@ -956,7 +956,7 @@
   </div>
 </div>
 
-<!-- v7.8 启动优化：defer 不阻塞解析/首次绘制；全部走 min/ 压缩版（首屏 JS 原始 1.56MB → ~1.0MB，gzip 441KB → ~330KB） -->
+<!-- v7.9 启动优化：defer 不阻塞解析/首次绘制；全部走 min/ 压缩版（首屏 JS 原始 1.56MB → ~1.0MB，gzip 441KB → ~330KB） -->
 <script defer src="lib/three.min.js"></script>
 <script defer src="min/gltf_loader.js"></script>
 <script defer src="min/audio.js"></script>
@@ -970,7 +970,7 @@
 (function () {
   function load(src) { return new Promise(function (res) { var s = document.createElement('script'); s.src = src; s.async = false; s.onload = res; s.onerror = res; document.body.appendChild(s); }); }
   function go() { setTimeout(function () { load('min/flora.js').then(function () { return load('min/wreck.js'); }).then(function () { return load('min/zones.js'); }).then(function () { if (window.__buildZones) window.__buildZones(); }); }, 700); }
-  /* v7.8：核心脚本改为 defer 后必须等它们执行完（DOMContentLoaded）再加载扩展海域，否则慢网下 flora/wreck 会先于 three.min.js 执行 → THREE is not defined */
+  /* v7.9：核心脚本改为 defer 后必须等它们执行完（DOMContentLoaded）再加载扩展海域，否则慢网下 flora/wreck 会先于 three.min.js 执行 → THREE is not defined */
   if (document.readyState === 'complete' || document.readyState === 'interactive') go();
   else window.addEventListener('DOMContentLoaded', go, { once: true });
 })();
