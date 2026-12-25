@@ -636,11 +636,10 @@ window.DSF = window.DSF || {};
         // stk1：仅当鱼体中心真的在该层水平范围内（centroid 距 < Lr + bodyR）才停靠，且 far 远景剪影（r 10~11m 巨型平顶）一律不停靠。
         //   旧版无水平判断：同一 24m 网格里任何顶层顶面低于当前高度的圆柱都会把鱼「放」到它顶上（o.y = Ly1+halfH，瞬移 + vy=0），
         //   c6 实游在 z=-9 一带被 far 剪影放到 10.2m 悬空平面上再也下不来（到点 0/15、离沙 13.5m）。+0.01 余量避免停在层顶时被量到贴顶穿透。
-        // fixqa3 A-02/A-03：顶停靠要求鱼体中心真的落在该层支撑凸包内（hs 存在时用 shapeGap(…, rad 0) < 0；旧版用包络圆 Lr+bodyR，
-        //   会把「格角薄壳壁」当整格顶面停住 → 大个体悬在无几何的格顶/离可见甲板 1–3m）
-        const _insideTop = hs ? (shapeGap(o.x, o.z, Lx, Lz, Lr, hs, 0) < 0)
-          : ((o.x - Lx) * (o.x - Lx) + (o.z - Lz) * (o.z - Lz) < (Lr + bodyR) * (Lr + bodyR));
-        if (!s.far && _insideTop) {
+        // fixqa3：顶停靠保持原口径（包络圆 Lr + bodyR 内即可停；A-03 实测会停在可见甲板/邻格顶上方 ≤0.6m 的层顶，不再悬空 1.5–4m）。
+        //   若改成 hs 凸包严格包含，大头鱼俯冲时鼻尖先顶到下层船壳被横推 → 滑离甲板落进舱底；故不改。
+        const _dxT = o.x - Lx, _dzT = o.z - Lz, _rrT = Lr + bodyR;
+        if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
           // fixqa3 R2-02：落顶净空只用半体高（旧版按俯仰 tipLow 抬高落点：深俯冲 10m 鱼 tipLow≈5.7m → 落点被抬到石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）
           // fixqa3 R2-01：落顶位移同样记入每帧总位移预算（超出部分下一帧继续贴顶）
           const fullTop = fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
