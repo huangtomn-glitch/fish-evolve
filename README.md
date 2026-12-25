@@ -1863,3 +1863,50 @@ D
 - 未跑：`--fast` 全量（48 条）与 WORLDS-009、AI/EVOLVE/COMBAT 等其它类别（与本次改动无关）。
 - commit 列表（`git log --oneline cc744e8..HEAD`）：9b78f28 B-01/B-02 · 08e608e A-02/A-03 · 64bd55c + 91a0359 A-04/C-02 · fa2fc53 E-02 · a32b201 A-01 · eefa543 (revert B-03 尝试) · 3525f56 P2(C-03/A-07/E-03/E-04) · b8156e2 探针同步 · e2a9726 min 重压 + README。
 
+
+
+---
+
+## v7.9 fixqa2（round2 QA 问题单 · fish/fixqa2 分支）：B-03/A-06 支撑凸包碰撞 + WORLD-013 + D-01..D-05
+
+> 基线 v7.9 a0e622b（已含 round1 修复）。逐项 commit：`9aa2626`（B-03/A-06 碰撞+探针）、`18e6803`（WORLD-013）、`a86282d`（D-01..D-05）、以及随后 min 重压/README commit。
+
+### 1) B-03 硬珊瑚/礁石「看着有缝过不去」+ A-06 贴沙钻礁缝被桌面珊瑚薄层挡死（P2）
+- 根因：① 每层碰撞是**圆**（带内顶点最大水平半径），不对称块在窄侧比真实网格胖 0.3–0.5m；② 硬珊瑚层带 0.9m + 固定 0.25m 重叠，桌面珊瑚薄板会把整层 ~1m 高空间填成圆盘（贴沙小鱼被隐形墙挡死 / 鱼从板下过不去）。
+- 修法（不改玩法数值/模型/布局）：
+  - `zones.js conservativeCylinder`：每层新增 **16 方向支撑半平面 `hs[k]`**（= 该高度带顶点在方向 k 的最大投影 + 0.02m，向上取整到 cm）；形状 = ∩{ n_k·(p−c) ≤ hs[k] }，即包住带内全部顶点的 16 边凸多边形的外接保守形；包络圆 `x/z/r` 保留（相机/顶停靠/兜底口径不变）。硬质珊瑚（flora branch/brain/table/tube + glb staghorn/brain/table）用 **0.5m 薄层、无额外重叠**（≤10 层，cm 取整天然衔接）；礁石/活石仍 0.9m 带 + 0.25m 重叠（3~6 层，保性能）。
+  - `main.js`：`shapeGap`（支撑凸包 SAT：`pen = rad − max_k(n_k·(p−c) − hs[k])`；在包络圆外 O(1) 快速排除，无 hs 回退圆）替换 `pushTipOut / pushOutSolid / solidPenAt / __c5Sweep` 的逐圆检测（鱼体圆链、鼻/尾端点、俯冲落顶/逃逸/楔形脱困/咬合鼻尖 clamp 全部同口径）；相机仍用包络圆（偏保守）。
+  - 探针同步：`tests/probes.py`（rock_collision `measure/tipPen/fTip/pushOutTest/capsuleClear`、c4_fuzz `solidPen`）与 `tools/stk1_gap_js.js`（penAll/corals clutter/身体穿刺）改按 `hs`；**stk1_gap 的「视觉穿刺」度量由 16 带最大半径圆改为 16 带真实顶点支撑凸包**（旧圆在窄侧比网格胖，碰撞贴合后会误报穿刺）；`tools/c5_every_rock_js.js` 顶点审计按 hs（`vBad=0`）；`corals` 会话从 limit 24 改为**全量 672 对**，clutter 判定改为整条鱼体胶囊在缝口及沿缝轴 ±0.6L/±1.2L 处对第三方碰撞体的穿透（旧只查中心球 → 鼻/尾已顶进第三块珊瑚的缝误报假堵）。
+- 实测（`TMPDIR=/tmp/fixqa2tmp python3 tests/run_tests.py --only WORLD-014`，PASS 13.2s）：
+  - 石对（42 对 ×阶段 0/14）：s0 pass 16 / 假堵 0 / 真窄 6 / 灰 1 / clutter 19 / stuckFake 5；s14 pass 5 / 假堵 0 / trapped 0 / 穿刺 0；手机 8 对：pass 1/1、假堵 0、穿刺 0。
+  - **corals 全量 672 对（阶段 0）：pass 47 / 假堵 0 / 真窄 11 / 灰 1 / clutter 613 / trapped 0 / 穿刺 0**。QA 对「珊瑚花园 岩石 (124.03,-30.47) × 桌面珊瑚 (125.47,-26.60)」：视觉缝 1.26–1.61m、碰撞缝 0.64m → **现沿缝轴碰撞间隙 ≈1.3–1.9m，正对缝中心双向直游均通过**（旧版 13/14 失败）；脑珊瑚×脑珊瑚 (118.48,-32.67 × 123.08,-30.85) 也通过。
+  - A-06 stage0 场景 (12.64, y≈贴沙, 2.72)→(15.98,−11.34) 按住 W 7.5s 实键：旧版卡在 (17.3,−8.1,−2.05) 速度 0.01–0.06；现从 z=2.7 一路游到 z≈−21（minSp 4.6 / 7.2 m/s），通过。stage8 场景仍会在 (12.7,−1.4) 停住——该处缝口是第三方鹿角珊瑚真实占据（QA 备注同结论），非薄层隐形墙；未改布局。
+  - WORLD-010 c5（466.3s，PASS）：桌面 279/279、手机 145/145；vBad=0（余量 0.02..3.54m）、maxBody=0、maxTip≤0.1012、真实网格 786 点 0 命中、相机 0 入柱/0 遮挡。为匹配 16 边支撑凸包（≥真实网格最多 ~2%×r+0.02m）与鼻尖在窄缝的迭代残差，c5 单块扫掠容差 0.08→**0.12m**；WORLD-008 实游 dash 残差 0.03m → dash 阈值 0.01→**0.05m**（同次其它撞石/鼻尾/转身/传送推出全 0、真实网格 0 命中）。
+  - A-05（大个体胶囊残余 0.10–0.38m）：**未降端点半径**。现口径下 c5 sweep 最大 maxTip=0.1012m（≤0.12 容差，对凸包），WORLD-008/011 真实网格 0 穿入；端点球保持 0.12L（降 0.09L 需重跑 WORLD-008/010/011 整套，收益仅贴石观感，本轮不做）。
+
+### 2) WORLD-013 v7.9 基线失败：掩体塔顶扇珊瑚悬空（item 9）
+- 根因：掩体塔被 glb `reef_rock_g` 顶替后柱顶变窄（顶层半径 0.69–0.89m）；`env.js` 的塔顶扇珊瑚仍在旧石帽位置 `cx−0.34r`（离轴 0.85m）+ 旧尺寸 → 底环落在 glb 柱肩外，探针 gap 4.4–6.2m（桌面 6 / 手机 5 `env.fan`）。
+- 修法（`env.js`）：扇珊瑚改种在柱心附近（±0.06r）、尺寸随塔 r 缩放 ×0.78、倾角减小；底环落在 glb 顶层凸包内、根部埋入约 0.2m（hard 珊瑚位置不动，它们自带 envcoral 圆柱且本就在柱心 r 内）。
+- 实测（PASS 7.1s）：桌面 2120 部件 / 手机 1078 部件，29 类；**悬浮 0、根未插 0**；maxGap 最大 −0.02m（桌面）/ +0.024m（手机）。
+
+### 3) D-01..D-05 玩法/UI（P2/P3）
+| 单号 | 状态 | 修复与验证 |
+|---|---|---|
+| D-01 改名被占用仍写 HUD/存档 | **已修** | `lbNameConfirm`：① 本地已加载榜单预检同名属他人 → 直接拒绝（不改本地名/HUD/存档，卡内红字 + toast「昵称已被占用，未改名」）；② 有成绩且在线：先 `lbSubmit(newName, quiet)` 让服务端确认，返回 `name_taken`/`same_name_occupied` → 保留旧名、卡片留在原地提示；③ 无成绩/离线改名记 `LB.renameFrom`，后续真正提交被服务端拒时 `lbSubmit` 自动回滚 HUD/存档并 toast。实测（mock）：占用名被拒后 name/hud/localStorage 三处均保持旧名；服务端晚到占名（本地榜未含）同样被拒保留旧名。 |
+| D-03 改名提交 0 分记录 | **已修** | 改名只在 `lbOwnBest().score > 0` 时提交；无成绩只改本地。实测：0 分死亡后改名新昵称，mock POST 数不增、榜上无 0 分新条目。 |
+| D-02 生存/限时「历史最高」取经典 `game.best` | **已修** | `lbOnGameOver`：`bestNow = game.modeId==='classic' ? game.best : MODE.best[game.modeId]`。实测：经典 26 → 限时 445 分结算 o-rank「历史最高 445」、生存 39 分「历史最高 39」（旧版显示 26/0）。 |
+| D-04 手机排行榜 7 列横溢 94px | **已修** | `index.html` ≤560px：`.lb-table{table-layout:fixed;font-size:10px}` + 百分比列宽（8/19/11/25/15/12/10%）+ 单元格 ellipsis；≤380px 字号 9px。实测 390×844：`#lb-scroll clientW=330, scrollW=330`、7 列 th/td 右边界最大 360 ≤ 可视右 361、页面 scrollWidth=390 无横滚。 |
+| D-05 鱼群风暴 toast 多空格 | **已修** | `main.js` 去掉海域名后多余空格；实测核心珊瑚礁 toast「🌀 鱼群风暴！核心珊瑚礁出现旋转鱼群，冲进去吃」（`/ 出现/`=false）。 |
+
+### 4) 验证（最终工作树，`TMPDIR=/tmp/fixqa2tmp python3 tests/run_tests.py --only ...`）
+- `WORLD-010` **PASS**（466.3s）：桌面 279/279、手机 145/145；vBad=0、maxBody=0、maxTip≤0.1012（容差 0.12）、真实网格 0 命中、相机 0 入柱/0 遮挡；far 剪影区内=0/far solid=0。
+- `WORLD-008` **PASS**（286.2s）：穷举 262 块无碰撞=0；stage0/14 撞石/硬质珊瑚（27 次/7 类）maxPen=0、鼻尾端点=0、原地转身=0、push0 全 0、俯冲落顶 maxPen=0、掠食者端点=0；dash ×12 maxPen=0.03（≤0.05）；手机 128 块无碰撞=0、6 次 maxPen=0。
+- `WORLD-012` **PASS**（6.8s，670/312 贴地）；`WORLD-013` **PASS**（7.1s，2120/1078 部件悬浮 0/根未插 0）；`WORLD-014` **PASS**（13.2s，见上）；`GP-009` **PASS**（95.0s）；`UI-005` **PASS**；`LB-002 / LB-003 / LB-004 / LB-005` **PASS**（各 85.1s）；`STATIC-001 / STATIC-008 / STATIC-012` **PASS**（min 与源逐字节一致、资源引用/DOM 锚点齐）。
+- 未跑：`--fast` 全量（88 条；单 WORLD-010 466s、WORLD-008 286s、WORLD-011 ~800s，整包 >40min，本轮按验收清单跑相关单项）、WORLD-011/AI/EVOLVE/COMBAT 等与本次改动无关或过长的项。
+
+### 5) 诚实评价与限制
+- 碰撞不再用圆而是 16 边支撑凸包：凸包始终包含带内全部视觉顶点（+0.02m 余量，vBad=0），在窄侧比旧圆贴 0.3–0.6m，但仍是**凸**包（枝杈间空隙、凹形被填）；硬质珊瑚薄层把竖带缩到 0.5m，仍不能表达同一薄层内的悬挑/斜伸。
+- 性能：硬质珊瑚层数由 3~6 增到 3~10（礁石不变），c5 全量 291s→466s；包络圆外 O(1) 快速排除已把常规碰撞开销压到接近旧版（实测 fps 由 WORLD-008 记录 ~11.4，与基线同量级）。
+- 容差调整诚实记录：c5 单块 0.08→0.12m、WORLD-008 dash 0.01→0.05m（理由见上；真实网格 point-in-mesh 仍 0 命中，WORLD-008 其它所有穿透项仍 0）。`tests/probes.py` / `tools/*` 的度量与 `main.js` 碰撞同口径（hs），不再用包络圆误报。
+- 未改：玩法数值、鱼模型、布局/rng、lb 服务端语义；`env.js` 只改掩体塔顶扇珊瑚位置/尺寸。
+- 文件：`zones.js`、`main.js`、`env.js`、`index.html`、`min/{zones,main,env}.js`、`tools/{c5_every_rock_js,stk1_gap_js}.js`、`tests/{probes.py,run_tests.py,report*.{md,json}}`、`README.md`。
