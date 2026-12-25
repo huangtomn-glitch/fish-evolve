@@ -1,51 +1,51 @@
 {
  "meta": {
-  "when": "2026-12-26 06:21:26",
-  "duration_s": 286.4,
-  "commit": "2b349ed",
+  "when": "2026-12-26 06:45:21",
+  "duration_s": 1005.6,
+  "commit": "d2e85d6",
   "branch": "fish/fixqa3",
   "args": [
    "--only",
-   "WORLD-008"
+   "WORLD-010"
   ],
-  "selection": "--only WORLD-008",
-  "base": "http://127.0.0.1:54081/index.html",
+  "selection": "--only WORLD-010",
+  "base": "http://127.0.0.1:56010/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261226-061639"
+  "artifacts": "tests/artifacts/run-20261226-062836"
  },
  "summary": {
   "total": 1,
-  "pass": 1,
-  "fail": 0,
+  "pass": 0,
+  "fail": 1,
   "skip": 0,
   "known_fail": 0,
   "by_category": {
    "world": {
-    "PASS": 1,
-    "FAIL": 0,
+    "PASS": 0,
+    "FAIL": 1,
     "SKIP": 0,
     "KNOWN_FAIL": 0,
     "total": 1
    }
   },
-  "duration_s": 286.4
+  "duration_s": 1005.6
  },
  "cases": [
   {
-   "id": "WORLD-008",
-   "title": "探针岩石/硬质珊瑚碰撞不穿模（r3+v5.10+v6.1）：穷举可见石头+硬质珊瑚覆盖 + stage0/14/20 撞石撞珊瑚 + 鼻/尾端点 + dash 防隧穿 + 手机",
+   "id": "WORLD-010",
+   "title": "探针 c5 逐块全量碰撞（不抽样）：每块石/硬珊瑚按真实轮廓分层圆柱（3~6 层、相邻重叠 0.25m、每层 r=该高度带顶点最大水平半径×1.02）+ 8 方向/俯冲/上浮/dash/原地旋转 × 阶段 0/8/14/20/26（手机 0/14）+ 真实网格 point-in-mesh + 相机 360° 防穿石（桌面 279 / 手机 145）",
    "category": "world",
    "severity": "high",
    "mode": "browser",
-   "status": "PASS",
-   "duration_s": 286.13,
+   "status": "FAIL",
+   "duration_s": 1005.51,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "鱼体（横向半径 0.30L 的胶囊圆链：中心 0.30L + 肩 0.25/0.5/0.75×半长、鼻/尾端点 ±0.5L 0.12L、半高 parts.H×scale/2）对活石/硬质珊瑚视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05 且鼻/尾端点<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；v6.1：硬质珊瑚入碰撞与审计——glb brain/table/staghorn 22/10 实例、flora branch/brain/table/tube ≥0.6m 145/72 实例按世界顶点轮廓多层圆柱；审计桌面 262 块、手机 128 块 bad=0；硬质珊瑚 7 类样本 stage0/14/20（手机 0/14）直游+dash（含斜向俯冲）maxPen<=0.01、鼻/尾端点<=0.01 且至少 5 类贴到轮廓（直游/dash 起点须整条鱼体胶囊净空：起距仍按 0.46L 余量 + 鼻/尾/肩逐圆核对，旧版只查中心球会把 stage14/20 大鱼的鼻尖直接传送进邻石）；原地转身（stage14/20）鼻/尾端点=0；手机同验；零报错",
-   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.48 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0m；s14 stage14 len=9.08m rb=2.72 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=0.89m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 27 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.12m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0.04 鼻尾端点=0 子步=21；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.02；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.84m 最近=7.05m/8.96m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0m，glb 礁石 8/8；fps=15.8"
+   "expectation": "枚举全部碰撞块：桌面 279（视觉石头/硬珊瑚 262 + 沉船柱 17）、手机 145（128 + 17），未匹配=0；视觉块全部为轮廓分层圆柱（singleLayer=0、multiLayers=视觉块数、notConservative=0，每层上下重叠 0.25m），该块真实世界顶点（含倾斜/非均匀缩放）全部落在圆柱内（vBad=0）；逐块逐阶段扫掠 20 条路径（8 方向常速 + 8 方向 dash 2.15× dt=0.05 子步 + 上方俯冲 + 下方上浮 + 原地旋转 360°×2）：每块 PASS（鱼体椭球/胶囊圆链：中心 0.30L + 肩 0.25/0.5/0.75×半长、鼻/尾端点 ±0.5L 0.12L、半高 H/2 对目标保守圆柱穿透<=0.08m —— ≤两倍层保守膨胀容差，真实网格探针容差不变），paths=桌面 27900 / 手机 5800，FAIL=0；每块最接近石面的 3 个采样点对真实渲染三角网格 point-in-mesh 命中=0；相机：每区 5 块大石背靠 + 360° 真实 rAF（桌面/手机各 25 点），相机入任一保守圆柱<=0.02m（0）、中心射线被石网格遮挡=0、相机离沙面>=0.3m；零报错",
+   "evidence": "desktop: 262 块全量（视觉 262+沉船 0；轮廓分层 262/262、singleLayer=0、vBad=0 余量 0.02..3.542m）逐块 26200 路径 PASS 261/279 maxBody=0 maxTip=0.1798 子步=50812；真实网格 786 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.83m；desktop far 剪影：1 块/9120 顶点，区内=0，离最近区边界 25.7m，far solid=0；mobile: 128 块全量（视觉 128+沉船 0；轮廓分层 128/128、singleLayer=0、vBad=0 余量 0.02..3.442m）逐块 5120 路径 PASS 128/145 maxBody=0 maxTip=0 子步=8760；真实网格 384 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.43m；mobile far 剪影：1 块/4800 顶点，区内=0，离最近区边界 34m，far solid=0 | FAIL: desktop 块数 262（视觉 262 沉船 0 未匹配 0）!= 279/262/17/0; desktop 扫掠 pass=261/279 fail=1 paths=26200 (期望 27900); mobile 块数 128（视觉 128 沉船 0 未匹配 0）!= 145/128/17/0; mobile 扫掠 pass=128/145 fail=0 paths=5120 (期望 5800)"
   }
  ],
  "suite_total": 88

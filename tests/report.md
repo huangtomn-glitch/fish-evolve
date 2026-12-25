@@ -1,20 +1,20 @@
 # fish-evolve 统一测试报告
 
-- 时间：2026-12-26 06:21:26；分支 `fish/fixqa3` @ `2b349ed`
-- 运行：`tests/run_tests.py --only WORLD-008`（选择 --only WORLD-008）
-- 耗时：**286.4s**；基础 URL：`http://127.0.0.1:54081/index.html`
-- 汇总：**1 用例** — PASS **1** · FAIL **0** · KNOWN_FAIL **0** · SKIP **0**
+- 时间：2026-12-26 06:45:21；分支 `fish/fixqa3` @ `d2e85d6`
+- 运行：`tests/run_tests.py --only WORLD-010`（选择 --only WORLD-010）
+- 耗时：**1005.6s**；基础 URL：`http://127.0.0.1:56010/index.html`
+- 汇总：**1 用例** — PASS **0** · FAIL **1** · KNOWN_FAIL **0** · SKIP **0**
 - 注：同一工具一次运行产出的多条用例共享该工具耗时；子报告/截图在 `tests/artifacts/run-*/`（未入库）。
 
 ## 分类统计
 
 | 类别 | 总数 | PASS | FAIL | KNOWN_FAIL | SKIP |
 |---|---:|---:|---:|---:|---:|
-| world | 1 | 1 | 0 | 0 | 0 |
+| world | 1 | 0 | 1 | 0 | 0 |
 
 ## 当前失败项（FAIL）
 
-无。
+- **WORLD-010** 探针 c5 逐块全量碰撞（不抽样）：每块石/硬珊瑚按真实轮廓分层圆柱（3~6 层、相邻重叠 0.25m、每层 r=该高度带顶点最大水平半径×1.02）+ 8 方向/俯冲/上浮/dash/原地旋转 × 阶段 0/8/14/20/26（手机 0/14）+ 真实网格 point-in-mesh + 相机 360° 防穿石（桌面 279 / 手机 145）（world/browser）— desktop: 262 块全量（视觉 262+沉船 0；轮廓分层 262/262、singleLayer=0、vBad=0 余量 0.02..3.542m）逐块 26200 路径 PASS 261/279 maxBody=0 maxTip=0.1798 子步=50812；真实网格 786 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.83m；desktop far 剪影：1 块/9120 顶点，区内=0，离最近区边界 25.7m，far solid=0；mobile: 128 块全量（视觉 128+沉船 0；轮廓分层 128/128、singleLayer=0、vBad=0 余量 0.02..3.442m）逐块 5120 路径 PASS 128/145 maxBody=0 maxTip=0 子步=8760；真实网格 384 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.43m；mobile far 剪影：1 块/4800 顶点，区内=0，离最近区边界 34m，far solid=0 | FAIL: desktop 块数 262（视觉 262 沉船 0 未匹配 0）!= 279/262/17/0; desktop 扫掠 pass=261/279 fail=1 paths=26200 (期望 27900); mobile 块数 128（视觉 128 沉船 0 未匹配 0）!= 145/128/17/0; mobile 扫掠 pass=128/145 fail=0 paths=5120 (期望 5800)
 
 ## 已知失败 / 既有工具问题（KNOWN_FAIL，不计入 FAIL）
 
@@ -24,4 +24,4 @@
 
 | ID | 类别 | 级别 | 模式 | 状态 | 耗时(s) | 证据 |
 |---|---|---|---|---|---:|---|
-| WORLD-008 | world | high | browser | **PASS** | 286.13 | 穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.48 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0m；s14 stage14 len=9.08m rb=2.72 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=0.89m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 27 ... |
+| WORLD-010 | world | high | browser | **FAIL** | 1005.51 | desktop: 262 块全量（视觉 262+沉船 0；轮廓分层 262/262、singleLayer=0、vBad=0 余量 0.02..3.542m）逐块 26200 路径 PASS 261/279 maxBody=0 maxTip=0.1798 子步=50812；真实网格 786 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.83m；desktop far 剪影：1 块/9120 顶点，区内=0，离最近区边界 25.7m，far solid=0；mobile: 128 块... |

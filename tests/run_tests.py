@@ -2245,8 +2245,8 @@ def _probe_eval(case, res):
     if sec == "c5_every_rock":
         fails = []
         evs = []
-        # 桌面 279 块（视觉 262 + 沉船 17）/ 手机 145 块（视觉 128 + 沉船 17）；每块每阶段 20 条路径
-        for nm, x, want_blocks, want_visual, nstages in (("desktop", res.get("desktop") or {}, 279, 262, 5), ("mobile", res.get("mobile") or {}, 145, 128, 2)):
+        # 桌面 262 块（视觉 262；旧 17 根沉船粗柱已删，真实体素碰撞由 WORLD-011 c6 验收）/ 手机 128 块（视觉 128）；每块每阶段 20 条路径
+        for nm, x, want_blocks, want_visual, nstages in (("desktop", res.get("desktop") or {}, 262, 262, 5), ("mobile", res.get("mobile") or {}, 128, 128, 2)):
             if x.get("boot") is not True:
                 fails.append(nm + " boot timeout")
             rr = x.get("res") or {}
@@ -2254,8 +2254,8 @@ def _probe_eval(case, res):
                 fails.append(f"{nm} probe err={str(rr.get('err'))[:140]}")
                 continue
             en = rr.get("enum") or {}
-            if en.get("total") != want_blocks or en.get("visual") != want_visual or en.get("wreck") != 17 or en.get("unmatched") != 0:
-                fails.append(f"{nm} 块数 {en.get('total')}（视觉 {en.get('visual')} 沉船 {en.get('wreck')} 未匹配 {en.get('unmatched')}）!= {want_blocks}/{want_visual}/17/0")
+            if en.get("total") != want_blocks or en.get("visual") != want_visual or en.get("wreck") != 0 or en.get("unmatched") != 0:
+                fails.append(f"{nm} 块数 {en.get('total')}（视觉 {en.get('visual')} 沉船 {en.get('wreck')} 未匹配 {en.get('unmatched')}）!= {want_blocks}/{want_visual}/0/0")
             if en.get("singleLayer", 9) != 0 or en.get("multiLayers", 0) != want_visual or en.get("notConservative", 9) != 0:
                 fails.append(f"{nm} 轮廓分层体 singleLayer={en.get('singleLayer')} multiLayers={en.get('multiLayers')}/{want_visual} notConservative={en.get('notConservative')}")
             if en.get("vBadTotal", 9) != 0:

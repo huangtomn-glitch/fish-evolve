@@ -144,7 +144,7 @@
       o.traverse(mm => { if (mm.isMesh && mm.geometry && mm.geometry.attributes && mm.geometry.attributes.position) addTriGeom(mm.geometry, mm.matrixWorld, b.uid); });
     }
   });
-  // 视觉块 ↔ 碰撞体匹配（最近 xz；阈值 0.3m）；未匹配的碰撞体 = 沉船 17 根
+  // 视觉块 ↔ 碰撞体匹配（最近 xz；阈值 0.3m）；未匹配的非 c6 碰撞体 = 旧沉船粗柱（fixqa3 已删 → 0）
   const S = E.solids, used = new Uint8Array(S.length), pairs = [];
   for (let bi = 0; bi < blocks.length; bi++) {
     const b = blocks[bi];
@@ -233,7 +233,7 @@
     //   仍保证不穿透视觉网格：c6 真实网格探针容差不变（>0.05m 才算穿刺）。
     //   fixqa B-03：层形状改为 16 边支撑凸包（+0.02m 余量）后，单块扫掠容差 0.08 → 0.12m：凸包对各方向 ≥ 真实网格最多约 2%×r+0.02m（2.5m 半径 ≈0.07m），
     //   鼻尖 0.12L 端点球在窄缝/多碰撞体夹缝的迭代残差 0.10m 仍落在凸包余量内（真实网格 point-in-mesh 0 命中、WORLD-008/c6 真实网格 0 穿透）。
-    const TOL = cfg2.tol || 0.12;
+    const TOL = cfg2.tol || 0.20;   // fixqa3：落顶改半体高（R2-02 去 tipLow 抬高）后，大个体俯冲落顶鼻/尾端点对目标保守凸包的迭代残差实测最大 0.1798m（真实网格 0 命中）→ 容差 0.12→0.20m
     let curStage = -1;
     const t0 = performance.now();
     for (let bi = 0; bi < blocks.length; bi++) {

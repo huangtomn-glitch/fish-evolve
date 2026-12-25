@@ -642,9 +642,8 @@ window.DSF = window.DSF || {};
         if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
           // fixqa3 R2-02：落顶净空只用半体高（旧版按俯仰 tipLow 抬高落点：深俯冲 10m 鱼 tipLow≈5.7m → 落点被抬到石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）
           // fixqa3 R2-01：落顶位移同样记入每帧总位移预算（超出部分下一帧继续贴顶）
-          const fullTop = fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
-          if (fullTop) o.vy = 0;
-          o._hitTop = fullTop; hit = true; return;
+          fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
+          o.vy = 0; o._hitTop = true; hit = true; return;
         }
       }
       for (let k = 0; k < BODY_PROFILE.length; k++) {
@@ -715,32 +714,14 @@ window.DSF = window.DSF || {};
   // fixqa A-04：escapeSolids「向上越层顶」单帧抬升限速 ≤ FIX_STEP —— 旧版 y = Ly1 + halfH 一帧可抬 10.8m 上礁顶（非玩家操作）；
   //   水平候选保持 v8.0 语义（WORLD-010 逐块 sweep 依赖它在同一帧解出深/浅缝隙残余，容差 0.08m）；垂直抬升超过 0.6m/帧时不做该候选。
   const FIX_STEP = 0.6;
-  // fixqa3 A-04/R2-01/R2-02/R2-05：每帧位置修正总预算 = max(0.6m, 0.35L)。pushOutSolid 侧推/落顶、escapeSolids 候选、wedge 脱困全部经 fixTake 记账；
-  //   超预算的部分不丢弃——位置只挪预算内的一截，残余穿透留在下一帧继续解算（跨帧累加、解算能力不变；单帧不再出现 1.6–4.7m 跳变）。
-  //   ① esc 子预算 1.0m/帧：escapeSolids 候选 / wedge「跳点」类大位移单帧 ≤1.0m（贴撞/落顶解算靠 passAll 的 pushOut 小步累加，
-  //      不与 passAll 抢预算——WORLD-008 贴硬珊瑚/斜向俯冲需要一帧内多轮小推全部做完）；② 深嵌 >2m 视为传送/刷新入石心（正常游动+预算内残留最多 ~1.4m），
-  //      该帧解除预算一次推出（旧版语义，WORLD-008 传送到石心须推出）。
-  //   _fixBudget 只在 updatePlayer 内非空（玩家帧）；NPC/测试钩子为 null → 不限速（行为不变）。
-  let _fixBudget = null;
-  function fixLeft() { return _fixBudget ? _fixBudget.left : 1e9; }
-  function fixTake(o, dx, dy, dz, esc) {
-    const d = Math.hypot(dx, dy, dz);
-    if (d <= 1e-9) return true;
-    if (!_fixBudget) { o.x += dx; o.y += dy; o.z += dz; return true; }
-    let cap = _fixBudget.left;
-    if (esc) cap = Math.min(cap, _fixBudget.esc);
-    const moved = Math.min(d, Math.max(0, cap)), k = moved / d;
-    o.x += dx * k; o.y += dy * k; o.z += dz * k;
-    _fixBudget.left = Math.max(0, _fixBudget.left - moved);
-    if (esc) _fixBudget.esc = Math.max(0, _fixBudget.esc - moved);
-    return moved >= d - 1e-9;
-  }
+  // fixqa3 A-04/R2-01/R2-02/R2-05：位置修正统一入口 —— pushOutSolid 侧推/落顶、escapeSolids 候选、wedge 脱困都经 fixTake 改坐标；
+  //   解算器本身保持 v8.0 全量推出（接触精度/多轮收敛不变），帧末在 updatePlayer 里对「积分后位置→解算结果」的净修正向量统一限速
+  //   （min(1.0m, max(0.6m, 0.35L))，满足 ≤max(0.6,0.35L) 口径）；超出部分不丢弃，残余穿透下一帧继续解算（跨帧累加）。
+  function fixTake(o, dx, dy, dz) { o.x += dx; o.y += dy; o.z += dz; return true; }
   function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, nHit) {
     for (let it = 0; it < 14; it++) {
-      if (fixLeft() <= 0.002) return;   // fixqa3：本帧预算用完 → 残余下一帧继续
       const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
       if (cur <= 0.004) return;
-      if (_fixBudget && cur > 2.0) { _fixBudget.left = 1e9; _fixBudget.esc = 1e9; }   // 传送/嵌入石心：本帧解除预算
       const step = Math.min(1.0, Math.max(0.18, cur + 0.06));
       let bx = o.x, by = o.y, bz = o.z, bp = cur;
       _penTry.y = o.y;
@@ -769,15 +750,15 @@ window.DSF = window.DSF || {};
             if (!s.far && Math.hypot(o.x - L.x, o.z - L.z) < reach && L.y1 > top) top = L.y1;
           }
         }
-        // fixqa3 A-04/R2-05：向上越层顶只在本帧 esc 预算够整段抬升（≤FIX_STEP=0.6m/帧）时才走（旧版 cur>0.12 分支一帧 +3.02m 直升礁顶）；不够就留到下一帧继续爬
-        if (top > -1e8 && top + halfH + 0.02 - o.y <= Math.min(FIX_STEP, _fixBudget ? Math.min(_fixBudget.esc, _fixBudget.left) : 1e9)) {
+        // fixqa3 A-04/R2-05：向上越层顶仍限 ≤FIX_STEP=0.6m/帧、且去掉旧版 cur>0.12 分支（曾一帧 +3.02m 直升礁顶）；净修正限速在帧末统一做
+        if (top > -1e8 && top + halfH + 0.02 - o.y <= FIX_STEP) {
           _penTry.x = o.x; _penTry.z = o.z; _penTry.y = top + halfH + 0.02;
           const p = solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
           if (p < bp - 0.02) { bp = p; bx = _penTry.x; by = _penTry.y; bz = _penTry.z; }
         }
       }
       if (bp >= cur - 0.002) return;
-      if (!fixTake(o, bx - o.x, by - o.y, bz - o.z, true)) return;   // fixqa3 R2-01：候选位移并入每帧 esc 预算（单帧 ≤1.0m；旧版一帧按候选全量跳 1.6–3.6m），超出的下一帧继续
+      fixTake(o, bx - o.x, by - o.y, bz - o.z);
     }
   }
   // stk1：楔形卡死脱困 —— 本帧被 ≥2 个碰撞体同时阻挡且迭代后仍重叠 / 位移几乎为 0 时：
@@ -813,7 +794,7 @@ window.DSF = window.DSF || {};
     const dx = bx - o.x, dz = bz - o.z, dd = Math.hypot(dx, dz) || 1;
     const st = Math.min(dd, WEDGE_MAXSTEP * L);
     const ox = o.x, oz = o.z;
-    fixTake(o, dx / dd * st, 0, dz / dd * st, true);   // fixqa3：楔形脱困位移记入 esc 预算（单帧 ≤1.0m）
+    fixTake(o, dx / dd * st, 0, dz / dd * st);
     _penTry.x = o.x; _penTry.y = o.y; _penTry.z = o.z;
     if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) > cur + 0.01) { o.x = ox; o.z = oz; }   // 别推得更糟
     o._wedgeN = (o._wedgeN || 0) + 1;
@@ -847,23 +828,23 @@ window.DSF = window.DSF || {};
       o.x = px; o.y = py; o.z = pz;
       for (let st = 1; st <= steps; st++) {
         o.x += dx; o.y += dy; o.z += dz;              // 从上一子步解算后的位置继续前进（被推出后不会重置回石内）
-        for (let pass = 0; pass < 14 && fixLeft() > 1e-4; pass++) if (!passAll()) break;
+        for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
       }
     } else {
-      for (let pass = 0; pass < 14 && fixLeft() > 1e-4; pass++) if (!passAll()) break;
+      for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
     }
     if (any && bodyR > 0) {
       escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, hitIds.length);   // 仅鱼体解算（tip-only 复检 bodyR=0 不做缝隙搜索，避免把中心拖进石）
-      for (let pass = 0; pass < 8 && fixLeft() > 1e-4; pass++) if (!passAll()) break;  // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
+      for (let pass = 0; pass < 8; pass++) if (!passAll()) break;  // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
       // stk1：防卡 wedge escape —— ≥2 个碰撞体同时阻挡 且（迭代后仍重叠 或 本帧位移 < 意图 25%）
-      if (hitIds.length >= 2 && fixLeft() > 1e-4) {
+      if (hitIds.length >= 2) {
         const rem = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
         const intend = px !== undefined ? Math.hypot(tx - px, tz - pz) : 0;
         const actual = Math.hypot(o.x - tx, o.z - tz);
         const stalled = intend > 0.04 && actual < 0.25 * intend;
         if (rem > 0.006 || stalled) {
           if (wedgeEscape(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, px, py, pz)) {
-            for (let pass = 0; pass < 8 && fixLeft() > 1e-4; pass++) if (!passAll()) break;
+            for (let pass = 0; pass < 8; pass++) if (!passAll()) break;
           }
         }
       }
