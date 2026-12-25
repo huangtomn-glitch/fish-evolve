@@ -227,11 +227,12 @@
   #btn-stealth:active { transform: scale(0.93); filter: brightness(1.14); }
 
   /* 进化横幅 */
-  #evolve { position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 20; text-align: center; pointer-events: none; animation: evA 1.9s ease-out forwards; }
+  #evolve { position: fixed; left: 50%; top: 53%; transform: translate(-50%, -50%); z-index: 20; text-align: center; pointer-events: none; animation: evA 1.2s ease-out forwards; }
   #evolve .ev-k { font-size: 13px; letter-spacing: 9px; padding-left: 9px; color: var(--cyan); opacity: 0.92; text-shadow: 0 0 16px rgba(120, 230, 255, 0.5); }
   #evolve #ev-name { font-size: clamp(34px, 6vw, 62px); font-weight: 900; letter-spacing: 6px; margin: 2px 0;
     background: linear-gradient(180deg, #fffbe8, #ffd166 55%, #ff9f1a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 18px rgba(255, 190, 60, 0.55)); }
   #evolve #ev-sub { font-size: 13px; letter-spacing: 3px; color: #e2f7ff; opacity: 0.9; text-shadow: 0 2px 12px rgba(0, 10, 20, 0.85); }
+  @media (max-width: 1100px) and (min-height: 600px) { #evolve { top: calc(var(--tl-b, 170px) + 292px); } }   /* fixqa E-04：窄屏挂在 toast/hidden/zone-lock/combo/lock-info 叠列之下，不遮 HUD */
   @keyframes evA { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 22% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -56%) scale(1.02); } }
 
   /* 飘字 / 提示 */
@@ -361,9 +362,9 @@
     /* width: max-content 必须写：left:50% 的绝对定位元素可用宽度只有 50%，不写会被挤成两行（768 宽平板上 2 行隐蔽条顶进 zone-lock） */
     #toast { top: calc(var(--tl-b, 170px) + 8px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.35; border-radius: 14px; padding: 6px 14px; font-size: 13px; transform: translate(-50%, 6px); }
     #toast.show { transform: translate(-50%, 0); }
-    #hidden-tag { top: calc(var(--tl-b, 170px) + 72px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.3; border-radius: 14px; }
-    #zone-lock { top: calc(var(--tl-b, 170px) + 108px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.3; }
-    #combo-tag { top: calc(var(--tl-b, 170px) + 180px); }   /* 挂在 toast→hidden-tag→zone-lock 叠列之下（不再随百分比飘到它们身上） */
+    #hidden-tag { top: calc(var(--tl-b, 170px) + 82px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.3; border-radius: 14px; }
+    #zone-lock { top: calc(var(--tl-b, 170px) + 118px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.3; }
+    #combo-tag { top: calc(var(--tl-b, 170px) + 190px); }   /* 挂在 toast→hidden-tag→zone-lock 叠列之下（不再随百分比飘到它们身上） */
     #hint { top: calc(var(--tl-b, 170px) + 8px); }           /* 与 toast 同格（toast() 会收起 hint，二者不同时在）：>1000px 平板宽时 hint 不再横穿状态卡 */
   }
   @media (max-width: 860px) {
@@ -387,12 +388,12 @@
     #minimap { width: 128px; height: 54px; }
     .mm-label { font-size: 9px; letter-spacing: 1.4px; top: 8px; left: 10px; opacity: 0.82; }
     #toast { padding: 6px 12px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #lock-info { left: 50%; right: auto; top: calc(var(--tl-b, 160px) + 222px); max-width: 86vw; font-size: 11px; padding: 4px 10px; transform: translate(-50%, -4px); }   /* 让开 zone-lock(+108) 与 combo-tag(+180) 两块 */
+    #lock-info { left: 50%; right: auto; top: calc(var(--tl-b, 160px) + 232px); max-width: 86vw; font-size: 11px; padding: 4px 10px; transform: translate(-50%, -4px); }   /* 让开 zone-lock(+108) 与 combo-tag(+180) 两块 */
     #lock-info.show { transform: translate(-50%, 0); }
     /* 手机竖屏：隐蔽条/锁区条/警告条一律单行省略（2 行会把 72px/108px 的错位吃光 → 与下层条相叠，p1 M1） */
     #hidden-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #zone-lock { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #combo-tag { top: calc(var(--tl-b, 170px) + 180px); }   /* 同 ≤1100：挂在 toast(+8) → hidden-tag(+72) → zone-lock(+108) 叠列之下 */
+    #combo-tag { top: calc(var(--tl-b, 170px) + 190px); }   /* 同 ≤1100：挂在 toast(+8) → hidden-tag(+82) → zone-lock(+118) 叠列之下 */
     .panel { padding: 24px 18px 22px; }
     /* 开始页（竖屏手机）：字号/留白收紧，CTA 保持大而可点 */
     .cover-kicker { letter-spacing: 0.4em; padding-left: 0.4em; }
@@ -624,7 +625,7 @@
   .dl-row.on .dl-bar b { background: linear-gradient(90deg, #42d392, #b8ffd9); }
 
   /* 成就解锁横幅：居中、短时（2.4s），桌面 24% / 手机挂在状态卡叠列下（--tl-b + 44） */
-  #ach-banner { position: fixed; left: 50%; top: 24%; transform: translate(-50%, -6px); z-index: 23; display: inline-flex; align-items: center; gap: 7px;
+  #ach-banner { position: fixed; left: 50%; top: 15.5%; transform: translate(-50%, -6px); z-index: 23; display: inline-flex; align-items: center; gap: 7px;
     max-width: 92vw; padding: 7px 16px; border-radius: 999px; opacity: 0; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: linear-gradient(180deg, rgba(78, 60, 14, 0.88), rgba(30, 20, 4, 0.92)); border: 1px solid rgba(255, 214, 120, 0.72);
     box-shadow: 0 12px 30px rgba(0, 8, 16, 0.5), 0 0 26px rgba(255, 190, 70, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
@@ -669,7 +670,7 @@
     #daily-list { gap: 4px; margin-top: 4px; }
     .dl-name { font-size: 9px; }
     .dl-num { font-size: 8.5px; }
-    #ach-banner { top: calc(var(--tl-b, 170px) + 44px); font-size: 12px; padding: 6px 12px; }
+    #ach-banner { top: calc(var(--tl-b, 170px) + 38px); font-size: 12px; padding: 5px 12px; }
     .ach-panel { padding: 14px 10px 8px; }
     .ach-title { letter-spacing: 1px; }
     .ach-scroll { max-height: 58vh; padding: 6px; }

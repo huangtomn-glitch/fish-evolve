@@ -1994,6 +1994,9 @@ window.DSF = window.DSF || {};
     {
       const _sw = 5.2 + sp * 0.9, tyaw = (player.yaw || 0) + Math.sin(game.time * _sw * 0.5 + 0.3) * 0.07;
       resolveEntitySolids(player, pr, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.12), tipSin);
+      // fixqa A-07：朝向复检推出可能改 x/z（贴沙时到更高沙面）→ 再夹一次沙面，鱼腹不再入沙（旧版只在第一次解算后夹）
+      const floor3 = playerMinY(player.x, player.z);
+      if (player.y < floor3) { player.y = floor3; if (player.vy < 0) player.vy = 0; }
     }
     const f = player.f;
     if (f) {
@@ -2624,7 +2627,7 @@ window.DSF = window.DSF || {};
     $('ev-sub').textContent = st.phaseName + ' · 体型 ' + stageLen(st).toFixed(1) + 'm · 生命 ' + st.hp + ' · 速度 ' + st.speed.toFixed(1);
     ev.classList.remove('hidden'); void ev.offsetWidth;
     ev.style.animation = 'none'; void ev.offsetWidth; ev.style.animation = '';
-    clearTimeout(evolveTimer); evolveTimer = setTimeout(() => ev.classList.add('hidden'), 1900);
+    clearTimeout(evolveTimer); evolveTimer = setTimeout(() => ev.classList.add('hidden'), 1200);   // fixqa E-04：1.9s → 1.2s（与 CSS evA 同步，少遮 HUD）
     $('hint').classList.add('gone');
     audio.jackpot();
     env.bubbleBurst(player.x, player.y, player.z, 48);
@@ -4104,6 +4107,7 @@ window.DSF = window.DSF || {};
       camPosUpdate();
       if (game.started) camResolvePosition(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);   // 相机在圆柱 r+0.5 内推出 / 低于沙面+0.3 抬升
       if (game.started) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);       // c6：玩家中心→相机整线防遮挡（圆柱+地形），被挡拉到第一交点前 0.35m
+      if (game.started) { camera.position.x = clamp(camera.position.x, -WORLD.halfW - 8, WORLD.halfW + 8); camera.position.z = clamp(camera.position.z, -WORLD.halfD - 8, WORLD.halfD + 8); }   // fixqa C-03：相机不越出 WORLD 边界（玩家夹 ±178.5/±126.5，镜头曾到 x=-215）
       cam.dist = d0;
       camera.position.x += sx; camera.position.y += sy;
       if (cam.fpK > 0) camFpBlend(cam.fpK);   // cam2：第一人称（fpK→1 相机在鱼头；过渡中与第三人称位置/注视点/FOV 连续混合）
