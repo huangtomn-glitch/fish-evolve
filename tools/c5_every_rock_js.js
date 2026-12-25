@@ -394,6 +394,26 @@
       maxBody: +Math.max.apply(null, blocks.map(b => b.agg ? b.agg.maxBody : 0)).toFixed(4),
       maxTip: +Math.max.apply(null, blocks.map(b => b.agg ? b.agg.maxTip : 0)).toFixed(4),
       totalSub: blocks.reduce((n, b) => n + (b.agg ? b.agg.nsub : 0), 0), tol: TOL };
+    // fixqa B-01/B-02：远景剪影（dsfHard='far'）不得落在 5 个可玩区内（旧版按 180×128 地图布环，13 块落进海藻森林/珊瑚花园）；
+    //   同时统计碰撞表里残留的 far solid（应为 0：剪影已移出可玩边界，不再产生碰撞体 → 无空气墙 / 无平顶瞬移）
+    {
+      const zc = (Z && Z.zones) || [], far = { inZone: 0, cols: 0, verts: 0, solids: 0, zMinDist: 1e9, rows: [] };
+      for (let i = 0; i < S.length; i++) if (S[i].far || S[i].c6 === 'far') far.solids++;
+      E.scene.traverse(o => {
+        if (!o.isMesh || !o.userData || o.userData.dsfHard !== 'far' || !o.geometry || !o.geometry.attributes.position) return;
+        const pa = o.geometry.attributes.position; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, near = 1e9;
+        for (let k = 0; k < pa.count; k++) {
+          const x = pa.getX(k), z = pa.getZ(k);
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+          for (let zi = 0; zi < zc.length; zi++) { const zn = zc[zi], d = Math.hypot(x - zn.x, z - zn.z) - zn.r; if (d < near) near = d; if (d < 0) far.inZone++; }
+          far.verts++;
+        }
+        far.cols++; far.rows.push({ n: pa.count, x: [+x0.toFixed(1), +x1.toFixed(1)], z: [+z0.toFixed(1), +z1.toFixed(1)] });
+        if (near < far.zMinDist) far.zMinDist = +near.toFixed(1);
+      });
+      far.zMinDist = +(far.zMinDist === 1e9 ? 999 : far.zMinDist).toFixed(1);
+      out.farAudit = far;
+    }
     out.enum.rows = out.rows.length;
     out.blocks = blocks.map(b => ({ bid: b.bid, kind: b.kind, cls: b.cls, zone: b.zone, x: b.x, z: b.z, r: b.r, y0: b.y0, top: b.top, pos: b.pos, scale: b.scale, si: b.si, pass: b.pass }));
   }

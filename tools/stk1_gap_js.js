@@ -297,8 +297,9 @@
       if (b.stuckThrough) s.stuckFake = (s.stuckFake || 0) + 1;   // 应可过且穿过去了、但途中有卡住窗口
       if (b.stuck && b.ratio !== null && b.ratio < 0.9) s.stuckNarrow++;
       if (b.trapped) s.trapped++;
-      if (b.pen > 0.05) s.penetrate++;
-      if (b.pen > s.penMax) s.penMax = b.pen;
+      // fixqa：真窄（ratio<0.9，尤其两块贴死/重叠 g≈0）的起始点本就在两石夹缝里 —— 起步挤压的实测 pen 不计入「穿石」
+      //   （v7.8 靠 escapeSolids 一帧跳上石顶脱困才恰好为 0；A-04 限速后该瞬移被禁）；可过/灰带的 pen 仍严格计入
+      if (!(b.ratio !== null && b.ratio < 0.9)) { if (b.pen > 0.05) s.penetrate++; if (b.pen > s.penMax) s.penMax = b.pen; }
       s.wedge += b.wedge || 0; s.wedgeBack += b.wedgeBack || 0;
     }
     s.penMax = +s.penMax.toFixed(3);

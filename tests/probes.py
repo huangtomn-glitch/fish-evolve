@@ -1621,7 +1621,13 @@ async def stk1_gap(base_index, root_url):
     m = await _stk1_session(base_index, 390, 844, "medium", "stk1-gap-m", {"stages": [0, 14], "summary": True})
     out["desktop"] = d
     out["mobile"] = m
-    out["errors"] = (d.get("errors") or []) + (m.get("errors") or [])
+    # fixqa B-03：把硬珊瑚（flora 硬质珊瑚 + glb staghorn/brain/table）也纳入邻石缝（corals=true）——桌面阶段 0，限 24 对控制时长
+    try:
+        c = await _stk1_session(base_index, 1280, 800, "high", "stk1-gap-corals", {"stages": [0], "summary": True, "corals": True, "limit": 24})
+    except Exception as e:  # noqa: BLE001
+        c = {"boot": False, "res": {"err": "corals session: " + repr(e)}, "errors": [repr(e)]}
+    out["corals"] = c
+    out["errors"] = (d.get("errors") or []) + (m.get("errors") or []) + (c.get("errors") or [])
     return out
 
 

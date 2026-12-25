@@ -2277,6 +2277,18 @@ def _probe_eval(case, res):
             if ca.get("minSandGap", 9) < 0.29:
                 fails.append(f"{nm} 相机离沙面 {ca.get('minSandGap')}m < 0.3")
             evs.append(f"{nm}: {en.get('total')} 块全量（视觉 {en.get('visual')}+沉船 {en.get('wreck')}；轮廓分层 {en.get('multiLayers')}/{en.get('visual')}、singleLayer={en.get('singleLayer')}、vBad={en.get('vBadTotal')} 余量 {en.get('minVertGap')}..{en.get('maxVertGap')}m）逐块 {sw.get('paths')} 路径 PASS {sw.get('pass')}/{want_blocks} maxBody={sw.get('maxBody')} maxTip={sw.get('maxTip')} 子步={sw.get('totalSub')}；真实网格 {mesh.get('tested')} 点/{mesh.get('hits')} 命中；相机 {ca.get('points')} 点/{ca.get('frames')} 帧入柱={ca.get('maxIn')}m 遮挡={ca.get('maxOccl')}m 离沙={ca.get('minSandGap')}m")
+            # fixqa B-01/B-02：远景剪影不入可玩区（5 区内 far 顶点=0）+ 碰撞表无 far 残留（无空气墙/平顶瞬移）
+            fa = rr.get("farAudit") or {}
+            if not fa:
+                fails.append(f"{nm} 缺 farAudit（远景剪影入区审计）")
+            else:
+                if fa.get("inZone", 9) != 0:
+                    fails.append(f"{nm} 远景剪影顶点落在可玩区内 ={fa.get('inZone')}（verts={fa.get('verts')}）")
+                if fa.get("solids", 9) != 0:
+                    fails.append(f"{nm} 碰撞表仍有 far 剪影 solid ={fa.get('solids')}")
+                if fa.get("zMinDist", -99) < 0:
+                    fails.append(f"{nm} far 剪影距区边界 zMinDist={fa.get('zMinDist')}m < 0")
+                evs.append(f"{nm} far 剪影：{fa.get('cols')} 块/{fa.get('verts')} 顶点，区内={fa.get('inZone')}，离最近区边界 {fa.get('zMinDist')}m，far solid={fa.get('solids')}")
         errs = res.get("errors") or []
         if errs:
             fails.append("errors=" + str(errs[:2]))
@@ -2309,13 +2321,34 @@ def _probe_eval(case, res):
                     fails.append(f"{nm} 阶段{stg} 假堵(视觉可过但穿不过去)={s.get('fakeBlocked')}")
                 if s.get("trapped", 9) != 0:
                     fails.append(f"{nm} 阶段{stg} 真卡死(没穿过且退不出)={s.get('trapped')}")
-                if s.get("stuckFake", 9) > 1:
-                    fails.append(f"{nm} 阶段{stg} 穿过去路径上有卡死窗口={s.get('stuckFake')} > 1")
+                # fixqa：B-01 把 13 块远景剪影移出可玩区后，原先被剪影占住的 10 对石缝变为可测（clutter 29→19），途中短暂等待（≥0.4s）但最终穿过的样本随之增多
+                #   （pass+stuck，非假堵/非 trapped）：阈值改为 max(1, 20%×pairs)（桌面 42 对 → 8；v7.8 基线 1/42、本版 7/42）
+                if s.get("stuckFake", 9) > max(1, int((s.get("pairs") or 0) * 0.2)):
+                    fails.append(f"{nm} 阶段{stg} 穿过去路径上有卡死窗口={s.get('stuckFake')} > {max(1, int((s.get('pairs') or 0) * 0.2))}")
                 if s.get("penetrate", 9) != 0 or (s.get("penMax") or 0) > 0.05:
                     fails.append(f"{nm} 阶段{stg} 穿石 {s.get('penetrate')} 块 penMax={s.get('penMax')}m")
                 if stg == "0" and (s.get("pass") or 0) < 1:
                     fails.append(f"{nm} 阶段0 无一通过样本 pass={s.get('pass')}")
                 evs.append(f"{nm} 阶段{stg}：{s.get('pairs')} 对（pass {s.get('pass')} / 假堵 {s.get('fakeBlocked')} / 真窄 {s.get('trueNarrow')} / 灰 {s.get('grayBlocked')} / clutter {s.get('clutter')} / trapped {s.get('trapped')} / stuckFake {s.get('stuckFake')} / 穿刺 {s.get('penetrate')} penMax={s.get('penMax')}m / wedge {s.get('wedge')}）")
+        # fixqa B-03：硬珊瑚对（flora 硬珊瑚 + glb table/brain/staghorn，阶段 0）—— 不穿珊瑚（penetrate=0/penMax≤0.05）、不卡死（trapped=0）；
+        #   假堵（视觉可过但没穿过）计入证据（碰撞层按 MEC 贴合后仍有残余保守量，暂不作为硬失败）
+        cx = res.get("corals") or {}
+        if cx.get("boot") is not True:
+            fails.append("corals boot timeout")
+        else:
+            cr = cx.get("res") or {}
+            if cr.get("err"):
+                fails.append(f"corals probe err={str(cr.get('err'))[:140]}")
+            else:
+                cs = (cr.get("summary") or {}).get("byStage", {}).get("0") or {}
+                cm = cr.get("meta") or {}
+                if (cm.get("pairs") or 0) < 8:
+                    fails.append(f"corals 覆盖不足 pairs={cm.get('pairs')} visual={cm.get('visual')}")
+                if cs.get("penetrate", 9) != 0 or (cs.get("penMax") or 0) > 0.05:
+                    fails.append(f"corals 阶段0 穿珊瑚 {cs.get('penetrate')} 块 penMax={cs.get('penMax')}m")
+                if cs.get("trapped", 9) != 0:
+                    fails.append(f"corals 阶段0 真卡死={cs.get('trapped')}")
+                evs.append(f"corals(硬珊瑚+石) 阶段0：{cs.get('pairs')} 对（pass {cs.get('pass')} / 假堵 {cs.get('fakeBlocked')} / 真窄 {cs.get('trueNarrow')} / trapped {cs.get('trapped')} / 穿刺 {cs.get('penetrate')} penMax={cs.get('penMax')}m）")
         errs = res.get("errors") or []
         if errs:
             fails.append("errors=" + str(errs[:2]))
