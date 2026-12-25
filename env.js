@@ -1110,7 +1110,11 @@ window.DSF = window.DSF || {};
       solids.push({ x: cx, z: cz, r: r * 0.95, top });
       if (ROCK_GLB) rockSlots.covers.push({ i: i, x: cx, z: cz, r: r, top: top, baseY: baseY, h: h, capR: capR, solid: solids.length - 1 });   // c6：指向本塔 cover 圆柱
       // 顶部附生：扇珊瑚 + 鹿角/管状海绵（pushHard → envcoral 保守圆柱，排在本塔 cover 圆柱之后入 solids）
-      addFan(cx - r * 0.34, top + capR * 0.35, cz + 0.05, 0.62 + hash(i, 10) * 0.22, seed + 1.1, i % FAN_PAL.length, (hash(i, 11) - 0.5) * 1.0, true);   // 掩体塔顶附生（在石顶，不贴沙）
+      // fixqa WORLD-013：掩体塔被 glb 海蚀礁柱（reef_rock_g）顶替后，柱顶比旧石帽窄得多（顶层半径 0.69~0.89m）——
+      //   扇珊瑚旧位置 cx−0.34r（离轴 0.85m）在柱肩外悬空 1.4~6m（探针 gap 4.4~6.2m）。改为柱心附近（±0.06r）、
+      //   尺寸随塔 r 缩放（≤0.78×），底环完全落在 glb 顶层凸包内且根部埋入 0.2m 左右 → 视觉贴顶、探针根插/悬浮 0。
+      addFan(cx + (hash(i, 12) - 0.5) * r * 0.12, top + capR * 0.35, cz + (hash(i, 13) - 0.5) * r * 0.12,
+        (0.62 + hash(i, 10) * 0.22) * (r / 2.65) * 0.78, seed + 1.1, i % FAN_PAL.length, (hash(i, 11) - 0.5) * 0.5, true);   // 掩体塔顶附生（在石顶，不贴沙）
       const palTop = PAL[(i + 1) % PAL.length];
       pushHard({ geo: tubeSpongeGeo(0.62 + hash(i, 14) * 0.25, seed + 4.4, SPONGE_PALS[i % SPONGE_PALS.length]), matrix: trs(cx + r * 0.18, top + capR * 0.45, cz - 0.35, 0, hash(i, 15) * TAU, 0), meta: { k: 'env.hard', t: 'tube', on: 'cover' } });
       pushHard({ geo: branchCoralGeo(0.62 + hash(i, 16) * 0.25, seed + 6.6, PAL[(i + 2) % PAL.length]), matrix: trs(cx - r * 0.22, top + capR * 0.42, cz - 0.25, 0, hash(i, 17) * TAU, 0), meta: { k: 'env.hard', t: 'branch', on: 'cover' } });
