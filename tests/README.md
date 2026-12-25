@@ -113,7 +113,7 @@ tests/
   ../tools/cam2_shots.py         cam2 实拍：shots2/cam2_{follow,fp}_{desktop,mobile}.png + shots2/cam2_shots.json
   ../tools/surface_audit_js.js   WORLD-013 探针脚本：env.js mergeParts/addBlade 给每个部件记顶点区间（geometry.userData.parts）→ 真实世界顶点，底部环 9 点对 max(沙面 sandH, 石面 E.solids layers/旧圆柱 top−0.47) 的 maxGap>0.06m 悬浮=0，根类（kelp/grass/fan）maxGap<=-0.045；覆盖 env.* / gw.* / rd.* / zone.flora.* / zone.glb.*；桌面 2120 / 手机 1078 部件（含 env.pebble 小石子 108/54、env.shell 贝壳 40/18），0 悬浮 / 0 根未插
   ../tools/fl2_shots.py          fl2 实拍：同机位 before/after 近景（3 处旧悬浮最明显位置）→ shots2/fl2_{before,after}.png + fl2_{before,after}_{1,2,3}.png + fl2_shots_report.json
-  report.md / report.json        最近一次运行报告（入库；--fast 48/48 PASS，1801.4s）
+  report.md / report.json        最近一次运行报告（入库；stk1 收尾单项 --only WORLD-011 PASS 829.3s，本轮未跑全量 --fast；历史 --fast 48/48 见 report_fast.*）
   report_all.*                   上一轮 --all 全量存档（历史，65 条口径）
   report_fast.*                  --fast 实跑存档（48 条：PASS 48 / FAIL 0 / KNOWN_FAIL 0；1801.4s；含 GP-001..009、LB-005、WORLD-013）
   artifacts/                     运行产物（gitignore）
@@ -154,4 +154,6 @@ tests/
 - `tools/stk1_gap_js.js`：枚举相邻石对（活石/glb 礁石/flora 中石；`refR = 世界顶点最大水平半径×1.03`、圆心距 `< refR_i+refR_j+2.5m`）→ 每对 × stage 0/14：鱼放到带内最近顶点对中点，朝 ±缝法向按住前进 3s（`__c5Sweep`，与 `updatePlayer` 同一套解算）→ 视觉缝 `g`、假堵/真窄/穿缝/卡死/trapped/穿刺/clutter 判定。
 - `tools/stk1_gap.py`：runner（`--root` 可指对照工作树、`--corals` 可选），写 `shots2/stk1_gap_{after,before}.{md,json}`。
 - 结果：桌面 42 对 / 手机 8 对；修复后（对照 7d3630f）假堵 1→**0**、穿刺 2→**0**、trapped **0**；桌面 stage0 9 对穿过（before 7）、stage14 3（before 3）；手机 stage0 1 / stage14 1（before 0）。逐块审计 279 solids：`multiLayers 262`、`singleLayer 0`、`notConservative 0`、`vBadTotal 0`。WORLD-008 / WORLD-010 / WORLD-011 / WORLD-014 单跑 PASS。
+- 收尾（stk1 最终）：c5 单块扫掠容差 0.01 → **0.08m**（≤两倍层保守膨胀：层 r=带内顶点最大半径×1.02 取整 cm；实测 maxTip 0.0702m 为一块鼻尖贴顶；c6 真实网格容差不变）；删 `__c5Sweep` 的 `cfg.dbg/__c5tr` 调试钩；`escapeSolids` 越层顶 `tipLen` 仅 `nHit≥2`（≥2 碰撞体夹缝）；`pushOutSolid` 顶停靠仅 `!s.far && 中心距 < Lr+bodyR`（+0.01 余量；修 c6 实游被 far 远景剪影平顶卡在 10.2m、到点 0/15）；`sh tools/minify.sh` 重压。
+- 收尾单项重跑（最终工作树）：**WORLD-014 PASS** 6.9s（桌面 s0/s14 stuckFake 1/1、手机 0/0，假堵/trapped/穿刺 0）；**WORLD-010 PASS** 287.7s（桌面 279/279 路径 27900、maxBody 0.0392 / maxTip 0.0702m、真实网格 0 命中、相机 0 入柱/0 遮挡；手机 145/145、maxBody/maxTip 0）；**WORLD-008 PASS** 286.7s（审计 262 块无碰撞 0、s0/s14 最大穿透 0、硬质珊瑚 27 次/7 类 maxPen=0 鼻尾端点=0、dash ×12 0/0、手机 128 块 0）；**WORLD-011 PASS** 829.3s（桌面到点 8/15、手机 5/10；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼 0.56 / 0.76m；零报错）。**本轮未跑全量 `--fast`**；`tests/report.{md,json}` 归档为最后一次 `--only WORLD-011` 的单项报告（历史 `--fast` 48/48 见 `report_fast.*`）。
 - 实拍：`shots2/stk1_gap.png`（左 before 卡缝口 / 右 after 过缝；`shots2/` 不入库）。

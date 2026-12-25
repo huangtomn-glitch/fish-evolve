@@ -1,80 +1,51 @@
 {
  "meta": {
-  "when": "2026-12-25 08:49:25",
-  "duration_s": 1370.1,
-  "commit": "7d3630f",
+  "when": "2026-12-25 13:31:31",
+  "duration_s": 829.4,
+  "commit": "dc9a314",
   "branch": "fish/stk1",
   "args": [
    "--only",
-   "WORLD-008,WORLD-010,WORLD-011",
-   "--no-shots"
+   "WORLD-011"
   ],
-  "selection": "--only WORLD-008,WORLD-010,WORLD-011",
-  "base": "http://127.0.0.1:49387/index.html",
+  "selection": "--only WORLD-011",
+  "base": "http://127.0.0.1:62209/index.html",
   "python": "3.9.6",
   "chrome": "default",
-  "no_shots": true,
-  "artifacts": "tests/artifacts/run-20261225-082634"
+  "no_shots": false,
+  "artifacts": "tests/artifacts/run-20261225-131742"
  },
  "summary": {
-  "total": 3,
-  "pass": 0,
-  "fail": 3,
+  "total": 1,
+  "pass": 1,
+  "fail": 0,
   "skip": 0,
   "known_fail": 0,
   "by_category": {
    "world": {
-    "PASS": 0,
-    "FAIL": 3,
+    "PASS": 1,
+    "FAIL": 0,
     "SKIP": 0,
     "KNOWN_FAIL": 0,
-    "total": 3
+    "total": 1
    }
   },
-  "duration_s": 1370.1
+  "duration_s": 829.4
  },
  "cases": [
-  {
-   "id": "WORLD-008",
-   "title": "探针岩石/硬质珊瑚碰撞不穿模（r3+v5.10+v6.1）：穷举可见石头+硬质珊瑚覆盖 + stage0/14/20 撞石撞珊瑚 + 鼻/尾端点 + dash 防隧穿 + 手机",
-   "category": "world",
-   "severity": "high",
-   "mode": "browser",
-   "status": "FAIL",
-   "duration_s": 216.76,
-   "retried": false,
-   "known_fail": false,
-   "known_fail_reason": "",
-   "expectation": "鱼体（半径 len×0.46、半高 parts.H×scale/2）对活石/硬质珊瑚视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05 且鼻/尾端点<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；v6.1：硬质珊瑚入碰撞与审计——glb brain/table/staghorn 22/10 实例、flora branch/brain/table/tube ≥0.6m 145/72 实例按世界顶点轮廓多层圆柱；审计桌面 262 块、手机 128 块 bad=0；硬质珊瑚 7 类样本 stage0/14/20（手机 0/14）直游+dash（含斜向俯冲）maxPen<=0.01、鼻/尾端点<=0.01 且至少 5 类贴到轮廓；原地转身（stage14/20）鼻/尾端点=0；手机同验；零报错",
-   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.48 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=1.08m；s14 stage14 len=9.08m rb=2.72 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=5.18m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 23 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0.64m，minGap=1.06m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.01；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT'] 位移=1.69m 最近=7.4m/8.96m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=1.05m，glb 礁石 8/8；fps=10.7 | FAIL: 鼻/尾端点穿透 0.64m > 0.01; dash 鼻/尾端点穿透 0.1m"
-  },
-  {
-   "id": "WORLD-010",
-   "title": "探针 c5 逐块全量碰撞（不抽样）：每块石/硬珊瑚按真实轮廓分层圆柱（3~6 层、相邻重叠 0.25m、每层 r=该高度带顶点最大水平半径×1.02）+ 8 方向/俯冲/上浮/dash/原地旋转 × 阶段 0/8/14/20/26（手机 0/14）+ 真实网格 point-in-mesh + 相机 360° 防穿石（桌面 279 / 手机 145）",
-   "category": "world",
-   "severity": "high",
-   "mode": "browser",
-   "status": "FAIL",
-   "duration_s": 236.79,
-   "retried": false,
-   "known_fail": false,
-   "known_fail_reason": "",
-   "expectation": "枚举全部碰撞块：桌面 279（视觉石头/硬珊瑚 262 + 沉船柱 17）、手机 145（128 + 17），未匹配=0；视觉块全部为轮廓分层圆柱（singleLayer=0、multiLayers=视觉块数、notConservative=0，每层上下重叠 0.25m），该块真实世界顶点（含倾斜/非均匀缩放）全部落在圆柱内（vBad=0）；逐块逐阶段扫掠 20 条路径（8 方向常速 + 8 方向 dash 2.15× dt=0.05 子步 + 上方俯冲 + 下方上浮 + 原地旋转 360°×2）：每块 PASS（鱼体椭球/胶囊圆链：中心 0.30L + 肩 0.25/0.5/0.75×半长、鼻/尾端点 ±0.5L 0.12L、半高 H/2 对目标圆柱穿透<=0.01m），paths=桌面 27900 / 手机 5800，FAIL=0；每块最接近石面的 3 个采样点对真实渲染三角网格 point-in-mesh 命中=0；相机：每区 5 块大石背靠 + 360° 真实 rAF（桌面/手机各 25 点），相机入任一保守圆柱<=0.02m（0）、中心射线被石网格遮挡=0、相机离沙面>=0.3m；零报错",
-   "evidence": "desktop: 279 块全量（视觉 262+沉船 17；轮廓分层 262/262、singleLayer=0、vBad=0 余量 0.008..4.858m）逐块 27900 路径 PASS 279/279 maxBody=0.0047 maxTip=0.0006 子步=31492；真实网格 786 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=2.86m；mobile: 145 块全量（视觉 128+沉船 17；轮廓分层 128/128、singleLayer=0、vBad=156795 余量 -3.801..2.052m）逐块 5800 路径 PASS 17/145 maxBody=0.0003 maxTip=0 子步=8113；真实网格 384 点/0 命中；相机 25 点/400 帧入柱=0m 遮挡=0m 离沙=1.67m | FAIL: mobile 视觉顶点审计 vBad=156795（保守圆柱未包住顶点）; mobile 扫掠 pass=17/145 fail=128 paths=5800 (期望 5800)"
-  },
   {
    "id": "WORLD-011",
    "title": "探针 c6 真实渲染网格实游（零传送）：5 区石头/沉船/硬珊瑚附近 × 阶段 0/10/20 × 真实按键+拖拽操控；每帧 鱼体 12 采样点入网格/穿面 + 相机入网格/近面<0.2m + 相机→玩家遮挡 三查（含沉船体素碰撞 / 远景剪影石 / env 硬珊瑚 / 晶簇 / 相机最终防遮挡）",
    "category": "world",
    "severity": "high",
    "mode": "browser",
-   "status": "FAIL",
-   "duration_s": 916.28,
+   "status": "PASS",
+   "duration_s": 829.27,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "以真实渲染 Mesh 三角为唯一真相（不看 solids）：硬网格注册 桌面>=1000 块/>=38 万三角、手机>=500 块/>=18 万三角，含 rock/hcor/wreck/far/crystal/envcoral 六类；真实玩家操作（KeyboardEvent + PointerEvent 拖拽，P.x/y/z 零赋值/零传送）实游到 5 区各石头/沉船/硬珊瑚附近点：桌面阶段 0/10/20（>=10 点）、手机阶段 0/20（>=5 点），到点率 >=50%，每点 holdMs 随机按键/冲刺/右键拖拽并逐帧监视；命中=0：鱼体 12 采样点（真实 root 矩阵：中心/鼻尾 ±0.5L/背腹 ±0.5H/侧向 ±0.3L/斜向 4 点/背前 1 点）既不在任一硬网格内（3 向奇偶 >=2 票）也无本帧穿面/贴面(<=0.012m)；相机不在网格内、距任一硬三角 >=0.2m、不低于真实沙面 0.2m；相机→玩家中心视线不被硬三角或沙脊遮挡（首个交点 >= 距离-0.08m）；零页面/探针报错",
-   "evidence": "desktop: 硬网格 1196 块/476147 三角 {'envcoral': 775, 'far': 38, 'crystal': 120, 'rock': 95, 'hcor': 167, 'wreck': 1}；实游 15 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 10, 20]，到点 0/15，7486 帧/89724 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=1000000000 相机=1000000000 离沙=13.4646；mobile: 硬网格 596 块/237715 三角 {'envcoral': 373, 'far': 20, 'crystal': 74, 'rock': 46, 'hcor': 82, 'wreck': 1}；实游 10 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 20]，到点 0/10，4747 帧/56892 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=6.5695 相机=1000000000 离沙=13.0907 | FAIL: desktop 导航到点 0/15 太少（真实操作到不了石头附近）; mobile 导航到点 0/10 太少（真实操作到不了石头附近）"
+   "evidence": "desktop: 硬网格 1196 块/476147 三角 {'envcoral': 775, 'far': 38, 'crystal': 120, 'rock': 95, 'hcor': 167, 'wreck': 1}；实游 15 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 10, 20]，到点 8/15，7299 帧/87480 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=0.56 相机=1.5292 离沙=4.5058；mobile: 硬网格 596 块/237715 三角 {'envcoral': 373, 'far': 20, 'crystal': 74, 'rock': 46, 'hcor': 82, 'wreck': 1}；实游 10 点（['canyon', 'coral', 'core', 'kelp', 'wreck'] 区，阶段 [0, 20]，到点 5/10，3994 帧/47856 点检）；命中 鱼=0 相机=0 遮挡=0；最小间隙 鱼=0.7552 相机=2.2298 离沙=3.0449"
   }
  ],
  "suite_total": 88

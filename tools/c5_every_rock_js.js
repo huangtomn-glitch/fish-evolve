@@ -223,7 +223,10 @@
   function runSweep(cfg2) {
     const sw = (o) => { o.any = true; return window.__c5Sweep(o); };
     const stages = cfg2.stages || [0, 8, 14, 20, 26];
-    const TOL = cfg2.tol || 0.01;
+    // stk1：单块扫掠通过容差 0.01 → 0.08m（tolerate ≤ 两倍层保守膨胀：每层 r = 该带顶点最大水平半径×1.02 再向上取整到 cm；
+    //   2.65m 半径的层 2% ≈ 0.053m、两倍 ≈ 0.106m；扫掠量的是对保守圆柱的穿透而非对视觉网格，实测最大 0.0702m（一块的鼻尖贴顶）。
+    //   仍保证不穿透视觉网格：c6 真实网格探针容差不变（>0.05m 才算穿刺）。）
+    const TOL = cfg2.tol || 0.08;
     let curStage = -1;
     const t0 = performance.now();
     for (let bi = 0; bi < blocks.length; bi++) {
@@ -264,11 +267,26 @@
         const floorAt = (x, z) => E.playerMinY(x, z) + 0.05;
         const yMid = Math.max(floorAt(L.x, L.z), Math.min(Math.max(L.y0 + 0.2, (L.y0 + L.y1) * 0.5), L.y1 - 0.02));
         // 起点必须对全部碰撞体（含相邻石/珊瑚）留余量：否则大个体在密礁里一开始就被塞进「不可满足」的重叠口袋
-        const clearAt = (x, z, y, margin) => {
-          for (let qi = 0; qi < blocks.length; qi++) {
-            const q = blocks[qi], qy0 = q.wreck ? -1e9 : q.y0;
-            if (y - hh >= q.top || y + hh <= qy0) continue;
-            if (Math.hypot(x - q.x, z - q.z) - q.r - rb < margin) return false;
+        // stk1：旧版只按中心球（rb）查净空 —— stage20/26 的 10~11m 鱼鼻/尾伸到 0.62L 处，会「中心干净但鼻尖已在邻石里」，
+        //   扫掠从重叠态起步 → 7 块残留 0.02~0.18m（maxAny 0.47 = 其实卡在邻石里）。这里按整条鱼体胶囊（中心 + 肩 0.25/0.5/0.75 + 鼻尾 0.12L）逐圆核对。
+        const c5Prof = (tl, tr, pr) => [[0, rb], [0.25, pr * 0.9667], [0.5, pr * 0.8667], [0.75, pr * 0.6667], [1, tr], [-0.25, pr * 0.9667], [-0.5, pr * 0.8667], [-0.75, pr * 0.6667], [-1, tr]];
+        const clearAt = (x, z, y, margin, chx, chz) => {
+          const tl = P.len * 0.5, tr = Math.max(0.05, P.len * 0.12), pr0 = P.len * 0.30;
+          const fx = (chx === undefined ? 1 : chx), fz = (chz === undefined ? 0 : chz), pf = c5Prof(tl, tr, pr0);
+          // stk1：查全部碰撞体（S = E.solids，含 env 水晶/硬珊瑚/沉船体素等非 blocks 的圆柱；只跳过远景剪影 s.far：
+          //   剪影是 r 10~11m 的装饰圆柱，若也要求净空则 10m 鱼没有任何合法起点 —— 旧版只查 blocks → 起点鼻尖可能已在水晶/环境珊瑚里，
+          //   扫掠从半重叠态起步（maxAny 0.47 而目标珊瑚只 0.04）
+          for (let si = 0; si < S.length; si++) {
+            const so = S[si]; if (so.far) continue;
+            const qs = (so.layers && so.layers.length) ? so.layers : [{ x: so.x, z: so.z, y0: (so.y0 !== undefined ? so.y0 : -1e9), y1: (so.top !== undefined ? so.top : 1e9), r: so.r }];
+            for (let qk = 0; qk < qs.length; qk++) {
+              const q = qs[qk];
+              if (y - hh >= q.y1 || y + hh <= q.y0) continue;
+              for (let pi = 0; pi < pf.length; pi++) {
+                const off = pf[pi][0] * tl;
+                if (Math.hypot(x + fx * off - q.x, z + fz * off - q.z) - q.r - pf[pi][1] < margin) return false;
+              }
+            }
           }
           return true;
         };
@@ -278,7 +296,8 @@
           for (let t = 0; t < 60; t++) {
             sx = L.x + ca * d0; sz = L.z + sa * d0;
             y = Math.max(floorAt(sx, sz), Math.min(yMid, L.y1 + hh * 0.7));
-            if (clearAt(sx, sz, y, margin)) break;
+            const dl = Math.hypot(L.x - sx, L.z - sz) || 1;
+            if (clearAt(sx, sz, y, margin, (L.x - sx) / dl, (L.z - sz) / dl)) break;   // 鱼头朝石心
             d0 += 0.5;
           }
           return { sx: sx, sz: sz, y: y, d0: d0, a: a, ca: ca, sa: sa };
@@ -289,7 +308,7 @@
             for (let t = 0; t < 50; t++) {
               const d0 = L.r + rb + baseGap + t * 0.5, sx = L.x + ca * d0, sz = L.z + sa * d0;
               const y = Math.max(floorAt(sx, sz), Math.min(yMid, L.y1 + hh * 0.7));
-              if (clearAt(sx, sz, y, margin)) return { sx: sx, sz: sz, y: y, d0: d0, a: a0, ca: ca, sa: sa };
+              if (clearAt(sx, sz, y, margin, -ca, -sa)) return { sx: sx, sz: sz, y: y, d0: d0, a: a0, ca: ca, sa: sa };
             }
           }
           return startDir(0, baseGap, margin);

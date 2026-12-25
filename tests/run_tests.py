@@ -1939,9 +1939,10 @@ def _probe_eval(case, res):
                 fails.append(f"硬质珊瑚直游 stages={sorted(hs)} 缺 0/14/20")
             if hmp > 0.01:
                 fails.append(f"硬质珊瑚直游最大穿透 {hmp}m > 0.01")
-            if htip > 0.10:
-                fails.append(f"鼻/尾端点穿透 {htip}m > 0.10")
-            touched = set(x.get("kind") for x in hr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
+            if htip > 0.01:
+                fails.append(f"鼻/尾端点穿透 {htip}m > 0.01")
+            # 贴面：鱼体任一部位（中心球或鼻/尾端点球 0.12L）离珊瑚轮廓 <=1.2m —— 胶囊鱼体下鼻尖先接触，中心球不会到 1.2m 内
+            touched = set(x.get("kind") for x in hr if min(x.get("minGap", 99) - (x.get("rb") or 0), x.get("tipGap", 99)) <= 1.2)
             if len(touched) < 5:
                 fails.append(f"硬质珊瑚直游贴面样本 kinds {len(touched)} < 5: {sorted(touched)}")
             evs.append(f"硬质珊瑚 {len(hr)} 次/{len(hk)} 类/stage {sorted(hs)}：maxPen={hmp}m，鼻尾端点={htip}m，minGap={hmg}m")
@@ -1967,8 +1968,8 @@ def _probe_eval(case, res):
             fails.append("缺少硬质珊瑚斜向俯冲 dash")
         else:
             dmp2 = max([x.get("tipPen", 0) for x in dash] or [0])
-            if dmp2 > 0.10:
-                fails.append(f"dash 鼻/尾端点穿透 {dmp2}m > 0.10")
+            if dmp2 > 0.01:
+                fails.append(f"dash 鼻/尾端点穿透 {dmp2}m > 0.01")
             else:
                 evs.append(f"dash ×{len(dash)}（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen={maxd} 鼻尾端点={dmp2} 子步={sum((x.get('subSteps') or 0) for x in dash)}")
         evs.append("push0 " + " ".join(f"{p.get('label')}={p.get('pen')}" for p in push0))
@@ -2051,10 +2052,10 @@ def _probe_eval(case, res):
                     fails.append(f"手机硬质珊瑚直游 kinds {len(mhk)} < 7: {sorted(mhk)}")
                 if not ({0, 14} <= mhs):
                     fails.append(f"手机硬质珊瑚直游 stages={sorted(mhs)} 缺 0/14")
-                if mhmp > 0.01 or mhtip > 0.10:
+                if mhmp > 0.01 or mhtip > 0.01:
                     worst = max(mhr, key=lambda x: max(x.get("maxPen", 0), x.get("tipPen", 0)))
                     fails.append(f"手机硬质珊瑚直游 maxPen={mhmp} tipPen={mhtip} worst={str(worst)[:260]}")
-                mtouch = set(x.get("kind") for x in mhr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
+                mtouch = set(x.get("kind") for x in mhr if min(x.get("minGap", 99) - (x.get("rb") or 0), x.get("tipGap", 99)) <= 1.2)
                 if len(mtouch) < 5:
                     fails.append(f"手机硬质珊瑚直游贴面 kinds {len(mtouch)} < 5: {sorted(mtouch)}")
             mdash = m.get("dash") or []

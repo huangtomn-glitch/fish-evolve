@@ -606,9 +606,11 @@ window.DSF = window.DSF || {};
       const bodyV = !(o.y - halfH >= Ly1 || o.y + halfH <= Ly0);   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
       if (!bodyV || !(bodyR > 0)) return;
       if (topLayer && o.y >= Ly1 && o.vy !== undefined && o.vy < -1e-4) {   // 从上方俯冲（向下速度）到石顶：抬到顶面以上可停在石顶；水平/上浮则按侧面推出
-        o.y = Ly1 + halfH;
-        o.vy = 0;
-        o._hitTop = true; hit = true; return;
+        // stk1：仅当鱼体中心真的在该层水平范围内（centroid 距 < Lr + bodyR）才停靠，且 far 远景剪影（r 10~11m 巨型平顶）一律不停靠。
+        //   旧版无水平判断：同一 24m 网格里任何顶层顶面低于当前高度的圆柱都会把鱼「放」到它顶上（o.y = Ly1+halfH，瞬移 + vy=0），
+        //   c6 实游在 z=-9 一带被 far 剪影放到 10.2m 悬空平面上再也下不来（到点 0/15、离沙 13.5m）。+0.01 余量避免停在层顶时被量到贴顶穿透。
+        const _dxT = o.x - Lx, _dzT = o.z - Lz, _rrT = Lr + bodyR;
+        if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) { o.y = Ly1 + halfH + 0.01; o.vy = 0; o._hitTop = true; hit = true; return; }
       }
       for (let k = 0; k < BODY_PROFILE.length; k++) {
         const u = BODY_PROFILE[k][0], rk = bodyR * BODY_PROFILE[k][1];
@@ -675,7 +677,7 @@ window.DSF = window.DSF || {};
   //   6~10 轮径向迭代卡在 0.02~0.1m 残留穿透。这里在常规推出后仍有余量时，沿 24 个方向 + 向上逐小步找「总穿透最小」的落点（切线滑出窄缝/爬顶），
   //   只移动刚好够的小步（≤1m/轮，共 ≤8 轮），不改变正常非卡住路径。
   const _penTry = { x: 0, y: 0, z: 0 };
-  function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
+  function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, nHit) {
     for (let it = 0; it < 14; it++) {
       const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
       if (cur <= 0.004) return;
@@ -700,7 +702,11 @@ window.DSF = window.DSF || {};
           for (let k = 0; k < Ls.length; k++) {
             const L = Ls[k];
             if (o.y - halfH >= L.y1 || o.y + halfH <= L.y0) continue;
-            if (Math.hypot(o.x - L.x, o.z - L.z) < L.r + bodyR + tipLen + 0.05 && L.y1 > top) top = L.y1;
+            // stk1：仅当本帧被 ≥2 个碰撞体同时阻挡（夹缝/楔形口袋：大个体被两侧石/珊瑚夹住，鼻尖也压着）才允许按胶囊鼻尖 reach（+tipLen）向上越层顶；
+            //   单一石头（c6 实游下潜撞石，1 个 solid）只按 v7.7 身体半径判 —— 否则鼻尖一碰石就被抬到石顶：c6 实游到点 0/15、离沙 13.5m 下不来。
+            //   远景剪影（s.far）巨型圆柱（r 10~11m / top 9.5~11m）始终禁止爬顶。
+            const reach = L.r + bodyR + (nHit >= 2 ? tipLen : 0) + 0.05;
+            if (!s.far && Math.hypot(o.x - L.x, o.z - L.z) < reach && L.y1 > top) top = L.y1;
           }
         }
         if (top > -1e8) {
@@ -722,20 +728,26 @@ window.DSF = window.DSF || {};
     const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
     let a0 = Math.atan2(o._hnZ || 0, o._hnX || 0);
     if (!o._hnX && !o._hnZ) a0 = Math.atan2(o._hitNz || 0, o._hitNx || 1);
-    let bx = 0, bz = 0, bd = 0, free = false;
-    const dists = [R / 3, R * 2 / 3, R];
-    for (let di = 0; di < 3 && !free; di++) {
+    let bx = 0, bz = 0, bd = 0, free = false, mbx = 0, mbz = 0, mbd = 0, mbp = 1e9;
+    // stk1：3 档距离太粗（R/3=3.4m 对 0.18m 的鼻/肩接触太远）→ 0.1/0.2/0.35/0.5/0.75/1.0 L 逐档找最近自由点
+    const dists = [R * 0.1, R * 0.2, R * 0.35, R * 0.5, R * 0.75, R];
+    for (let di = 0; di < dists.length && !free; di++) {
       const rr = dists[di];
       for (let k = 0; k < 16; k++) {
         const sg = (k & 1) ? 1 : -1, ang = a0 + sg * Math.ceil(k / 2) * Math.PI / 8;
         const cx = o.x + Math.cos(ang) * rr, cz = o.z + Math.sin(ang) * rr;
         _penTry.x = cx; _penTry.y = o.y; _penTry.z = cz;
-        if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) <= 0.004) { bx = cx; bz = cz; bd = rr; free = true; break; }
+        const pp = solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
+        if (pp <= 0.004) { bx = cx; bz = cz; bd = rr; free = true; break; }
+        if (pp < mbp) { mbp = pp; mbx = cx; mbz = cz; mbd = rr; }   // 无自由点时的最好落点（最不重叠）
       }
     }
-    if (!free) {                                   // 真窄：回退到上一帧位置
-      if (px !== undefined) { o.x = px; o.y = py; o.z = pz; o._wedgeBack = (o._wedgeBack || 0) + 1; }
-      return false;
+    if (!free) {
+      if (mbp < cur - 0.01) { bx = mbx; bz = mbz; bd = mbd; }   // stk1：真窄口袋也被围死时，朝「最不重叠」探查点挪 —— 旧版直接回退上一帧（本身也穿透）→ 永远卡在残余穿透
+      else {                                       // 真窄：回退到上一帧位置
+        if (px !== undefined) { o.x = px; o.y = py; o.z = pz; o._wedgeBack = (o._wedgeBack || 0) + 1; }
+        return false;
+      }
     }
     const dx = bx - o.x, dz = bz - o.z, dd = Math.hypot(dx, dz) || 1;
     const st = Math.min(dd, WEDGE_MAXSTEP * L);
@@ -780,7 +792,7 @@ window.DSF = window.DSF || {};
       for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
     }
     if (any && bodyR > 0) {
-      escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);   // 仅鱼体解算（tip-only 复检 bodyR=0 不做缝隙搜索，避免把中心拖进石）
+      escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, hitIds.length);   // 仅鱼体解算（tip-only 复检 bodyR=0 不做缝隙搜索，避免把中心拖进石）
       for (let pass = 0; pass < 8; pass++) if (!passAll()) break;  // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
       // stk1：防卡 wedge escape —— ≥2 个碰撞体同时阻挡 且（迭代后仍重叠 或 本帧位移 < 意图 25%）
       if (hitIds.length >= 2) {

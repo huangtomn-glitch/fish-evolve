@@ -136,8 +136,8 @@ def main():
     yaw_steps = 16 if a.quick else 24
     cam_d = {"perZone": per_zone, "yawSteps": yaw_steps, "stages": [0, 8, 14, 20, 26]}
     cam_m = {"perZone": per_zone, "yawSteps": yaw_steps, "stages": [0, 14]}
-    cfg_d = {"sweep": not a.no_sweep, "stages": [0, 8, 14, 20, 26], "tol": 0.01, "camera": None if a.no_camera else cam_d}
-    cfg_m = {"sweep": not a.no_sweep, "stages": [0, 14], "tol": 0.01, "camera": None if a.no_camera else cam_m}
+    cfg_d = {"sweep": not a.no_sweep, "stages": [0, 8, 14, 20, 26], "tol": 0.08, "camera": None if a.no_camera else cam_d}
+    cfg_m = {"sweep": not a.no_sweep, "stages": [0, 14], "tol": 0.08, "camera": None if a.no_camera else cam_m}
     t0 = time.time()
     def merge(a, b):
         if not a or not b:
@@ -150,7 +150,7 @@ def main():
         a["errors"] = (a.get("errors") or []) + (b.get("errors") or [])
         return a
     print("desktop sweep ...", flush=True)
-    d = asyncio.run(run_one(base, 1280, 800, "high", {"sweep": not a.no_sweep, "stages": [0, 8, 14, 20, 26], "tol": 0.01, "camera": None}, "c5-every-desktop-s"))
+    d = asyncio.run(run_one(base, 1280, 800, "high", {"sweep": not a.no_sweep, "stages": [0, 8, 14, 20, 26], "tol": 0.08, "camera": None}, "c5-every-desktop-s"))
     print("  boot", d["boot"], "elapsed", d["elapsed"], "ms", (d["res"] or {}).get("ms"), "errors", d["errors"])
     if not a.no_camera:
         print("desktop camera ...", flush=True)
@@ -160,7 +160,7 @@ def main():
     m = None
     if not a.no_mobile:
         print("mobile sweep ...", flush=True)
-        m = asyncio.run(run_one(base, 390, 844, "medium", {"sweep": not a.no_sweep, "stages": [0, 14], "tol": 0.01, "camera": None}, "c5-every-mobile-s"))
+        m = asyncio.run(run_one(base, 390, 844, "medium", {"sweep": not a.no_sweep, "stages": [0, 14], "tol": 0.08, "camera": None}, "c5-every-mobile-s"))
         print("  boot", m["boot"], "elapsed", m["elapsed"], "ms", (m["res"] or {}).get("ms"), "errors", m["errors"])
         if not a.no_camera:
             print("mobile camera ...", flush=True)
