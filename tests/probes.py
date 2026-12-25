@@ -45,6 +45,10 @@ try:
     SURFACE_JS = open(os.path.join(ROOT, "tools", "surface_audit_js.js"), encoding="utf-8").read()
 except Exception:
     SURFACE_JS = None
+try:
+    STK1_JS = open(os.path.join(ROOT, "tools", "stk1_gap_js.js"), encoding="utf-8").read()
+except Exception:
+    STK1_JS = None
 
 
 async def _wait_boot(b, lite=False, timeout_s=70.0):
@@ -460,12 +464,14 @@ ROCK_INIT_JS = r"""(async () => {
   }
   const body = () => {
     const f = P.f, H = (f && f.parts && f.parts.H) ? f.parts.H * (f.scale || 1) : P.len * 0.4;
-    return { rb: P.len * 0.46, hh: H * 0.5 };
+    return { rb: P.len * 0.30, hh: H * 0.5 };   // stk1：鱼体横向半径 0.30L（椭球/胶囊近似；鼻尾端点 0.12L）
   };
   const measure = (rk, x, y, z, rb, hh) => {
     let pen = 0, aabbPen = 0, dmin = 1e9;
     const yOv = Math.min(y + hh, rk.y1) - Math.max(y - hh, rk.y0);
-    for (const s of rk.slices) {
+    // stk1：碰撞已改为「按真实轮廓分层圆柱（3~6 层）」→ 度量用该块实体自身 layers（存在时），否则退回 16 带视觉剖面 slices
+    const src = (rk.solid && rk.solid.layers && rk.solid.layers.length) ? rk.solid.layers : rk.slices;
+    for (const s of src) {
       if (y - hh >= s.y1 || y + hh <= s.y0) continue;
       const d = Math.hypot(x - (s.x !== undefined ? s.x : rk.cx), z - (s.z !== undefined ? s.z : rk.cz));
       const p = s.r + rb - d; if (p > pen) pen = p;
@@ -484,7 +490,7 @@ ROCK_INIT_JS = r"""(async () => {
   const _tv = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
   const tipPen = (yaw, hh) => {
     const f = P.f; if (!f || !f.root || !_tv) return 0;
-    const tr = Math.max(0.05, P.len * 0.04);
+    const tr = Math.max(0.05, P.len * 0.12);
     const Ll = (f.parts && f.parts.len) || (P.len / (f.scale || 1));
     f.root.updateMatrixWorld(true);
     let mp = 0;
@@ -923,7 +929,7 @@ ROCK_DESKTOP_JS = r"""(async () => {
       for (const o of E.fishSys.list.slice()) if (o !== P.f && Math.hypot(o.x - P.x, o.z - P.z) < 40) E.fishSys.remove(o);
       const f = E.spawnAt('lionfish', sc, fx, py, 1, pz);
       E.game.safeT = 0; E.game.predT = 999;
-      const fr = flTarget * 0.46, fhh = ((f.parts && f.parts.H) || flTarget * 0.4) * 0.5 * sc;
+      const fr = flTarget * 0.30 + 0.05, fhh = ((f.parts && f.parts.H) || flTarget * 0.4) * 0.5 * sc;   // stk1：NPC 横向 0.30L+0.05（原 0.46L）
       const t0 = performance.now(), f0 = { x: f.x, z: f.z };
       const fTip = () => {   // v6.1：掠食者鼻/尾端点（±0.5L）对实体圆柱穿透
         const L = f.len * (f.scale || 1), yw = (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw);
@@ -1298,14 +1304,14 @@ C4_FUZZ_JS = r"""(async () => {
     const f = P.f, sc = (f && f.scale) || 1;
     const H = (f && f.parts && f.parts.H) ? f.parts.H * sc : P.len * 0.4;
     const Lloc = (f && f.parts && f.parts.len) ? f.parts.len : ((f && f.len) || P.len / sc);
-    return { rb: P.len * 0.46, hh: H * 0.5, Lloc: Lloc };
+    return { rb: P.len * 0.30, hh: H * 0.5, Lloc: Lloc };   // stk1：0.30L 横向半径（原 0.46L 大球）
   };
   const _tv = new THREE.Vector3();
   const tipPen = (d) => {
     const f = P.f; let mp = 0, who = null;
     // root 渲染鼻/尾（含 r7 lunge root 偏移）
     if (f && f.root) {
-      const tr = 0.04 * P.len;
+      const tr = 0.12 * P.len;
       for (const sx of [1, -1]) {
         _tv.set(sx * 0.5 * d.Lloc, 0, 0); f.root.localToWorld(_tv);
         const q = solidPen(_tv.x, _tv.y, _tv.z, tr, tr); if (q.pen > mp) { mp = q.pen; who = q.who; }
@@ -1528,6 +1534,44 @@ async def c5_every_rock(base_index, root_url):
     ms["errors"] = (ms.get("errors") or []) + (mc.get("errors") or [])
     out["mobile"] = ms
     out["errors"] = (ds.get("errors") or []) + (ms.get("errors") or [])
+    return out
+
+
+# --------------------------------------------------------------------------- stk1 neighbor-gap probe (WORLD-014)
+# 相邻石头对之间「视觉缝够宽就必须能过、不卡、不穿石」：
+#   · 石头类视觉块（活石 reef_rock_* / glb 礁石 rock_a,b / flora 中石；桌面 95 块 → 42 对 / 手机 46 块 → 8 对），
+#     圆心距 < refR_i + refR_j + 2.5m（refR = 世界顶点最大水平半径×1.03，与构建版本无关）；
+#   · 每对 × 阶段 0/14：玩家巡航高度 y 的竖直带内两块顶点最小水平间距 = 视觉缝宽 g；玩家直径 D = 0.6L（0.30L 横向半径）；
+#     真窄 g<0.9D；应可过 g≥1.15D；把鱼放到带内最近顶点对中点（缝中间）朝 ±法向按住前进 3s（window.__c5Sweep 同一套解算）；
+#     穿缝 = 越过缝线 ≥0.5L 且横向在 ±(g/2+0.15L)；卡死 = 任意 ≥0.4s 窗口位移 <0.5m；trapped = 没穿过且沿来路后退 0.8s 也退不出；
+#     穿刺 = 真实视觉鱼体（parts.W/len）对两块 16 带视觉剖面穿透 >0.05m；clutter = 缝口/出口被第三方碰撞体（如 c6 远景剪影大圆柱）占住 → 不计。
+
+
+async def _stk1_session(base_index, w, h, q, tag, cfg):
+    if not STK1_JS:
+        return {"boot": False, "res": {"err": "stk1_gap_js.js missing"}, "errors": ["missing stk1 js"]}
+    b = Browser(w, h, tag)
+    await b.start()
+    try:
+        await b.goto(base_index + "?q=" + q)
+        boot = await _wait_boot(b)
+        await asyncio.sleep(0.5)
+        await b.ev("window.__stk1cfg = " + json.dumps(cfg))
+        r = await b.ev(STK1_JS)
+        if not isinstance(r, dict):
+            r = {"err": str(r)[:400]}
+        return {"boot": boot, "res": r, "errors": _errs(b)}
+    finally:
+        await b.close()
+
+
+async def stk1_gap(base_index, root_url):
+    out = {"probe": "stk1_gap", "errors": []}
+    d = await _stk1_session(base_index, 1280, 800, "high", "stk1-gap-d", {"stages": [0, 14], "summary": True})
+    m = await _stk1_session(base_index, 390, 844, "medium", "stk1-gap-m", {"stages": [0, 14], "summary": True})
+    out["desktop"] = d
+    out["mobile"] = m
+    out["errors"] = (d.get("errors") or []) + (m.get("errors") or [])
     return out
 
 
@@ -2421,7 +2465,7 @@ GP_STUN_JS = r"""(async () => {
   E.setTarget(cov.x, P.y, cov.z); P.dashCd = 0; P.dashT = 0; P.stamina = 100; E.dash();
   let cs = null; for (const so of E.solids) { if (Math.abs(so.x - cov.x) < 0.05 && Math.abs(so.z - cov.z) < 0.05) { cs = so; break; } }
   let rockStun = 0, minGap = 99;
-  for (let i = 0; i < 14; i++) { await sleep(80); E.setTarget(cov.x, P.y, cov.z); rockStun = Math.max(rockStun, gp.stun().length); minGap = Math.min(minGap, Math.hypot(P.x - cov.x, P.z - cov.z) - (cs ? cs.r : cov.r * 0.5) - P.len * 0.46); }
+  for (let i = 0; i < 14; i++) { await sleep(80); E.setTarget(cov.x, P.y, cov.z); rockStun = Math.max(rockStun, gp.stun().length); minGap = Math.min(minGap, Math.hypot(P.x - cov.x, P.z - cov.z) - (cs ? cs.r : cov.r * 0.5) - P.len * 0.30); }
   release();
   out.rock = { stun: rockStun, minGap: +minGap.toFixed(2), alive: P.alive, solids: E.solids.length, covers: E.covers.length, y: +P.y.toFixed(2), top: +cov.top.toFixed(2) };
   out.errors = window.__errs || [];
@@ -3422,7 +3466,7 @@ async def surface_audit(base_index, root_url):
     return out
 
 
-PROBES = {"mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit, "surface_audit": surface_audit, "gp_eco": gp_eco, "gp_cam": gp_cam}
+PROBES = {"stk1_gap": stk1_gap, "mobile_core": mobile_core, "rock_collision": rock_collision, "desktop_core": desktop_core, "hud_matrix": hud_matrix, "shaft_black": shaft_black, "glb_ingame": glb_ingame, "c4_fuzz": c4_fuzz, "c5_every_rock": c5_every_rock, "lb_ui": lb_ui, "c6_mesh": c6_mesh, "gp1": gp1, "gp_goals": gp_goals, "gp_boss": gp_boss, "gp_modes": gp_modes, "ground_audit": ground_audit, "surface_audit": surface_audit, "gp_eco": gp_eco, "gp_cam": gp_cam}
 
 
 async def _run(name, base_index, root_url):

@@ -560,11 +560,10 @@ window.DSF = window.DSF || {};
     return _nearSolids;
   }
   // 把实体 o {x,y,z,vx,vz} 从单个碰撞体推出；命中时写 o._hitNx/_hitNz（最近一次法线，供 NPC 正面撞石掉头判定）
-  // v7.7 长体防穿模：额外检查鼻/尾两端点（±tipLen 沿航向 hx,hz，圆头半径 tipR）是否入圆柱（胶囊两端点抽样）；
-  //   入则把整体沿径向推出到端点在外 —— 细长鱼（鲨鱼/金枪鱼/鳗/海马等）拐弯时鼻尖/尾尖不刺入石面。
-  // v7.7：鼻/尾端点按渲染俯仰 tilt 计算实际高度（nose y = o.y + sin(tilt)·tipLen，tail y = o.y − …）：
-  //   旧版端点竖直只按身体半高判层 —— 大个体俯冲/上浮时鼻尖可离开身体竖直范围 ±0.8·tipLen（stage8 4.3m 鱼 ±1.7m），
-  //   会漏掉该层（fuzz：stage8 珊瑚层顶差 2cm 时鼻尖穿 0.71m 而中心球 0）。y0/y1 给定时端点球按自身 y 判层。
+  // stk1：鱼体不再用 0.46L 大球 —— 水平剖面 = 沿航向排布的一串圆（椭球/胶囊近似）：中心半宽 0.30L，向鼻/尾 ±0.5L 收到 0.12L；
+  //   BODY_PROFILE = [沿航向偏移/tipLen, 半径/bodyR]（±1 = 鼻/尾端点由 tipR 单独检测，含俯仰 tilt 的实际高度）。
+  //   → 视觉宽度≈碰撞宽度（缝能过）；中心+肩+鼻尾多点检测 + 子步 + 迭代 → 不穿石。
+  const BODY_PROFILE = [[0, 1], [0.25, 0.9667], [0.5, 0.8667], [0.75, 0.6667]];
   function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR, sinT, y0, y1) {
     let hit = false;
     const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));   // v7.7：俯仰时端点水平投影 = tipLen·cos(tilt)（fuzz 抓到深俯冲鼻尖缩短后更靠内撞侧珊瑚）
@@ -576,53 +575,58 @@ window.DSF = window.DSF || {};
       const d = Math.sqrt(d2), ux = d > 1e-4 ? rx / d : 1, uz = d > 1e-4 ? rz / d : 0, push = rr - d;
       o.x += ux * push; o.z += uz * push;
       if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
+      o._hitNx = ux; o._hitNz = uz;
+      o._hnX = (o._hnX || 0) + ux; o._hnZ = (o._hnZ || 0) + uz;   // stk1：接触法线合成（wedge escape 主方向）
       hit = true;
     }
     return hit;
   }
+  // 水平圆推挤：圆心 (cx,cz)、半径 rr 的碰撞圆 vs 实体中心 o（刚体平移）
+  function pushOutCircle(cx, cz, rr, o) {
+    const dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 >= rr * rr) return false;
+    const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0, push = rr - d;
+    o.x += ux * push; o.z += uz * push;
+    if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
+    o._hitNx = ux; o._hitNz = uz;
+    o._hnX = (o._hnX || 0) + ux; o._hnZ = (o._hnZ || 0) + uz;
+    return true;
+  }
   function pushOutSolid(s, o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
     let hit = false;
-    const hasTip = tipLen > 0, sy = sinT || 0;
+    const hasTip = tipLen > 0, sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));
     const layers = (s.layers && s.layers.length) ? s.layers : null;
-    const tipV = (y0, y1) => {
-      if (!hasTip) return false;
-      const ny = o.y + sy * tipLen, ty = o.y - sy * tipLen;
-      return !(ny - tipR >= y1 || ny + tipR <= y0) || !(ty - tipR >= y1 || ty + tipR <= y0);
+    const one = (Lx, Lz, Lr, Ly0, Ly1, topLayer) => {   // 实体层/单圆柱统一处理
+      let tipV = false;
+      if (hasTip) {
+        const ny = o.y + sy * tipLen, ty = o.y - sy * tipLen;
+        tipV = !(ny - tipR >= Ly1 || ny + tipR <= Ly0) || !(ty - tipR >= Ly1 || ty + tipR <= Ly0);
+        if (tipV && pushTipOut(Lx, Lz, Lr, o, hx, hz, tipLen, tipR, sy, Ly0, Ly1)) hit = true;
+      }
+      const bodyV = !(o.y - halfH >= Ly1 || o.y + halfH <= Ly0);   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
+      if (!bodyV || !(bodyR > 0)) return;
+      if (topLayer && o.y >= Ly1 && o.vy !== undefined && o.vy < -1e-4) {   // 从上方俯冲（向下速度）到石顶：抬到顶面以上可停在石顶；水平/上浮则按侧面推出
+        o.y = Ly1 + halfH;
+        o.vy = 0;
+        o._hitTop = true; hit = true; return;
+      }
+      for (let k = 0; k < BODY_PROFILE.length; k++) {
+        const u = BODY_PROFILE[k][0], rk = bodyR * BODY_PROFILE[k][1];
+        if (u === 0) { if (pushOutCircle(Lx, Lz, Lr + rk, o)) hit = true; continue; }
+        for (let sg = -1; sg <= 1; sg += 2) {
+          const off = sg * u * tipLen * cs;
+          if (pushOutCircle(Lx - hx * off, Lz - hz * off, Lr + rk, o)) hit = true;
+        }
+      }
     };
     if (layers) {
       for (let k = 0; k < layers.length; k++) {
         const L = layers[k];
-        const bodyV = !(o.y - halfH >= L.y1 || o.y + halfH <= L.y0);   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
-        if (!bodyV && !tipV(L.y0, L.y1)) continue;
-        if (hasTip && pushTipOut(L.x, L.z, L.r, o, hx, hz, tipLen, tipR, sy, L.y0, L.y1)) hit = true;
-        if (!bodyV) continue;
-        const rr = L.r + bodyR, dx = o.x - L.x, dz = o.z - L.z, d2 = dx * dx + dz * dz;
-        if (d2 >= rr * rr) continue;
-        const topLayer = (k === layers.length - 1);
-        if (topLayer && o.y >= L.y1 && o.vy !== undefined && o.vy < -1e-4) {   // 从上方俯冲（向下速度）到石顶：抬到顶面以上可停在石顶；水平/上浮则按侧面推出
-          o.y = L.y1 + halfH;
-          o.vy = 0;
-          o._hitTop = true; hit = true; continue;
-        }
-        const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
-        o.x = L.x + ux * rr; o.z = L.z + uz * rr;
-        if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
-        o._hitNx = ux; o._hitNz = uz; hit = true;
+        one(L.x, L.z, L.r, L.y0, L.y1, k === layers.length - 1);
       }
     } else {
       const y0 = s.y0 !== undefined ? s.y0 : -1e9, y1 = s.top !== undefined ? s.top : 1e9;
-      const bodyV = !(o.y - halfH >= y1 || o.y + halfH <= y0);
-      if (!bodyV && !tipV(y0, y1)) return false;
-      if (hasTip && pushTipOut(s.x, s.z, s.r, o, hx, hz, tipLen, tipR, sy, y0, y1)) hit = true;
-      if (!bodyV) return hit;
-      const rr = s.r + bodyR, dx = o.x - s.x, dz = o.z - s.z, d2 = dx * dx + dz * dz;
-      if (d2 < rr * rr) {
-        const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
-        if (o.y >= y1 && o.vy !== undefined && o.vy < -1e-4) { o.y = y1 + halfH; o.vy = 0; o._hitTop = true; return true; }
-        o.x = s.x + ux * rr; o.z = s.z + uz * rr;
-        if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
-        o._hitNx = ux; o._hitNz = uz; hit = true;
-      }
+      one(s.x, s.z, s.r, y0, y1, true);
     }
     return hit;
   }
@@ -636,19 +640,27 @@ window.DSF = window.DSF || {};
   //   本帧位移 > 0.6m（且 ≤ 8m，超过视为传送/瞬移不重放）时按 ≤0.6m 拆 2~4 步，从上一位置逐段前进并每段推出。
   //   prev 由调用方给（玩家=积分前位置；NPC=fishSys.update 前快照）→ 测试/重置里的瞬移不会被当成高速运动。
   const SOLID_SUBSTEP = 0.6, SOLID_SUBMAX = 4, SOLID_REPLAY_MAX = 8;
-  // 只读穿透深度（用于异形缝隙兜底搜索）：中心球 + 鼻/尾端点（与 pushOutSolid 同口径）
+  // 只读穿透深度（用于异形缝隙兜底搜索）：与 pushOutSolid 同口径（沿航向圆链 BODY_PROFILE + 鼻/尾端点）
   function solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
     let mp = 0;
-    const sy = sinT || 0;
+    const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));
     const near = collectNearSolids(o.x, o.z, bodyR);
     for (let i = 0; i < near.length; i++) {
       const s = near[i], Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
       for (let k = 0; k < Ls.length; k++) {
         const L = Ls[k];
         const bodyV = !(o.y - halfH >= L.y1 || o.y + halfH <= L.y0);
-        if (bodyV) { const p = L.r + bodyR - Math.hypot(o.x - L.x, o.z - L.z); if (p > mp) mp = p; }
+        if (bodyV && bodyR > 0) {
+          for (let q = 0; q < BODY_PROFILE.length; q++) {
+            const u = BODY_PROFILE[q][0], rad = bodyR * BODY_PROFILE[q][1];
+            if (u === 0) { const p = L.r + rad - Math.hypot(o.x - L.x, o.z - L.z); if (p > mp) mp = p; continue; }
+            for (let sg = -1; sg <= 1; sg += 2) {
+              const off = sg * u * tipLen * cs;
+              const p = L.r + rad - Math.hypot(o.x + hx * off - L.x, o.z + hz * off - L.z); if (p > mp) mp = p;
+            }
+          }
+        }
         if (tipLen > 0) {
-          const cs = Math.sqrt(Math.max(0, 1 - sy * sy));
           for (let sg = -1; sg <= 1; sg += 2) {
             const ty = o.y + sg * sy * tipLen;
             if (ty - tipR >= L.y1 || ty + tipR <= L.y0) continue;
@@ -688,7 +700,7 @@ window.DSF = window.DSF || {};
           for (let k = 0; k < Ls.length; k++) {
             const L = Ls[k];
             if (o.y - halfH >= L.y1 || o.y + halfH <= L.y0) continue;
-            if (Math.hypot(o.x - L.x, o.z - L.z) < L.r + bodyR + 0.05 && L.y1 > top) top = L.y1;
+            if (Math.hypot(o.x - L.x, o.z - L.z) < L.r + bodyR + tipLen + 0.05 && L.y1 > top) top = L.y1;
           }
         }
         if (top > -1e8) {
@@ -701,14 +713,60 @@ window.DSF = window.DSF || {};
       o.x = bx; o.y = by; o.z = bz;
     }
   }
+  // stk1：楔形卡死脱困 —— 本帧被 ≥2 个碰撞体同时阻挡且迭代后仍重叠 / 位移几乎为 0 时：
+  //   沿接触法线合成方向（推离方向）为主方向，16 方向 × 3 距 螺旋搜索 R=1.0L 内最近自由点（穿透 ≤0.004）；
+  //   找到 → 朝它平滑平移（每帧 ≤0.15L，不瞬移）后再常规推出收敛；找不到 → 沿来路回退到上一帧位置（真窄/被围）。
+  const WEDGE_R = 1.0, WEDGE_MAXSTEP = 0.15;
+  function wedgeEscape(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, px, py, pz) {
+    const L = tipLen * 2, R = WEDGE_R * L;
+    const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
+    let a0 = Math.atan2(o._hnZ || 0, o._hnX || 0);
+    if (!o._hnX && !o._hnZ) a0 = Math.atan2(o._hitNz || 0, o._hitNx || 1);
+    let bx = 0, bz = 0, bd = 0, free = false;
+    const dists = [R / 3, R * 2 / 3, R];
+    for (let di = 0; di < 3 && !free; di++) {
+      const rr = dists[di];
+      for (let k = 0; k < 16; k++) {
+        const sg = (k & 1) ? 1 : -1, ang = a0 + sg * Math.ceil(k / 2) * Math.PI / 8;
+        const cx = o.x + Math.cos(ang) * rr, cz = o.z + Math.sin(ang) * rr;
+        _penTry.x = cx; _penTry.y = o.y; _penTry.z = cz;
+        if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) <= 0.004) { bx = cx; bz = cz; bd = rr; free = true; break; }
+      }
+    }
+    if (!free) {                                   // 真窄：回退到上一帧位置
+      if (px !== undefined) { o.x = px; o.y = py; o.z = pz; o._wedgeBack = (o._wedgeBack || 0) + 1; }
+      return false;
+    }
+    const dx = bx - o.x, dz = bz - o.z, dd = Math.hypot(dx, dz) || 1;
+    const st = Math.min(dd, WEDGE_MAXSTEP * L);
+    const ox = o.x, oz = o.z;
+    o.x += dx / dd * st; o.z += dz / dd * st;
+    _penTry.x = o.x; _penTry.y = o.y; _penTry.z = o.z;
+    if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) > cur + 0.01) { o.x = ox; o.z = oz; }   // 别推得更糟
+    o._wedgeN = (o._wedgeN || 0) + 1;
+    return true;
+  }
   function resolveEntitySolids(o, bodyR, halfH, px, py, pz, hx, hz, tipLen, tipR, sinT) {
     let any = false, steps = 1;
     const tx = o.x, ty = o.y, tz = o.z;
+    const hitIds = [];
+    o._hnX = 0; o._hnZ = 0;
     if (px !== undefined) {
       const mx = tx - px, my = ty - py, mz = tz - pz;
       const dist = Math.sqrt(mx * mx + my * my + mz * mz);
       if (dist > SOLID_SUBSTEP && dist <= SOLID_REPLAY_MAX) steps = Math.min(SOLID_SUBMAX, Math.ceil(dist / SOLID_SUBSTEP));
     }
+    const passAll = () => {
+      let moved = false;
+      const near = collectNearSolids(o.x, o.z, bodyR);
+      for (let i = 0; i < near.length; i++) {
+        if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR, sinT)) {
+          moved = true; any = true;
+          if (hitIds.length < 8 && hitIds.indexOf(near[i]) < 0) hitIds.push(near[i]);
+        }
+      }
+      return moved;
+    };
     if (steps > 1) {
       const ss = window.__solSub || (window.__solSub = { n: 0, maxSteps: 1 });   // 调试：子步触发计数（探针验证 dash 真的走了子步）
       ss.n++; if (steps > ss.maxSteps) ss.maxSteps = steps;
@@ -716,31 +774,25 @@ window.DSF = window.DSF || {};
       o.x = px; o.y = py; o.z = pz;
       for (let st = 1; st <= steps; st++) {
         o.x += dx; o.y += dy; o.z += dz;              // 从上一子步解算后的位置继续前进（被推出后不会重置回石内）
-        for (let pass = 0; pass < 14; pass++) {
-          let moved = false;
-          const near = collectNearSolids(o.x, o.z, bodyR);
-          for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR, sinT)) moved = true;
-          if (!moved) break;
-          any = true;
-        }
+        for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
       }
     } else {
-      for (let pass = 0; pass < 14; pass++) {
-        let moved = false;
-        const near = collectNearSolids(o.x, o.z, bodyR);
-        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR, sinT)) moved = true;
-        if (!moved) break;
-        any = true;
-      }
+      for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
     }
     if (any && bodyR > 0) {
       escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);   // 仅鱼体解算（tip-only 复检 bodyR=0 不做缝隙搜索，避免把中心拖进石）
-      for (let pass = 0; pass < 8; pass++) {                         // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
-        let moved = false;
-        const near = collectNearSolids(o.x, o.z, bodyR);
-        for (let i = 0; i < near.length; i++) if (pushOutSolid(near[i], o, bodyR, halfH, hx, hz, tipLen, tipR, sinT)) moved = true;
-        if (!moved) break;
-        any = true;
+      for (let pass = 0; pass < 8; pass++) if (!passAll()) break;  // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
+      // stk1：防卡 wedge escape —— ≥2 个碰撞体同时阻挡 且（迭代后仍重叠 或 本帧位移 < 意图 25%）
+      if (hitIds.length >= 2) {
+        const rem = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
+        const intend = px !== undefined ? Math.hypot(tx - px, tz - pz) : 0;
+        const actual = Math.hypot(o.x - tx, o.z - tz);
+        const stalled = intend > 0.04 && actual < 0.25 * intend;
+        if (rem > 0.006 || stalled) {
+          if (wedgeEscape(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, px, py, pz)) {
+            for (let pass = 0; pass < 8; pass++) if (!passAll()) break;
+          }
+        }
       }
     }
     return any;
@@ -751,8 +803,8 @@ window.DSF = window.DSF || {};
   // 并带回最接近石面的中心/鼻/尾采样点（供真实三角网格 point-in-mesh 判定）。
   const _c5e = new THREE.Euler(), _c5v = new THREE.Vector3();
   window.__c5Sweep = function (cfg) {
-    const L = player.len || 2, pr = L * 0.46, hh = playerHalfH();
-    const tr = Math.max(0.05, L * 0.04), tipLen = L * 0.5;
+    const L = player.len || 2, pr = L * 0.30, hh = playerHalfH();
+    const tr = Math.max(0.05, L * 0.12), tipLen = L * 0.5;
     const dt = cfg.dt || 1 / 60, steps = cfg.steps || 30;
     const o = { x: cfg.x, y: cfg.y, z: cfg.z, vx: cfg.vx || 0, vy: cfg.vy || 0, vz: cfg.vz || 0,
       tilt: cfg.lockTilt !== undefined ? cfg.lockTilt : (cfg.tilt || 0) };
@@ -762,13 +814,22 @@ window.DSF = window.DSF || {};
     const sub0 = (window.__solSub && window.__solSub.n) || 0;
     let maxBody = 0, maxTip = 0, minGap = 1e9, maxAny = 0;
     let wC = null, wN = null, wT = null;
-    const bodyAt = (x, y, z) => {
+    const track = cfg.track ? [] : null;   // stk1：可选轨迹采样（每步 [x,y,z]，供邻石缝探针）
+    const bodyAt = (x, y, z, bhx, bhz) => {   // stk1：与碰撞同口径的圆链（中心 + 肩 0.25/0.5/0.75 tipLen）
       let pen = 0, gap = 1e9;
+      const csb = Math.sqrt(Math.max(0, 1 - Math.sin(o.tilt) * Math.sin(o.tilt)));
       for (let k = 0; k < sL.length; k++) {
         const q = sL[k];
         if (y - hh >= q.y1 || y + hh <= q.y0) continue;
-        const g = Math.hypot(x - q.x, z - q.z) - q.r - pr;
-        if (-g > pen) pen = -g; if (g < gap) gap = g;
+        for (let c = 0; c < BODY_PROFILE.length; c++) {
+          const u = BODY_PROFILE[c][0], rad = pr * BODY_PROFILE[c][1];
+          const n = u === 0 ? 1 : 2;
+          for (let sgn = 0; sgn < n; sgn++) {
+            const off = u === 0 ? 0 : (sgn ? 1 : -1) * u * tipLen * csb;
+            const g = Math.hypot(x + bhx * off - q.x, z + bhz * off - q.z) - q.r - rad;
+            if (-g > pen) pen = -g; if (g < gap) gap = g;
+          }
+        }
       }
       return { pen: pen, gap: gap };
     };
@@ -797,8 +858,9 @@ window.DSF = window.DSF || {};
       const tyaw = yaw + Math.sin((cfg.sway || 0) + it * 0.41) * 0.07;
       resolveEntitySolids(o, pr, hh, undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), tipLen, tr, sy);
       if (cfg.any) { const ap = solidPenAt(o, pr, hh, Math.cos(tyaw), -Math.sin(tyaw), tipLen, tr, sy); if (ap > maxAny) maxAny = ap; }
+      if (track && (it & 1) === 0) track.push(+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3));
       if (s) {
-        const b = bodyAt(o.x, o.y, o.z);
+        const b = bodyAt(o.x, o.y, o.z, Math.cos(tyaw), -Math.sin(tyaw));
         if (b.pen > maxBody) maxBody = b.pen;
         if (b.gap < minGap) minGap = b.gap;
         if (!wC || b.gap < wC.gap) wC = { x: o.x, y: o.y, z: o.z, gap: b.gap, pen: b.pen };
@@ -822,7 +884,9 @@ window.DSF = window.DSF || {};
       minGap: +Math.min(minGap, 9999).toFixed(4),
       nsub: ((window.__solSub && window.__solSub.n) || 0) - sub0,
       end: [+o.x.toFixed(2), +o.y.toFixed(2), +o.z.toFixed(2)],
-      wC: wC, wN: wN, wT: wT
+      wC: wC, wN: wN, wT: wT,
+      track: track || undefined,
+      wedge: o._wedgeN || 0, wedgeBack: o._wedgeBack || 0
     };
   };
   // v7.7：r7 咬合 lunge 视觉前伸限幅——driveJaw（fish.js）对 root 叠 translateX ≤0.16L（后仰 −0.06L）并叠加顶点着色器头拉伸 ≤0.15L，
@@ -845,7 +909,7 @@ window.DSF = window.DSF || {};
     if (!f || !f.glb || !f.glb.wave || !f.glb.wave.bite) return;
     const bu = f.glb.wave.bite.value, bx0 = bu.x;
     if (!(Math.abs(bx0) > 1e-3)) return;
-    const L = (f.len || 1) * (f.scale || 1), tipR = Math.max(0.05, L * 0.04);
+    const L = (f.len || 1) * (f.scale || 1), tipR = Math.max(0.05, L * 0.12);
     if (!(L > 1e-3)) return;
     _lungeAxis.set(1, 0, 0).applyQuaternion(f.root.quaternion);
     const penAt = (b) => {
@@ -875,34 +939,40 @@ window.DSF = window.DSF || {};
   const _camO = new THREE.Vector3(), _camD = new THREE.Vector3();
   const _camTmpMesh = new THREE.Mesh();
   const _camMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  function camSolidLayer(s) {
-    if (s.layers && s.layers.length) return s.layers[0];
-    return { x: s.x, z: s.z, r: s.r, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9) };
+  // stk1：多层圆柱（3~6 层）—— 相机对所有层取最早相交/逐层推出（不再只看 layers[0]）
+  function camSolidLayers(s) {
+    if (s.layers && s.layers.length) return s.layers;
+    return [{ x: s.x, z: s.z, r: s.r, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9) }];
   }
   function camSegCylT(ox, oy, oz, ux, uy, uz, maxT, s) {
-    const L = camSolidLayer(s), R = L.r;
-    const dx = ox - L.x, dz = oz - L.z;
-    const a = ux * ux + uz * uz, b = 2 * (dx * ux + dz * uz), c = dx * dx + dz * dz - R * R;
-    let t0, t1;
-    if (a > 1e-9) {
-      let disc = b * b - 4 * a * c; if (disc < 0) return maxT;
-      disc = Math.sqrt(disc);
-      t0 = (-b - disc) / (2 * a); t1 = (-b + disc) / (2 * a);
-    } else {
-      if (c > 0) return maxT;
-      t0 = -1e9; t1 = 1e9;
+    const Ls = camSolidLayers(s);
+    let best = maxT;
+    const a = ux * ux + uz * uz;
+    for (let li = 0; li < Ls.length; li++) {
+      const L = Ls[li], R = L.r;
+      const dx = ox - L.x, dz = oz - L.z;
+      const b = 2 * (dx * ux + dz * uz), c = dx * dx + dz * dz - R * R;
+      let t0, t1;
+      if (a > 1e-9) {
+        let disc = b * b - 4 * a * c; if (disc < 0) continue;
+        disc = Math.sqrt(disc);
+        t0 = (-b - disc) / (2 * a); t1 = (-b + disc) / (2 * a);
+      } else {
+        if (c > 0) continue;
+        t0 = -1e9; t1 = 1e9;
+      }
+      let ty0, ty1;
+      if (Math.abs(uy) > 1e-9) {
+        ty0 = (L.y0 - oy) / uy; ty1 = (L.y1 - oy) / uy;
+        if (ty0 > ty1) { const q = ty0; ty0 = ty1; ty1 = q; }
+      } else {
+        if (oy < L.y0 || oy > L.y1) continue;
+        ty0 = -1e9; ty1 = 1e9;
+      }
+      const ts = Math.max(t0, ty0, 0), te = Math.min(t1, ty1, best);
+      if (te > ts && ts < best) best = ts;
     }
-    let ty0, ty1;
-    if (Math.abs(uy) > 1e-9) {
-      ty0 = (L.y0 - oy) / uy; ty1 = (L.y1 - oy) / uy;
-      if (ty0 > ty1) { const q = ty0; ty0 = ty1; ty1 = q; }
-    } else {
-      if (oy < L.y0 || oy > L.y1) return maxT;
-      ty0 = -1e9; ty1 = 1e9;
-    }
-    const ts = Math.max(t0, ty0, 0), te = Math.min(t1, ty1, maxT);
-    if (te <= ts) return maxT;
-    return ts;
+    return best;
   }
   function camSolidMeshHit(s, ox, oy, oz, ux, uy, uz, maxT) {
     _camRay.set(_camO.set(ox, oy, oz), _camD.set(ux, uy, uz));
@@ -931,12 +1001,17 @@ window.DSF = window.DSF || {};
     // 可疑近失：真实网格 raycast 复核
     for (let i = 0; i < solids.length; i++) {
       const s = solids[i]; if (!s.vis && !s.visG) continue;
-      const L = camSolidLayer(s);
-      const dx = ox - L.x, dz = oz - L.z, a = ux * ux + uz * uz;
-      let tca = a > 1e-9 ? -(dx * ux + dz * uz) / a : 0;
-      tca = Math.max(0, Math.min(lim, tca));
-      const qx = ox + ux * tca - L.x, qz = oz + uz * tca - L.z, yq = oy + uy * tca;
-      if (Math.hypot(qx, qz) > L.r + 2.2 + CAM_COL_PAD || yq < L.y0 - 2.0 || yq > L.y1 + 2.0) continue;
+      const Ls = camSolidLayers(s), a = ux * ux + uz * uz;
+      let near = false;
+      for (let li = 0; li < Ls.length && !near; li++) {
+        const L = Ls[li];
+        const dx = ox - L.x, dz = oz - L.z;
+        let tca = a > 1e-9 ? -(dx * ux + dz * uz) / a : 0;
+        tca = Math.max(0, Math.min(lim, tca));
+        const qx = ox + ux * tca - L.x, qz = oz + uz * tca - L.z, yq = oy + uy * tca;
+        if (Math.hypot(qx, qz) <= L.r + 2.2 + CAM_COL_PAD && yq >= L.y0 - 2.0 && yq <= L.y1 + 2.0) near = true;
+      }
+      if (!near) continue;
       const mh = camSolidMeshHit(s, ox, oy, oz, ux, uy, uz, lim);
       if (mh < lim) lim = Math.max(0, mh - CAM_COL_PAD);
     }
@@ -948,11 +1023,14 @@ window.DSF = window.DSF || {};
     for (let it = 0; it < 3; it++) {
       let moved = false;
       for (let i = 0; i < solids.length; i++) {
-        const L = camSolidLayer(solids[i]);
-        const dx = p.x - L.x, dz = p.z - L.z, dd = Math.hypot(dx, dz), rr = L.r + pad;
-        if (dd < rr && p.y > L.y0 - CAM_PUSH_PAD && p.y < L.y1 + CAM_PUSH_PAD) {
-          const ux = dd > 1e-4 ? dx / dd : 1, uz = dd > 1e-4 ? dz / dd : 0;
-          p.x = L.x + ux * rr; p.z = L.z + uz * rr; moved = true;
+        const Ls = camSolidLayers(solids[i]);
+        for (let li = 0; li < Ls.length; li++) {
+          const L = Ls[li];
+          const dx = p.x - L.x, dz = p.z - L.z, dd = Math.hypot(dx, dz), rr = L.r + pad;
+          if (dd < rr && p.y > L.y0 - CAM_PUSH_PAD && p.y < L.y1 + CAM_PUSH_PAD) {
+            const ux = dd > 1e-4 ? dx / dd : 1, uz = dd > 1e-4 ? dz / dd : 0;
+            p.x = L.x + ux * rr; p.z = L.z + uz * rr; moved = true;
+          }
         }
       }
       const minY = env.seabedY(p.x, p.z) + CAM_SAND_MIN;
@@ -1794,12 +1872,12 @@ window.DSF = window.DSF || {};
     }
     // 石头实体碰撞（所有礁石/活石/礁石丘/沉船）：鱼体包围球（半径 len×0.46、半高 parts.H×scale/2）不穿模；
     // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
-    const pr = player.len * 0.46;              // 鱼体包围球半径（与鱼-鱼分离 / r3 验收探针同口径）
+    const pr = player.len * 0.30;              // stk1：鱼体横向碰撞半径（椭球/胶囊近似：侧向 0.30L，鼻/尾端点 0.12L；不再用 0.46L 大球）
     player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, Math.hypot(player.vx, player.vz))), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);   // v7.7：先定本帧渲染俯仰，端点按倾角算实际高度（horiz 在后面才声明，这里直接算速度模长）
     const tipSin = Math.sin(player.tilt || 0);
     {
       const pyaw = player.yaw || 0, phx = Math.cos(pyaw), phz = -Math.sin(pyaw);
-      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);   // v7.7 鼻/尾端点同样不入石
+      resolveEntitySolids(player, pr, playerHalfH(), pvx0, pvy0, pvz0, phx, phz, player.len * 0.5, Math.max(0.05, player.len * 0.12), tipSin);   // v7.7 鼻/尾端点同样不入石（0.12L）
     }
     // 石体碰撞/礁石滑开可能把玩家推到更浅的沙面上：按新位置再夹一次，保证鱼体不穿沙
     {
@@ -1837,7 +1915,7 @@ window.DSF = window.DSF || {};
     // v7.7：用「渲染朝向」= yaw + 摆头 ±0.07rad（root.rotation.y 同款）核对：大个体 5m 半长 × 0.07rad ≈ 0.35m 摆头位移，按逻辑 yaw 核对会漏
     {
       const _sw = 5.2 + sp * 0.9, tyaw = (player.yaw || 0) + Math.sin(game.time * _sw * 0.5 + 0.3) * 0.07;
-      resolveEntitySolids(player, pr, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.04), tipSin);
+      resolveEntitySolids(player, pr, playerHalfH(), undefined, undefined, undefined, Math.cos(tyaw), -Math.sin(tyaw), player.len * 0.5, Math.max(0.05, player.len * 0.12), tipSin);
     }
     const f = player.f;
     if (f) {
@@ -2076,12 +2154,12 @@ window.DSF = window.DSF || {};
       const f = list[i];
       if (f.state !== 'swim' || f === player.f || f._boss) continue;   // C 组：巨兽不做 NPC 石头推挤（避免巨型身体被卡在礁石间）
       if (f._garden) { f._hitNx = 0; f._hitNz = 0; f._hitTop = false; continue; }   // D 组：花园鳗贴沙直立、无碰撞/可穿
-      const fl = f.len * (f.scale || 1), nbodyR = fl * 0.46 + 0.06, nhalfH = solidBodyHalfH(f);
+      const fl = f.len * (f.scale || 1), nbodyR = fl * 0.30 + 0.05, nhalfH = solidBodyHalfH(f);   // stk1：同玩家口径（侧向 0.30L，鼻尾 0.12L）
       const zWob = f.z - (f.laneZ !== undefined ? f.laneZ : f.z);   // f.z 含 sin 摆动项 → 碰撞后回写 laneZ 时扣掉，视觉位置=f.z 不反弹
       f._hitNx = 0; f._hitNz = 0; f._hitTop = false;
       const fyaw = (f.visYaw === undefined ? (f.dir > 0 ? 0 : Math.PI) : f.visYaw), fhx = Math.cos(fyaw), fhz = -Math.sin(fyaw);
       clampBiteLunge(f, f.x, f.y, f.z);                                // v7.7：NPC 咬合 lunge 视觉前伸同样限幅（不把鼻/尾推进石）
-      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0, fhx, fhz, fl * 0.5, Math.max(0.05, fl * 0.04), 0)) {
+      if (resolveEntitySolids(f, nbodyR, nhalfH, f._px0, f._py0, f._pz0, fhx, fhz, fl * 0.5, Math.max(0.05, fl * 0.12), 0)) {
         f.laneZ = f.z - zWob;
         if (f._hitTop) f.laneY = f.y;                                 // 从上方落到石顶：锁在顶面以上
         if (!f._hitTop && Math.abs(f._hitNz) < 0.4 && Math.abs(f._hitNx) > 0.15) {   // 正面撞石（切向分量小）→ 掉头，锁 0.5s

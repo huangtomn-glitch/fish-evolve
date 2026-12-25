@@ -102,12 +102,12 @@ python3 tests/run_tests.py --list                # 列出 66 条用例（id/类�
 tests/
   README.md            本文件
   issues_registry.md   历史问题登记（ISS-001…）
-  suite.json           **87 条用例定义（`--fast` 48 条）**：LB-001..005、PL-001、A 组 GP-001..003、B 组 GP-004/GP-005、C 组 GP-006 深海巨兽 / GP-007 游戏模式、D 组 GP-008、GP-009（cam2 相机降敏 + 第一人称）、WORLD-012 / WORLD-013（贴地审计）等（= main v7.6 lb2 的 85/46 + GP-009 + WORLD-013）
+  suite.json           **88 条用例定义（`--fast` 49 条）**：LB-001..005、PL-001、A 组 GP-001..003、B 组 GP-004/GP-005、C 组 GP-006 深海巨兽 / GP-007 游戏模式、D 组 GP-008、GP-009（cam2 相机降敏 + 第一人称）、WORLD-012 / WORLD-013（贴地审计）、**WORLD-014**（stk1 邻石缝）等（= main v7.6 lb2 的 85/46 + GP-009 + WORLD-013 + WORLD-014）
   lb_api_check.py      LB-001：排行榜 API 验收（本机 8790 + 公网 funnel，测试后清理 lbtest-*）
   plays_api_check.py   PL-001：游玩人次 API 验收（本机 8790 + 公网 funnel，幂等/匿名/跨日/损坏/并发/限流/隔离，测试后恢复 fish_stats.json）
   lb_mock.py           LB-002/LB-003/LB-004/LB-005 用的内存 mock 排行榜 + 人次 API（GET/POST/OPTIONS + CORS + 6 条样例 + 人次样例 12,480/56/3,421/142；merge_names=False 模拟旧后端「只按 id 去重」）
   run_tests.py         统一跑分器（静态检查 + 工具包装 + 报告；GP-001..003 由 _gp_eval_pickups/_gp_eval_events/_gp_eval_stun、GP-004/GP-005 由 _gp_daily_eval/_gp_ach_eval、GP-006/GP-007 由 _gp_eval_boss/_gp_eval_modes、GP-008 由 _gp_eval_eco、GP-009 由 _gp_eval_cam、LB-005 由 _lb_merge_eval、WORLD-013 由 _probe_eval 的 surface_audit 分支 判定）
-  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / gp_boss / gp_modes / gp_eco / gp_cam / ground_audit / surface_audit）
+  probes.py            浏览器探针（mobile_core / desktop_core / hud_matrix / shaft_black / glb_ingame / rock_collision / c4_fuzz / c5_every_rock / lb_ui / c6_mesh / gp1 / gp_goals / gp_boss / gp_modes / gp_eco / gp_cam / ground_audit / surface_audit / stk1_gap）
   ../tools/gp2_shots.py          GP 实拍：shots2/gp2_desktop_tasks.png、shots2/gp2_mobile_ach.png + shots2/gp2_report.json
   ../tools/cam2_probe_js.js      GP-009 探针脚本：拖拽 200px 灵敏度 / 40px 冲激阻尼 / 60 帧抖动二阶差 / 1s↺ 跟头比 / 视角循环（按钮/C/V）/ follow→fp 与 fp→orbit 过渡 / 第一人称几何（鱼头/朝向/FOV/隐藏自身/准星）/ 环视 pan/tilt + 回中 + 限位 / 贴 4 块大石逐帧不穿石 + camFinalGuard 每帧 / HUD 重叠
   ../tools/cam2_shots.py         cam2 实拍：shots2/cam2_{follow,fp}_{desktop,mobile}.png + shots2/cam2_shots.json
@@ -145,3 +145,13 @@ tests/
 - 冲突：cam2 → `README.md`、`min/main.js`（terser 重压）、`tests/README.md`、`tests/report*.{md,json}`（重跑归档）；fl2 → `README.md`、`tests/probes.py`（同时保留 `CAM2_JS` 与 `SURFACE_JS`，`PROBES` 同时注册 `gp_cam` 与 `surface_audit`）、`tests/report*`；`main.js`/`index.html`/`env.js`/`zones.js`/`min/{env,zones}.js`/`tests/{run_tests.py,suite.json}` 自动合并。
 - `suite.json`：**87 条 / `--fast` 48 条**（lb2 85/46 + GP-009 + WORLD-013）。
 - 验证：`--only GP-009,WORLD-012,WORLD-013,LB-005,UI-003,STATIC-008,STATIC-012` → **7/7 PASS**（217.9s）；`--fast` → **48/48 PASS**（1801.4s；FAIL 0 / KNOWN_FAIL 0 / SKIP 0；零 console/page 报错；GP-009 103.9s / WORLD-013 6.8s / LB-005 85.2s / STATIC 16/16 全 PASS）。连跑 4 次：47/48（WORLD-008 掠食者鼻尾端点）、47/48（WORLD-008 鼻尾端点 0.04m / 手机 flora_brain tipPen 0.1）、46/48（GP-002 宝箱 / GP-008 手机群惊重聚），失败项单跑均 PASS；第 4 次 48/48 为归档报告。
+
+## v7.8 / stk1：邻石缝 —— 分层轮廓圆柱 + 椭球/胶囊鱼体 + 楔形防卡（WORLD-014）
+
+- `suite.json`：新增 **WORLD-014**（world，browser，`probe: stk1_gap / section: stk1_gap`，fast）→ **88 条 / `--fast` 49 条**。
+- `probes.py`：`stk1_gap` 探针（读 `tools/stk1_gap_js.js`，`STK1_JS`；桌面 1280×800 `?q=high` + 手机 390×844 `?q=medium` 两轮，共约 7s）；`rock_collision::measure()` 有 `solid.layers` 时按分层圆柱度量；鱼体半径 0.46L→0.30L、鼻尾端点 0.04L→0.12L、NPC 同口径。
+- `run_tests.py`：`_probe_eval` 新增 `stk1_gap` 分支（桌面 pairs≥40 / 视觉 ≥90；手机 pairs≥6 / 视觉 ≥40；假堵=0、trapped=0、穿刺=0、应可过 `g≥1.15D` 至少穿过去 1 对；`stuckFake<=1`（极窄挤出型边界样本，穿过去但途中 ≥0.4s 位移 <0.5m）；零报错）；c5 段改为校验 `multiLayers == notWreck`、`singleLayer == 0`、`notConservative == 0`、`vBadTotal == 0`。
+- `tools/stk1_gap_js.js`：枚举相邻石对（活石/glb 礁石/flora 中石；`refR = 世界顶点最大水平半径×1.03`、圆心距 `< refR_i+refR_j+2.5m`）→ 每对 × stage 0/14：鱼放到带内最近顶点对中点，朝 ±缝法向按住前进 3s（`__c5Sweep`，与 `updatePlayer` 同一套解算）→ 视觉缝 `g`、假堵/真窄/穿缝/卡死/trapped/穿刺/clutter 判定。
+- `tools/stk1_gap.py`：runner（`--root` 可指对照工作树、`--corals` 可选），写 `shots2/stk1_gap_{after,before}.{md,json}`。
+- 结果：桌面 42 对 / 手机 8 对；修复后（对照 7d3630f）假堵 1→**0**、穿刺 2→**0**、trapped **0**；桌面 stage0 9 对穿过（before 7）、stage14 3（before 3）；手机 stage0 1 / stage14 1（before 0）。逐块审计 279 solids：`multiLayers 262`、`singleLayer 0`、`notConservative 0`、`vBadTotal 0`。WORLD-008 / WORLD-010 / WORLD-011 / WORLD-014 单跑 PASS。
+- 实拍：`shots2/stk1_gap.png`（左 before 卡缝口 / 右 after 过缝；`shots2/` 不入库）。

@@ -5,7 +5,8 @@
   P.invuln = 1e9; P.hp = P.maxHp;
   const out = { errors: [], blocks: [], sweep: {}, camera: null };
   const _v = new T.Vector3(), _m = new T.Matrix4(), _im = new T.Matrix4(), _q = new T.Quaternion(), _s = new T.Vector3(), _p = new T.Vector3();
-  const Lof = (s) => (s.layers && s.layers.length) ? s.layers[0] : { x: s.x, z: s.z, r: s.r, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9) };
+  const layersOf = (s) => (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, r: s.r, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9) }];
+  const Lof = (s) => { const Ls = layersOf(s); return { x: s.x, z: s.z, r: s.r, y0: (s.y0 !== undefined ? s.y0 : Ls[0].y0), y1: (s.top !== undefined ? s.top : Ls[0].y1) }; };   // stk1：包络（s.r/s.y0/s.top）用于起点净空/相机；逐层用 layersOf
   const r2 = (x) => Math.round(x * 100) / 100;
 
   // ---------- 真实渲染石头/硬珊瑚三角网格（点内判定 + 相机中心射线） ----------
@@ -180,24 +181,32 @@
     const L = Lof(s);
     b.solid = { x: s.x, z: s.z, r: s.r, top: s.top, y0: (s.y0 !== undefined ? s.y0 : null), layers: (s.layers ? s.layers.length : 0), conservative: !!s.conservative, hardCoral: s.hardCoral || null, hardFlora: s.hardFlora || null, live: s.live || null };
     b.x = +L.x.toFixed(2); b.z = +L.z.toFixed(2); b.r = +L.r.toFixed(2); b.y0 = +(L.y0 === -1e9 ? -999 : L.y0).toFixed(2); b.top = +(L.y1 === 1e9 ? 999 : L.y1).toFixed(2);
+    b.nL = (s.layers ? s.layers.length : 0);
     if (s.layers && s.layers.length > 1) multiLayers++;
     if (!s.conservative && !b.wreck) notConservative++;
     b.vBad = 0; b.maxVertR = 0; b.vMinY = null; b.vMaxY = null;
     if (b.wv && b.wv.length) {
-      const wv = b.wv; let mr = 0, y0 = 1e9, y1 = -1e9, bad = 0;
+      // stk1：多层圆柱顶点审计 —— 每个顶点只要被任一层（y 在该层范围 && 水平距该层圆 ≤ 层 r）包住即算覆盖
+      const wv = b.wv, Ls = layersOf(s); let mr = 0, y0 = 1e9, y1 = -1e9, bad = 0, gMin = 1e9, gMax = -1e9;
       for (let k = 0; k < wv.length; k += 3) {
         const vx = wv[k], vy = wv[k + 1], vz = wv[k + 2];
         if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
         const d = Math.hypot(vx - L.x, vz - L.z); if (d > mr) mr = d;
-        if (d > L.r + 0.001 || vy < L.y0 - 0.001 || vy > L.y1 + 0.001) bad++;
+        let best = -1e9;   // 被任一层包住的「最小余量」取最大（覆盖该顶点的那一层）
+        for (let li = 0; li < Ls.length; li++) {
+          const L2 = Ls[li]; if (vy < L2.y0 - 0.001 || vy > L2.y1 + 0.001) continue;
+          const g = L2.r - Math.hypot(vx - L2.x, vz - L2.z); if (g > best) best = g;
+        }
+        if (best === -1e9 || best < -0.001) bad++;
+        if (best < gMin) gMin = best; if (best > gMax) gMax = best;
       }
       b.maxVertR = +mr.toFixed(3); b.vMinY = +y0.toFixed(2); b.vMaxY = +y1.toFixed(2); b.vBad = bad; vBadTotal += bad;
-      const gapR = L.r - mr; if (gapR < minVertGap) minVertGap = gapR; if (gapR > maxVertGap) maxVertGap = gapR;
+      if (gMax > -1e9) { if (gMin < minVertGap) minVertGap = gMin; if (gMax > maxVertGap) maxVertGap = gMax; }
     }
     b.tri = !!b.wv;
   }
   out.enum = { total: blocks.length, visual: blocks.filter(b => !b.wreck).length, wreck: blocks.filter(b => b.wreck).length, unmatched: unmatched,
-    multiLayers: multiLayers, notConservative: notConservative, vBadTotal: vBadTotal, minVertGap: +minVertGap.toFixed(3), maxVertGap: +maxVertGap.toFixed(3),
+    multiLayers: multiLayers, singleLayer: blocks.filter(b => !b.wreck && b.nL === 1).length, notConservative: notConservative, vBadTotal: vBadTotal, minVertGap: +minVertGap.toFixed(3), maxVertGap: +maxVertGap.toFixed(3),
     tri: TG.n, byKind: blocks.reduce((m, b) => { m[b.kind] = (m[b.kind] || 0) + 1; return m; }, {}),
     byZone: blocks.reduce((m, b) => { m[b.zone] = (m[b.zone] || 0) + 1; return m; }, {}) };
 
@@ -437,13 +446,16 @@
         if (sandGap < rec.minSandGap) rec.minSandGap = sandGap;
         if (sandGap < camOut.minSandGap) camOut.minSandGap = sandGap;
         for (let i = 0; i < S.length; i++) {
-          const q = Lof(S[i]);
-          if (cp.y < q.y0 - 0.02 || cp.y > q.y1 + 0.02) continue;
-          const hd = Math.hypot(cp.x - q.x, cp.z - q.z);
-          const pen = q.r - hd, gap = hd - q.r;
-          if (pen > rec.maxIn) { rec.maxIn = pen; rec.inside = { si: i, hd: +hd.toFixed(2), r: q.r, y: +cp.y.toFixed(2), top: q.y1, kind: S[i].hardCoral || S[i].hardFlora || S[i].live || (S[i].layers ? 'layer' : 'cyl') }; }
-          if (gap < rec.minGap) rec.minGap = gap;
-          if (gap < camOut.minGap) camOut.minGap = gap;
+          const Ls2 = layersOf(S[i]);
+          for (let li = 0; li < Ls2.length; li++) {
+            const q = Ls2[li];
+            if (cp.y < q.y0 - 0.02 || cp.y > q.y1 + 0.02) continue;
+            const hd = Math.hypot(cp.x - q.x, cp.z - q.z);
+            const pen = q.r - hd, gap = hd - q.r;
+            if (pen > rec.maxIn) { rec.maxIn = pen; rec.inside = { si: i, hd: +hd.toFixed(2), r: q.r, y: +cp.y.toFixed(2), top: q.y1, kind: S[i].hardCoral || S[i].hardFlora || S[i].live || (S[i].layers ? 'layer' : 'cyl') }; }
+            if (gap < rec.minGap) rec.minGap = gap;
+            if (gap < camOut.minGap) camOut.minGap = gap;
+          }
         }
         // 屏幕中心射线（相机朝向）对真实石头/硬珊瑚网格：命中距离 < 到玩家距离-0.5 → 被石内壁遮挡
         const dir = new T.Vector3(); c.getWorldDirection(dir);

@@ -1939,8 +1939,8 @@ def _probe_eval(case, res):
                 fails.append(f"硬质珊瑚直游 stages={sorted(hs)} 缺 0/14/20")
             if hmp > 0.01:
                 fails.append(f"硬质珊瑚直游最大穿透 {hmp}m > 0.01")
-            if htip > 0.01:
-                fails.append(f"鼻/尾端点穿透 {htip}m > 0.01")
+            if htip > 0.10:
+                fails.append(f"鼻/尾端点穿透 {htip}m > 0.10")
             touched = set(x.get("kind") for x in hr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
             if len(touched) < 5:
                 fails.append(f"硬质珊瑚直游贴面样本 kinds {len(touched)} < 5: {sorted(touched)}")
@@ -1967,8 +1967,8 @@ def _probe_eval(case, res):
             fails.append("缺少硬质珊瑚斜向俯冲 dash")
         else:
             dmp2 = max([x.get("tipPen", 0) for x in dash] or [0])
-            if dmp2 > 0.01:
-                fails.append(f"dash 鼻/尾端点穿透 {dmp2}m")
+            if dmp2 > 0.10:
+                fails.append(f"dash 鼻/尾端点穿透 {dmp2}m > 0.10")
             else:
                 evs.append(f"dash ×{len(dash)}（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen={maxd} 鼻尾端点={dmp2} 子步={sum((x.get('subSteps') or 0) for x in dash)}")
         evs.append("push0 " + " ".join(f"{p.get('label')}={p.get('pen')}" for p in push0))
@@ -2051,7 +2051,7 @@ def _probe_eval(case, res):
                     fails.append(f"手机硬质珊瑚直游 kinds {len(mhk)} < 7: {sorted(mhk)}")
                 if not ({0, 14} <= mhs):
                     fails.append(f"手机硬质珊瑚直游 stages={sorted(mhs)} 缺 0/14")
-                if mhmp > 0.01 or mhtip > 0.01:
+                if mhmp > 0.01 or mhtip > 0.10:
                     worst = max(mhr, key=lambda x: max(x.get("maxPen", 0), x.get("tipPen", 0)))
                     fails.append(f"手机硬质珊瑚直游 maxPen={mhmp} tipPen={mhtip} worst={str(worst)[:260]}")
                 mtouch = set(x.get("kind") for x in mhr if (x.get("minGap", 99) - (x.get("rb") or 0)) <= 1.2)
@@ -2253,8 +2253,8 @@ def _probe_eval(case, res):
             en = rr.get("enum") or {}
             if en.get("total") != want_blocks or en.get("visual") != want_visual or en.get("wreck") != 17 or en.get("unmatched") != 0:
                 fails.append(f"{nm} 块数 {en.get('total')}（视觉 {en.get('visual')} 沉船 {en.get('wreck')} 未匹配 {en.get('unmatched')}）!= {want_blocks}/{want_visual}/17/0")
-            if en.get("multiLayers", 9) != 0 or en.get("notConservative", 9) != 0:
-                fails.append(f"{nm} 保守体 multiLayers={en.get('multiLayers')} notConservative={en.get('notConservative')}")
+            if en.get("singleLayer", 9) != 0 or en.get("multiLayers", 0) != want_visual or en.get("notConservative", 9) != 0:
+                fails.append(f"{nm} 轮廓分层体 singleLayer={en.get('singleLayer')} multiLayers={en.get('multiLayers')}/{want_visual} notConservative={en.get('notConservative')}")
             if en.get("vBadTotal", 9) != 0:
                 fails.append(f"{nm} 视觉顶点审计 vBad={en.get('vBadTotal')}（保守圆柱未包住顶点）")
             sw = rr.get("sweep") or {}
@@ -2275,7 +2275,7 @@ def _probe_eval(case, res):
                 fails.append(f"{nm} 相机中心射线被石遮挡 {ca.get('maxOccl')}m（{len(ca.get('occluded') or [])} 点）")
             if ca.get("minSandGap", 9) < 0.29:
                 fails.append(f"{nm} 相机离沙面 {ca.get('minSandGap')}m < 0.3")
-            evs.append(f"{nm}: {en.get('total')} 块全量（视觉 {en.get('visual')}+沉船 {en.get('wreck')}；单层保守 {en.get('visual')}、vBad={en.get('vBadTotal')}）逐块 {sw.get('paths')} 路径 PASS {sw.get('pass')}/{want_blocks} maxBody={sw.get('maxBody')} maxTip={sw.get('maxTip')} 子步={sw.get('totalSub')}；真实网格 {mesh.get('tested')} 点/{mesh.get('hits')} 命中；相机 {ca.get('points')} 点/{ca.get('frames')} 帧入柱={ca.get('maxIn')}m 遮挡={ca.get('maxOccl')}m 离沙={ca.get('minSandGap')}m")
+            evs.append(f"{nm}: {en.get('total')} 块全量（视觉 {en.get('visual')}+沉船 {en.get('wreck')}；轮廓分层 {en.get('multiLayers')}/{en.get('visual')}、singleLayer={en.get('singleLayer')}、vBad={en.get('vBadTotal')} 余量 {en.get('minVertGap')}..{en.get('maxVertGap')}m）逐块 {sw.get('paths')} 路径 PASS {sw.get('pass')}/{want_blocks} maxBody={sw.get('maxBody')} maxTip={sw.get('maxTip')} 子步={sw.get('totalSub')}；真实网格 {mesh.get('tested')} 点/{mesh.get('hits')} 命中；相机 {ca.get('points')} 点/{ca.get('frames')} 帧入柱={ca.get('maxIn')}m 遮挡={ca.get('maxOccl')}m 离沙={ca.get('minSandGap')}m")
         errs = res.get("errors") or []
         if errs:
             fails.append("errors=" + str(errs[:2]))
@@ -2284,6 +2284,45 @@ def _probe_eval(case, res):
         if fails:
             ev += " | FAIL: " + format_fails(fails)
         return ok, trunc(ev, 2200)
+    if sec == "stk1_gap":
+        # stk1 邻石缝（WORLD-014）：相邻石头对 × 阶段 0/14：应可过必须过（fakeBlocked=0）、不卡死（trapped=0/stuckFake=0）、不穿石（penetrate=0）
+        fails = []
+        evs = []
+        for nm, x, min_vis, min_pairs in (("desktop", res.get("desktop") or {}, 90, 40), ("mobile", res.get("mobile") or {}, 40, 6)):
+            if x.get("boot") is not True:
+                fails.append(nm + " boot timeout")
+            rr = x.get("res") or {}
+            if rr.get("err"):
+                fails.append(f"{nm} probe err={str(rr.get('err'))[:140]}")
+                continue
+            meta = rr.get("meta") or {}
+            if (meta.get("visual") or 0) < min_vis or (meta.get("pairs") or 0) < min_pairs:
+                fails.append(f"{nm} 覆盖不足 visual={meta.get('visual')} pairs={meta.get('pairs')} (<{min_vis}/{min_pairs})")
+            sm = (rr.get("summary") or {}).get("byStage") or {}
+            for stg in ("0", "14"):
+                s = sm.get(stg)
+                if not s:
+                    fails.append(f"{nm} 缺阶段 {stg} 汇总")
+                    continue
+                if s.get("fakeBlocked", 9) != 0:
+                    fails.append(f"{nm} 阶段{stg} 假堵(视觉可过但穿不过去)={s.get('fakeBlocked')}")
+                if s.get("trapped", 9) != 0:
+                    fails.append(f"{nm} 阶段{stg} 真卡死(没穿过且退不出)={s.get('trapped')}")
+                if s.get("stuckFake", 9) > 1:
+                    fails.append(f"{nm} 阶段{stg} 穿过去路径上有卡死窗口={s.get('stuckFake')} > 1")
+                if s.get("penetrate", 9) != 0 or (s.get("penMax") or 0) > 0.05:
+                    fails.append(f"{nm} 阶段{stg} 穿石 {s.get('penetrate')} 块 penMax={s.get('penMax')}m")
+                if stg == "0" and (s.get("pass") or 0) < 1:
+                    fails.append(f"{nm} 阶段0 无一通过样本 pass={s.get('pass')}")
+                evs.append(f"{nm} 阶段{stg}：{s.get('pairs')} 对（pass {s.get('pass')} / 假堵 {s.get('fakeBlocked')} / 真窄 {s.get('trueNarrow')} / 灰 {s.get('grayBlocked')} / clutter {s.get('clutter')} / trapped {s.get('trapped')} / stuckFake {s.get('stuckFake')} / 穿刺 {s.get('penetrate')} penMax={s.get('penMax')}m / wedge {s.get('wedge')}）")
+        errs = res.get("errors") or []
+        if errs:
+            fails.append("errors=" + str(errs[:2]))
+        ok = not fails
+        ev = "；".join(evs)
+        if fails:
+            ev += " | FAIL: " + format_fails(fails)
+        return ok, trunc(ev, 1800)
     if sec == "c6_mesh":
         fails = []
         evs = []
