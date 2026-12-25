@@ -1315,33 +1315,79 @@
       wreckPending.fallbackDone = true;
       try { const w = wreckPending.buildProcWreck(); if (w) ENVGLB.wreckFallback = true; } catch (e) { ENVGLB.err = String(e && e.message || e); }
     }
-    // c6：沉船真实网格（船壳/甲板/炮门/桅杆/帆桁）→ 3m 体素全高保守圆柱（每格 r=3·√2/2+0.08 覆盖整个格子，top=该格三角最高点+0.02）。
-    //   旧 17 根（wreck.js 静态柱）只包住船壳水线以下/三根桅杆，glb 上层建筑/船尾楼/船首斜桅/帆桁/断桅 40% 顶点在外面（实游可穿）。
-    //   这些格子 solid 走 window.__addSolids 注入 main 的碰撞表（buildZones 返回后 solids 只拷了引用，后到的 glb 需显式追加）。
+    // fixqa A-02/A-03：沉船碰撞从「3m 全高体素圆柱（每格 r=2.2、无 y0/y1 —— 整船变空气墙、鱼停在 2–4m 悬空柱顶）」改为真实网格的 3D 体素轮廓：
+    //   xz 1.0m 柱格 × 0.6m 高度带：对每个三角形求它与柱格的交集（2D SAT 判交 + 矩形裁剪，y 随边插值），
+    //   只把真正穿过的 (柱格, 高度带) 记为占据；每带半径 r = 交集多边形顶点到柱心的最大水平距离 + 0.03（贴船壳的保守下界，≤ 半对角线 0.74）；
+    //   同柱相邻且半径相近的高度带合并成一层 → 每柱 1 个 solid（layers 数组，x/z 同柱心），约 400 柱 / 900 层。
+    //   → 船壳侧面/甲板/船尾楼/桅杆/帆桁按真实高度挡（鱼能贴壳、能进无几何的舱内、能停在可见甲板/桅顶），不再有空气墙/悬空柱顶。
     function addWreckVoxelSolids(wrap) {
-      const CELL = 3.0, R = +(CELL * 0.70710678 + 0.08).toFixed(2);
-      const cells = new Map(); const v = new THREE.Vector3();
+      const CELL = 1.0, YB = 0.6, PAD = 0.03, EQ = 0.04;
+      const cols = new Map();     // "ix,iz" → { ix, iz, bands: Map(iy → maxR) }
+      const A = new THREE.Vector3();
+      function triSq(ax, az, bx, bz, cx, cz, x0, z0, x1, z1) {
+        const axs = [[0, 1], [1, 0], [az - bz, bx - ax], [bz - cz, cx - bx], [cz - az, ax - cx]];
+        for (let k = 0; k < 5; k++) {
+          const nx = axs[k][0], nz = axs[k][1]; if (nx === 0 && nz === 0) continue;
+          const t0 = ax * nx + az * nz, t1 = bx * nx + bz * nz, t2 = cx * nx + cz * nz;
+          const s0 = x0 * nx + z0 * nz, s1 = x1 * nx + z0 * nz, s2 = x1 * nx + z1 * nz, s3 = x0 * nx + z1 * nz;
+          if (Math.max(t0, t1, t2) < Math.min(s0, s1, s2, s3) - 1e-9 || Math.max(s0, s1, s2, s3) < Math.min(t0, t1, t2) - 1e-9) return false;
+        }
+        return true;
+      }
+      function clipPoly(tri, x0, z0, x1, z1) {   // 三角形 ∩ 方格（Sutherland–Hodgman，xz；y 线性插值）
+        let poly = tri;
+        const planes = [[0, x0, 1], [0, x1, -1], [2, z0, 1], [2, z1, -1]];
+        for (let q = 0; q < 4 && poly.length; q++) {
+          const ax = planes[q][0], val = planes[q][1], sg = planes[q][2], out = [];
+          for (let i = 0; i < poly.length; i++) {
+            const a = poly[i], b = poly[(i + 1) % poly.length];
+            const fa = (a[ax] - val) * sg, fb = (b[ax] - val) * sg;
+            if (fa >= 0) out.push(a);
+            if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
+          }
+          poly = out;
+        }
+        return poly.length ? poly : null;
+      }
       wrap.updateMatrixWorld(true);
       wrap.traverse(mm => {
         if (!mm.isMesh || !mm.geometry || !mm.geometry.attributes || !mm.geometry.attributes.position) return;
         const g = mm.geometry, pa = g.attributes.position, idx = g.index, nt = (idx ? idx.count : pa.count) / 3 | 0;
         for (let t = 0; t < nt; t++) {
-          let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, my = -1e9;
-          for (let k = 0; k < 3; k++) {
-            const ii = idx ? idx.getX(t * 3 + k) : t * 3 + k;
-            v.fromBufferAttribute(pa, ii).applyMatrix4(mm.matrixWorld);
-            if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z; if (v.y > my) my = v.y;
-          }
-          for (let ix = Math.floor(x0 / CELL); ix <= Math.floor(x1 / CELL); ix++) for (let iz = Math.floor(z0 / CELL); iz <= Math.floor(z1 / CELL); iz++) {
-            const key = ix + ',' + iz, cur = cells.get(key);
-            if (cur === undefined || my > cur) cells.set(key, my);
+          const tri = [];
+          for (let k = 0; k < 3; k++) { const ii = idx ? idx.getX(t * 3 + k) : t * 3 + k; A.fromBufferAttribute(pa, ii).applyMatrix4(mm.matrixWorld); tri.push([A.x, A.y, A.z]); }
+          const ix0 = Math.floor(Math.min(tri[0][0], tri[1][0], tri[2][0]) / CELL), ix1 = Math.floor(Math.max(tri[0][0], tri[1][0], tri[2][0]) / CELL);
+          const iz0 = Math.floor(Math.min(tri[0][2], tri[1][2], tri[2][2]) / CELL), iz1 = Math.floor(Math.max(tri[0][2], tri[1][2], tri[2][2]) / CELL);
+          for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+            const x0 = ix * CELL, x1 = x0 + CELL, z0 = iz * CELL, z1 = z0 + CELL;
+            if (!triSq(tri[0][0], tri[0][2], tri[1][0], tri[1][2], tri[2][0], tri[2][2], x0, z0, x1, z1)) continue;
+            const poly = clipPoly(tri, x0, z0, x1, z1); if (!poly) continue;
+            const cx = x0 + CELL * 0.5, cz = z0 + CELL * 0.5;
+            let rmax = 0, ymin = 1e9, ymax = -1e9;
+            for (let i = 0; i < poly.length; i++) { const p = poly[i], d = Math.hypot(p[0] - cx, p[2] - cz); if (d > rmax) rmax = d; if (p[1] < ymin) ymin = p[1]; if (p[1] > ymax) ymax = p[1]; }
+            const key = ix + ',' + iz; let cm = cols.get(key); if (!cm) { cm = { ix: ix, iz: iz, bands: new Map() }; cols.set(key, cm); }
+            for (let iy = Math.floor(ymin / YB); iy <= Math.floor(ymax / YB); iy++) { const old = cm.bands.get(iy); if (old === undefined || rmax > old) cm.bands.set(iy, rmax); }
           }
         }
       });
       const add = [];
-      cells.forEach((top, key) => {
-        const p = key.split(','), ix = +p[0], iz = +p[1];
-        add.push({ x: +((ix + 0.5) * CELL).toFixed(2), z: +((iz + 0.5) * CELL).toFixed(2), r: R, top: +(top + 0.02).toFixed(2), c6: 'wreck', wreck: true, conservative: true });
+      cols.forEach(cm => {
+        const cx = (cm.ix + 0.5) * CELL, cz = (cm.iz + 0.5) * CELL;
+        const iys = Array.from(cm.bands.keys()).sort((a, b) => a - b);
+        const runs = [];
+        for (let i = 0; i < iys.length; i++) {
+          const iy = iys[i], r = Math.min(0.75, cm.bands.get(iy) + PAD);
+          const last = runs.length ? runs[runs.length - 1] : null;
+          if (last && iy === last.iy1 + 1 && Math.abs(r - last.r) <= EQ) last.iy1 = iy;
+          else runs.push({ iy0: iy, iy1: iy, r: r });
+        }
+        const layers = []; let rAll = 0, y0All = 1e9, y1All = -1e9;
+        for (let i = 0; i < runs.length; i++) {
+          const q = runs[i], lr = +q.r.toFixed(2), ly0 = +(q.iy0 * YB).toFixed(2), ly1 = +((q.iy1 + 1) * YB).toFixed(2);
+          layers.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), r: lr, y0: ly0, y1: ly1 });
+          if (lr > rAll) rAll = lr; if (ly0 < y0All) y0All = ly0; if (ly1 > y1All) y1All = ly1;
+        }
+        add.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), r: +rAll.toFixed(2), y0: +y0All.toFixed(2), top: +y1All.toFixed(2), layers: layers, c6: 'wreck', wreck: true, conservative: true });
       });
       if (!add.length) return 0;
       for (let i = 0; i < add.length; i++) solids.push(add[i]);
