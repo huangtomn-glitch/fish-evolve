@@ -499,7 +499,7 @@ window.DSF = window.DSF || {};
     if (game.started) {
       cam.fpN = (cam.fpN || 0) + 1;   // 第一人称帧计数（探针核对：每帧都过 camResolvePosition + camFinalGuard）
       camResolvePosition(_fpLook.x, _fpLook.y, _fpLook.z, CAM_FP.pushPad);
-      camFinalGuard(_fpLook.x, _fpLook.y, _fpLook.z);
+      camFinalGuard(_fpLook.x, _fpLook.y, _fpLook.z, true);
     }
     const fovW = camFovFor(window.innerWidth / Math.max(1, window.innerHeight), fpK);
     if (Math.abs(camera.fov - fovW) > 0.002) { camera.fov = fovW; camera.updateProjectionMatrix(); }
@@ -1070,30 +1070,84 @@ window.DSF = window.DSF || {};
   //   为什么不 raycast 全部真实三角：全场景 40 万三角/帧逐网格 raycast 太贵；碰撞圆柱是按真实顶点求的保守外接体（探针逐帧核对 mesh 命中=0），
   //   圆柱/地形求交比三角 raycast 更保守（更早停下），几何上保证视线不穿任何硬网格。
   const CAM_GUARD_PAD = 0.35, CAM_GUARD_MIN = 0.62;
-  function camFinalGuard(lx, ly, lz) {
-    const p = camera.position;
-    const dx = p.x - player.x, dy = p.y - player.y, dz = p.z - player.z;
-    const dist = Math.hypot(dx, dy, dz); if (!(dist > 0.9)) return;
-    const ux = dx / dist, uy = dy / dist, uz = dz / dist;
-    let tHit = dist;
+  // 玩家中心 → 方向 (ux,uy,uz) 的净空距离（保守圆柱 + 分段沙面采样）：相机防遮挡 / 回退选位共用
+  function camRayLim(ox, oy, oz, ux, uy, uz, maxT) {
+    let tHit = maxT;
     for (let i = 0; i < solids.length; i++) {
-      const t = camSegCylT(player.x, player.y, player.z, ux, uy, uz, tHit, solids[i]);
+      const t = camSegCylT(ox, oy, oz, ux, uy, uz, tHit, solids[i]);
       if (t < tHit) tHit = t;
     }
     if (typeof env.seabedY === 'function') {
       const n = Math.min(200, Math.ceil(tHit / 0.3));
       for (let i = 1; i <= n; i++) {
         const t = i * 0.3; if (t >= tHit) break;
-        if (player.y + uy * t < env.seabedY(player.x + ux * t, player.z + uz * t) - 0.02) { tHit = t; break; }
+        if (oy + uy * t < env.seabedY(ox + ux * t, oz + uz * t) - 0.02) { tHit = t; break; }
       }
     }
-    if (tHit < dist - 0.02) {
-      const nd = Math.max(CAM_GUARD_MIN, tHit - CAM_GUARD_PAD);
-      p.set(player.x + ux * nd, player.y + uy * nd, player.z + uz * nd);
-      if (typeof env.seabedY === 'function') { const minY = env.seabedY(p.x, p.z) + 0.12; if (p.y < minY) p.y = minY; }
-      camera.lookAt(lx, ly, lz);
-      cam.guardN = (cam.guardN || 0) + 1;   // cam2：防遮挡实际生效计数（探针核对第一人称/第三人称都还在守）
+    return tHit;
+  }
+  // fixqa A-01：相机被拉近到 d 后，按实际距离重算追尾取景抬升并 lookAt（旧版固定注视点 → 拉近后鱼整条出画）
+  function camLookFor(d) {
+    const lift = cam.liftOnNow ? cam.fitMNow * Math.min(1.2, d / Math.max(0.01, cam.fitRNow || 1)) : 0;
+    const foP = Math.sin(cam.pitch || 0), foC = Math.cos(cam.pitch || 0);
+    const yaw = player.yaw || 0, fwx = Math.cos(yaw), fwz = -Math.sin(yaw);
+    camera.lookAt(cam.lx + fwx * lift * foP, cam.ly + lift * foC, cam.lz + fwz * lift * foP);
+  }
+  // fixqa A-01：障碍离鱼 < 最小相机距时的回退选位 —— 先抬高仰角、再左右绕（各 4×8 档），取第一条 ≥ d1 净空的方向
+  function camFallbackDir(ux, uy, uz, d1) {
+    const el = Math.max(-1.2, Math.min(1.35, Math.asin(Math.max(-1, Math.min(1, uy)))));
+    const az = Math.atan2(ux, uz);
+    const DE = [0.35, 0.7, 1.0, 1.25], DA = [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 3.1416];
+    for (let i = 0; i < DE.length; i++) for (let j = 0; j < DA.length; j++) {
+      const e2 = Math.min(1.45, el + DE[i]), a2 = az + DA[j];
+      const cx = Math.sin(a2) * Math.cos(e2), cy = Math.sin(e2), cz = Math.cos(a2) * Math.cos(e2);
+      if (camRayLim(player.x, player.y, player.z, cx, cy, cz, d1) >= d1 - 0.05) return [cx, cy, cz];
     }
+    return null;
+  }
+  function camFinalGuard(lx, ly, lz, fpMode) {
+    const p = camera.position;
+    let dx = p.x - player.x, dy = p.y - player.y, dz = p.z - player.z;
+    let dist = Math.hypot(dx, dy, dz);
+    if (fpMode) {   // 第一人称（camFpBlend）：相机在鱼头，不做最小距抬升，只防视线被拉穿
+      if (!(dist > 0.05)) return;
+      const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+      const tHit = camRayLim(player.x, player.y, player.z, ux, uy, uz, dist);
+      if (tHit < dist - 0.02) {
+        const nd = Math.max(CAM_GUARD_MIN, tHit - CAM_GUARD_PAD);
+        p.set(player.x + ux * nd, player.y + uy * nd, player.z + uz * nd);
+        if (typeof env.seabedY === 'function') { const minY = env.seabedY(p.x, p.z) + 0.12; if (p.y < minY) p.y = minY; }
+        camera.lookAt(lx, ly, lz);
+        cam.guardN = (cam.guardN || 0) + 1;
+      }
+      return;
+    }
+    if (dist < 0.05) { dx = 0; dy = 1; dz = 0; dist = 0.05; }
+    let ux = dx / dist, uy = dy / dist, uz = dz / dist;
+    const L = player.len || 2;
+    const minD = Math.max(0.9, Math.min(0.45 * L, 4.5));   // 相机最小距：≥0.9m 或 0.45L（上限 4.5m）——不再贴脸到 0.17L
+    let changed = false;
+    if (dist < minD) {   // 被 camResolvePosition 横向推近 / 上一帧贴脸：先沿当前方向拉回到 minD
+      dist = minD; changed = true;
+    }
+    const tHit = camRayLim(player.x, player.y, player.z, ux, uy, uz, dist);
+    let nd = dist, alt = false;
+    if (tHit < dist - 0.02) {
+      nd = Math.max(minD, tHit - CAM_GUARD_PAD);
+      if (tHit - CAM_GUARD_PAD < minD) {         // 障碍离鱼 < minD（贴礁/贴船）：不再硬贴脸 → 抬高/侧移回退
+        const d1 = Math.max(minD, dist * 0.75);
+        const fb = camFallbackDir(ux, uy, uz, d1);
+        if (fb) { ux = fb[0]; uy = fb[1]; uz = fb[2]; nd = d1; alt = true; }
+        else nd = minD;
+      }
+      changed = true;
+    }
+    if (!changed) { if (cam._guardWas) { cam._guardWas = false; } return; }
+    cam._guardWas = true;
+    p.set(player.x + ux * nd, player.y + uy * nd, player.z + uz * nd);
+    if (typeof env.seabedY === 'function') { const minY = env.seabedY(p.x, p.z) + 0.12; if (p.y < minY) p.y = minY; }
+    camLookFor(alt ? nd : Math.min(nd, dist));   // 立即按实际距离重算取景抬升 + lookAt
+    cam.guardN = (cam.guardN || 0) + 1;   // cam2：防遮挡实际生效计数（探针核对第一人称/第三人称都还在守）
   }
   const isFinal = () => false;   // 形态无尽：永远可以继续进化
   // A 组：巨力珠（powerT）→ 可吞 1.45× 体长的鱼（弱化狂暴；狂暴仍是 ×1.6 优先）。平时数值不变。
@@ -4023,6 +4077,7 @@ window.DSF = window.DSF || {};
       const liftOn = !!(pf && fitR > 0 && cam.mode === 'follow');
       const mPre = liftOn ? fitM * (cam.dist / fitR) : 0;
       cam.foX = fwx * mPre * foP; cam.foY = mPre * foC; cam.foZ = fwz * mPre * foP;
+      cam.fitRNow = fitR; cam.fitMNow = fitM; cam.liftOnNow = liftOn;   // fixqa A-01：camFinalGuard 拉近后按同参数重算取景
       // c5 镜头避障（解析保守圆柱 + 可疑区域真实网格 raycast）：从注视点→相机视线求最早交点，拉近到交点前 0.4m（最小 1.5m）；
       //   障碍出现「快进」（立即不越过交点，绝不穿入），障碍消失「慢出」（dt×2 平滑拉远）→ 不每帧跳。
       let effDist = cam.dist * (1 + ((player && player.dashT > 0) ? 0.09 : 0) - ((player && player.chomp > 0) ? 0.035 * player.chomp : 0) + ((player && player.biteKick > 0) ? 0.02 * Math.sin(Math.min(1, player.biteKick) * Math.PI) : 0));   // r7：咬中 0.08s 微后拉 2%
