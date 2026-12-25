@@ -1,121 +1,51 @@
 {
  "meta": {
-  "when": "2026-12-26 05:20:33",
-  "duration_s": 44.6,
-  "commit": "a86282d",
-  "branch": "fish/fixqa2",
+  "when": "2026-12-26 06:13:53",
+  "duration_s": 287.1,
+  "commit": "f0f7333",
+  "branch": "fish/fixqa3",
   "args": [
    "--only",
-   "WORLD-012,WORLD-013,WORLD-014,UI-005,STATIC-008"
+   "WORLD-008"
   ],
-  "selection": "--only WORLD-012,WORLD-013,WORLD-014,UI-005,STATIC-008",
-  "base": "http://127.0.0.1:53682/index.html",
+  "selection": "--only WORLD-008",
+  "base": "http://127.0.0.1:51935/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261226-051949"
+  "artifacts": "tests/artifacts/run-20261226-060905"
  },
  "summary": {
-  "total": 5,
-  "pass": 5,
+  "total": 1,
+  "pass": 1,
   "fail": 0,
   "skip": 0,
   "known_fail": 0,
   "by_category": {
-   "static": {
-    "PASS": 1,
-    "FAIL": 0,
-    "SKIP": 0,
-    "KNOWN_FAIL": 0,
-    "total": 1
-   },
-   "ui": {
-    "PASS": 1,
-    "FAIL": 0,
-    "SKIP": 0,
-    "KNOWN_FAIL": 0,
-    "total": 1
-   },
    "world": {
-    "PASS": 3,
+    "PASS": 1,
     "FAIL": 0,
     "SKIP": 0,
     "KNOWN_FAIL": 0,
-    "total": 3
+    "total": 1
    }
   },
-  "duration_s": 44.6
+  "duration_s": 287.1
  },
  "cases": [
   {
-   "id": "STATIC-008",
-   "title": "min/*.js 与源文件 terser 重压逐字节一致",
-   "category": "static",
-   "severity": "high",
-   "mode": "auto",
-   "status": "PASS",
-   "duration_s": 1.45,
-   "retried": false,
-   "known_fail": false,
-   "known_fail_reason": "",
-   "expectation": "8 个 min 文件 sha256 == terser -c -m 重压结果（源改了忘重压会 FAIL）",
-   "evidence": "9/9 min 与源重压逐字节一致"
-  },
-  {
-   "id": "UI-005",
-   "title": "HUD 重叠矩阵（rls1）：390×844 / 360×640 / 844×390 / 1280×800 同时点亮 隐蔽条+连击+警告条+4位分数+锁定条（无锁区条/#btn-lb）",
-   "category": "ui",
-   "severity": "medium",
-   "mode": "browser",
-   "status": "PASS",
-   "duration_s": 16.24,
-   "retried": false,
-   "known_fail": false,
-   "known_fail_reason": "",
-   "expectation": "四种视口（含 360×640 极小屏；≤360 隐藏 lock-info）× toast/hint 两变体：两两重叠面积 < 60px² 或 < 2%；无 outOfView；无横向滚动",
-   "evidence": "390x844 tl-b=183px 可见块=11 重叠对=0；360x640 tl-b=201px 可见块=10 重叠对=0；844x390 tl-b=156px 可见块=11 重叠对=0；1280x800 tl-b=189px 可见块=11 重叠对=0"
-  },
-  {
-   "id": "WORLD-012",
-   "title": "探针严格贴地（v7.4）：每个珊瑚/海葵/管海绵/海草实例底部圆周 9 点（环心+8 方位×实例世界矩阵，含倾斜/非均匀缩放）对 sandH 的 maxGap>0.06m 悬浮=0（桌面 670 / 手机 312；glb 珊瑚、flora、v10 前景环带分列）；摆放期 seatY 下压 maxGap+0.02m、maxSink<=0.6m",
+   "id": "WORLD-008",
+   "title": "探针岩石/硬质珊瑚碰撞不穿模（r3+v5.10+v6.1）：穷举可见石头+硬质珊瑚覆盖 + stage0/14/20 撞石撞珊瑚 + 鼻/尾端点 + dash 防隧穿 + 手机",
    "category": "world",
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 6.83,
+   "duration_s": 286.67,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "沙面基准 env.seabedY 与渲染沙地射线 maxDiff<=0.005m；桌面 1280×800 ?q=high 审计 >=660 实例（glb 珊瑚 >=25、v10 前景环带 >=50、flora >=300 含 kelp >=300、coral.branch/brain/table/fan/tube/anemone/soft 7 类齐），手机 390×844 ?q=medium 审计 >=300（glb >=10、fg >=10、kelp >=140）；每实例底部环（local y<=minY+3% 高度）环心+8 方位共 9 点乘实例矩阵后 maxGap = max(pointY − env.seabedY(x,z)) > 0.06m 的悬浮实例 = 0（桌面+手机）；zones.ENVGLB.seat.maxSink<=0.6m（actual maxSink 见证据；overflow 仅诊断）；零页面/探针报错",
-   "evidence": "desktop: 实例 670（glb 29 / fg 60 / flora 581；kelp 339；coral 7 类齐）底部9点 maxGap 最大=-0.009m，悬浮(>0.06)=0；seat 下压 284/670 实例 maxSink=0.6m overflow=1；mobile: 实例 312（glb 14 / fg 18 / flora 280；kelp 158；coral 7 类齐）底部9点 maxGap 最大=-0.02m，悬浮(>0.06)=0；seat 下压 121/312 实例 maxSink=0.468m overflow=0"
-  },
-  {
-   "id": "WORLD-013",
-   "title": "探针全场景静态装饰贴地（v7.6）：env/glowWorld 合并网格逐部件（珊瑚/海葵/海胆/海星/藻斑/海扇/海带/海草/前景剪影/水晶/发光珊瑚/礁石脚装饰）+ zones flora/glb 实例，按真实世界顶点底部环 9 点对 支撑面=max(沙面, 石面 layers) 的 maxGap>0.06m 悬浮=0；根类（海带/海草/海扇）maxGap<=-0.045（根插沙 ≥0.05m）；含 env 小石子 env.pebble / 贝壳 env.shell；桌面 2120 / 手机 1078 部件",
-   "category": "world",
-   "severity": "high",
-   "mode": "browser",
-   "status": "PASS",
-   "duration_s": 7.12,
-   "retried": false,
-   "known_fail": false,
-   "known_fail_reason": "",
-   "expectation": "沙面基准 env.seabedY vs 渲染沙地射线 maxDiff<=0.005m；桌面 1280×800 ?q=high 审计部件 >=2100（含 env.pebble>=100、env.shell>=35）（env.hard>=45、env.fan>=14、env.kelp>=70、env.grass>=500、env.fgkelp>=12、env.anemone/urchin/starfish/patch 齐；gw.kelp>=250、gw.glowcoral>=28、gw.crystal>=110；rd.coral>=10、rd.grass>=70、rd.moss>=10；zone.flora.coral 7 类 + zone.flora.kelp>=300 + zone.glb 4 类），手机 390×844 ?q=medium >=1000（env.pebble>=45、env.shell>=14）（gw.kelp>=120、rd.coral>=4、env.fan>=10）；每部件底部环（世界顶点 y<=minY+max(0.012,3%高)）环心+8 方位 9 点，gap=y−max(sandH, 石面)（石面取 E.solids：zones/glb 多层圆柱 layers 的 y1、env 旧圆柱 top−0.47 余量；far 外海剪影/沉船不计；掩体塔顶附生 on=cover 放宽石顶容差）→ maxGap>0.06m 的悬浮部件 = 0；根类（k 含 kelp/grass/fan 或 rt=1）maxGap<=-0.045 的未插根部件 = 0；零页面/探针报错",
-   "evidence": "desktop: 部件 2120（29 类；env.hard 53 / env.fan 16 / 石子 108 贝壳 40 / hood kelp 275 / 水晶 120 / rd.coral 14 rd.grass 88 rd.moss 13 / zone.flora.kelp 339）底部9点 maxGap 最大=-0.02m；悬浮(>0.06)=0；根未插=0；锚定 rockbase/env/gw 悬浮=[0, 0, 0]；mobile: 部件 1078（29 类；env.hard 33 / env.fan 12 / 石子 54 贝壳 18 / hood kelp 133 / 水晶 74 / rd.coral 5 rd.grass 30 rd.moss 8 / zone.flora.kelp 158）底部9点 maxGap 最大=0.024m；悬浮(>0.06)=0；根未插=0；锚定 rockbase/env/gw 悬浮=[0, 0, 0]"
-  },
-  {
-   "id": "WORLD-014",
-   "title": "探针 stk1 邻石缝（两块石头之间）：相邻石头对（活石/glb 礁石/flora 中石；圆心距<refR_i+refR_j+2.5m；桌面 95 块 42 对 / 手机 46 块 8 对）× 阶段 0/14：鱼放到带内最近顶点对中点朝 ±缝法向按住前进 3s（同 updatePlayer 解算），视觉缝宽 g（带内两块顶点最小水平间距）vs 玩家直径 D=0.6L → 应可过 g≥1.15D 必须穿过去、真窄 g<0.9D 不许穿石、不卡死",
-   "category": "world",
-   "severity": "high",
-   "mode": "browser",
-   "status": "PASS",
-   "duration_s": 12.87,
-   "retried": false,
-   "known_fail": false,
-   "known_fail_reason": "",
-   "expectation": "桌面 1280×800 ?q=high / 手机 390×844 ?q=medium：石头块 桌面>=90 / 手机>=40，相邻石对 桌面>=40 / 手机>=6；每对 × 阶段 0/14：视觉缝宽 g = 两块世界顶点在玩家竖直带 [y−H/2,y+H/2] 内的最小水平间距；D=2×0.30L；应可过（g≥1.15D）→ fakeBlocked=0（必须穿缝：越过缝线 ≥0.5L 且横向在 ±(g/2+0.15L) 内）；trapped=0（没穿过时从终点沿来路后退 0.8s 必须能退出 ≥max(0.5,0.15L)m）；stuckFake<=1（穿过去的路径上 ≥0.4s 位移<0.5m 的卡死窗口 桌面/手机每阶段 ≤1 —— 极窄挤出型边界样本）；penetrate=0（真实视觉鱼体 parts.W/len 对两块 16 带视觉剖面穿透>0.05m 的=0；penMax<=0.05）；clutter（缝口/出口被第三方碰撞体占住）单独计数不计入判定；桌面/手机阶段 0 均须有通过样本（pass>=1）；零页面/探针报错",
-   "evidence": "desktop 阶段0：42 对（pass 16 / 假堵 0 / 真窄 6 / 灰 1 / clutter 19 / trapped 0 / stuckFake 5 / 穿刺 0 penMax=0m / wedge 0）；desktop 阶段14：42 对（pass 5 / 假堵 0 / 真窄 1 / 灰 0 / clutter 36 / trapped 0 / stuckFake 1 / 穿刺 0 penMax=0m / wedge 0）；mobile 阶段0：8 对（pass 1 / 假堵 0 / 真窄 4 / 灰 0 / clutter 3 / trapped 0 / stuckFake 0 / 穿刺 0 penMax=0m / wedge 0）；mobile 阶段14：8 对（pass 1 / 假堵 0 / 真窄 0 / 灰 0 / clutter 7 / trapped 0 / stuckFake 1 / 穿刺 0 penMax=0m / wedge 0）；corals(硬珊瑚+石) 阶段0：672 对（pass 47 / 假堵 0 / 真窄 11 / 灰 1 / clutter 613 / trapped 0 / 穿刺 0 penMax=0m）"
+   "expectation": "鱼体（横向半径 0.30L 的胶囊圆链：中心 0.30L + 肩 0.25/0.5/0.75×半长、鼻/尾端点 ±0.5L 0.12L、半高 parts.H×scale/2）对活石/硬质珊瑚视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05 且鼻/尾端点<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；v6.1：硬质珊瑚入碰撞与审计——glb brain/table/staghorn 22/10 实例、flora branch/brain/table/tube ≥0.6m 145/72 实例按世界顶点轮廓多层圆柱；审计桌面 262 块、手机 128 块 bad=0；硬质珊瑚 7 类样本 stage0/14/20（手机 0/14）直游+dash（含斜向俯冲）maxPen<=0.01、鼻/尾端点<=0.01 且至少 5 类贴到轮廓（直游/dash 起点须整条鱼体胶囊净空：起距仍按 0.46L 余量 + 鼻/尾/肩逐圆核对，旧版只查中心球会把 stage14/20 大鱼的鼻尖直接传送进邻石）；原地转身（stage14/20）鼻/尾端点=0；手机同验；零报错",
+   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.48 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0m；s14 stage14 len=9.08m rb=2.72 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=0.89m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 27 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.11m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0.03 鼻尾端点=0 子步=23；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.01；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.8m 最近=7.05m/8.96m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0m，glb 礁石 8/8；fps=16.8"
   }
  ],
  "suite_total": 88
