@@ -1337,8 +1337,10 @@
     //   同柱相邻且半径相近的高度带合并成一层 → 每柱 1 个 solid（layers 数组，x/z 同柱心），约 400 柱 / 900 层。
     //   → 船壳侧面/甲板/船尾楼/桅杆/帆桁按真实高度挡（鱼能贴壳、能进无几何的舱内、能停在可见甲板/桅顶），不再有空气墙/悬空柱顶。
     function addWreckVoxelSolids(wrap) {
-      const CELL = 1.0, YB = 0.6, PAD = 0.03, EQ = 0.04;
-      const cols = new Map();     // "ix,iz" → { ix, iz, bands: Map(iy → maxR) }
+      const CELL = 1.0, YB = 0.6, PAD = 0.03, HSN = 16;
+      const HC = new Float64Array(HSN), HS = new Float64Array(HSN);
+      for (let k = 0; k < HSN; k++) { const a = k * Math.PI * 2 / HSN; HC[k] = Math.cos(a); HS[k] = Math.sin(a); }
+      const cols = new Map();     // "ix,iz" → { ix, iz, bands: Map(iy → { r, hs }) }
       const A = new THREE.Vector3();
       function triSq(ax, az, bx, bz, cx, cz, x0, z0, x1, z1) {
         const axs = [[0, 1], [1, 0], [az - bz, bx - ax], [bz - cz, cx - bx], [cz - az, ax - cx]];
@@ -1349,6 +1351,16 @@
           if (Math.max(t0, t1, t2) < Math.min(s0, s1, s2, s3) - 1e-9 || Math.max(s0, s1, s2, s3) < Math.min(t0, t1, t2) - 1e-9) return false;
         }
         return true;
+      }
+      function clipPlane(poly, ax, val, sg) {
+        const out = [], n = poly.length;
+        for (let i = 0; i < n; i++) {
+          const a = poly[i], b = poly[(i + 1) % n];
+          const fa = (a[ax] - val) * sg, fb = (b[ax] - val) * sg;
+          if (fa >= 0) out.push(a);
+          if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); }
+        }
+        return out;
       }
       function clipPoly(tri, x0, z0, x1, z1) {   // 三角形 ∩ 方格（Sutherland–Hodgman，xz；y 线性插值）
         let poly = tri;
@@ -1380,9 +1392,21 @@
             const poly = clipPoly(tri, x0, z0, x1, z1); if (!poly) continue;
             const cx = x0 + CELL * 0.5, cz = z0 + CELL * 0.5;
             let rmax = 0, ymin = 1e9, ymax = -1e9;
-            for (let i = 0; i < poly.length; i++) { const p = poly[i], d = Math.hypot(p[0] - cx, p[2] - cz); if (d > rmax) rmax = d; if (p[1] < ymin) ymin = p[1]; if (p[1] > ymax) ymax = p[1]; }
+            const pvx = [], pvz = [];
+            for (let i = 0; i < poly.length; i++) { const p = poly[i], qx = p[0] - cx, qz = p[2] - cz, d = Math.hypot(qx, qz); if (d > rmax) rmax = d; if (p[1] < ymin) ymin = p[1]; if (p[1] > ymax) ymax = p[1]; pvx.push(qx); pvz.push(qz); }
             const key = ix + ',' + iz; let cm = cols.get(key); if (!cm) { cm = { ix: ix, iz: iz, bands: new Map() }; cols.set(key, cm); }
-            for (let iy = Math.floor(ymin / YB); iy <= Math.floor(ymax / YB); iy++) { const old = cm.bands.get(iy); if (old === undefined || rmax > old) cm.bands.set(iy, rmax); }
+            // fixqa3 A-02：每带除包络圆外再记 16 方向支撑半平面（= 该 0.6m 高度带内三角形∩方格多边形的顶点投影最大 + PAD，ceil 到 cm）——
+            //   旧版只用「整格最大顶点距离」圆（可达 0.74m 对角）并把不同高度的三角形合并成一条：薄船壳被撑胖到 0.7m；
+            //   现在逐高度带先按 y 裁出真实横截面，再取支撑凸包 → 贴壳缝隙从 ~0.9m 降到 ~0.2–0.3m
+            for (let iy = Math.floor(ymin / YB); iy <= Math.floor(ymax / YB); iy++) {
+              const qa0 = clipPlane(poly, 1, iy * YB, 1); if (!qa0.length) continue;
+              const qp = clipPlane(qa0, 1, (iy + 1) * YB, -1); if (!qp.length) continue;
+              let qrmax = 0; const qvx = [], qvz = [];
+              for (let i = 0; i < qp.length; i++) { const vx = qp[i][0] - cx, vz = qp[i][2] - cz, d = Math.hypot(vx, vz); if (d > qrmax) qrmax = d; qvx.push(vx); qvz.push(vz); }
+              let b = cm.bands.get(iy); if (!b) { b = { r: 0, hs: new Float64Array(HSN).fill(-1e9) }; cm.bands.set(iy, b); }
+              if (qrmax > b.r) b.r = qrmax;
+              for (let i = 0; i < qvx.length; i++) for (let k = 0; k < HSN; k++) { const q = qvx[i] * HC[k] + qvz[i] * HS[k]; if (q > b.hs[k]) b.hs[k] = q; }
+            }
           }
         }
       });
@@ -1390,17 +1414,14 @@
       cols.forEach(cm => {
         const cx = (cm.ix + 0.5) * CELL, cz = (cm.iz + 0.5) * CELL;
         const iys = Array.from(cm.bands.keys()).sort((a, b) => a - b);
-        const runs = [];
-        for (let i = 0; i < iys.length; i++) {
-          const iy = iys[i], r = Math.min(0.75, cm.bands.get(iy) + PAD);
-          const last = runs.length ? runs[runs.length - 1] : null;
-          if (last && iy === last.iy1 + 1 && Math.abs(r - last.r) <= EQ) last.iy1 = iy;
-          else runs.push({ iy0: iy, iy1: iy, r: r });
-        }
         const layers = []; let rAll = 0, y0All = 1e9, y1All = -1e9;
-        for (let i = 0; i < runs.length; i++) {
-          const q = runs[i], lr = +q.r.toFixed(2), ly0 = +(q.iy0 * YB).toFixed(2), ly1 = +((q.iy1 + 1) * YB).toFixed(2);
-          layers.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), r: lr, y0: ly0, y1: ly1 });
+        for (let q = 0; q < iys.length; q++) {   // 每 0.6m 高度带一层（不再按 r 相近合并：合并会把不同高度的裁剪多边形并成一个更大的凸包）
+          const iy = iys[q], bd = cm.bands.get(iy);
+          const lr = +(Math.min(0.75, bd.r) + PAD).toFixed(2);
+          const hs = new Array(HSN);
+          for (let k = 0; k < HSN; k++) hs[k] = Math.ceil((Math.min(0.75, bd.hs[k]) + PAD) * 100) / 100;
+          const ly0 = +(iy * YB).toFixed(2), ly1 = +((iy + 1) * YB).toFixed(2);
+          layers.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), r: lr, y0: ly0, y1: ly1, hs: hs });
           if (lr > rAll) rAll = lr; if (ly0 < y0All) y0All = ly0; if (ly1 > y1All) y1All = ly1;
         }
         add.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), r: +rAll.toFixed(2), y0: +y0All.toFixed(2), top: +y1All.toFixed(2), layers: layers, c6: 'wreck', wreck: true, conservative: true });

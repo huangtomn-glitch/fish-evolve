@@ -636,8 +636,11 @@ window.DSF = window.DSF || {};
         // stk1：仅当鱼体中心真的在该层水平范围内（centroid 距 < Lr + bodyR）才停靠，且 far 远景剪影（r 10~11m 巨型平顶）一律不停靠。
         //   旧版无水平判断：同一 24m 网格里任何顶层顶面低于当前高度的圆柱都会把鱼「放」到它顶上（o.y = Ly1+halfH，瞬移 + vy=0），
         //   c6 实游在 z=-9 一带被 far 剪影放到 10.2m 悬空平面上再也下不来（到点 0/15、离沙 13.5m）。+0.01 余量避免停在层顶时被量到贴顶穿透。
-        const _dxT = o.x - Lx, _dzT = o.z - Lz, _rrT = Lr + bodyR;
-        if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
+        // fixqa3 A-02/A-03：顶停靠要求鱼体中心真的落在该层支撑凸包内（hs 存在时用 shapeGap(…, rad 0) < 0；旧版用包络圆 Lr+bodyR，
+        //   会把「格角薄壳壁」当整格顶面停住 → 大个体悬在无几何的格顶/离可见甲板 1–3m）
+        const _insideTop = hs ? (shapeGap(o.x, o.z, Lx, Lz, Lr, hs, 0) < 0)
+          : ((o.x - Lx) * (o.x - Lx) + (o.z - Lz) * (o.z - Lz) < (Lr + bodyR) * (Lr + bodyR));
+        if (!s.far && _insideTop) {
           // fixqa3 R2-02：落顶净空只用半体高（旧版按俯仰 tipLow 抬高落点：深俯冲 10m 鱼 tipLow≈5.7m → 落点被抬到石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）
           // fixqa3 R2-01：落顶位移同样记入每帧总位移预算（超出部分下一帧继续贴顶）
           const fullTop = fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
@@ -1082,24 +1085,25 @@ window.DSF = window.DSF || {};
     }
     return Math.max(0, lim);
   }
-  // fixqa3 R2-04：相机贴 WORLD 边界 —— 旧版把相机 x/z 硬夹到 ±(halfW+8)/±(halfD+8) 平面：机位钉在边界平面上、与鱼横向错位 10–36m 且滞后 16–28m。
-  //   改为：沿「注视点→相机」视线把水平分量裁到边界内（相机被拉近），省下的水平距离 55% 折算成抬升（上限 18m）→ 画面切到俯视，
-  //   注视点仍是鱼（鱼保持在屏内），不再滑到 |clamp| 平面上。
+  // fixqa3 R2-04：相机贴 WORLD 边界 —— 旧版把相机 x/z 硬夹到 ±(halfW+8)/±(halfD+8) 平面：机位钉在边界平面上、与鱼错位 10–36m 且滞后。
+  //   改为：沿「注视点→相机」整条视线把相机拉近到边界内（camDist 同比缩短），并把省下的距离 70% 折算成抬升（上限 16m）→ 画面切到俯视，
+  //   注视点仍是鱼（鱼保持在屏内），不再贴着 clamp 平面平移。
   const CAM_BOUND_PAD = 0.6;
   function camBoundFit(lx, ly, lz) {
     const p = camera.position;
     const bx = WORLD.halfW + 8 - CAM_BOUND_PAD, bz = WORLD.halfD + 8 - CAM_BOUND_PAD;
     const dx = p.x - lx, dz = p.z - lz;
-    let hx = dx, hz = dz;
-    if (p.x > bx) hx = bx - lx; else if (p.x < -bx) hx = -bx - lx;
-    if (p.z > bz) hz = bz - lz; else if (p.z < -bz) hz = -bz - lz;
-    const hl = Math.hypot(dx, dz), nl = Math.hypot(hx, hz);
-    if (hl < 1e-4 || nl >= hl - 1e-3) return false;
-    const dy = p.y - ly, raise = Math.min(18, (hl - nl) * 0.55);
-    p.set(lx + hx, ly + dy + raise, lz + hz);
+    if (Math.hypot(dx, dz) < 1e-4) return false;
+    let s = 1;
+    if (p.x > bx && dx > 1e-6) s = Math.min(s, (bx - lx) / dx); else if (p.x < -bx && dx < -1e-6) s = Math.min(s, (-bx - lx) / dx);
+    if (p.z > bz && dz > 1e-6) s = Math.min(s, (bz - lz) / dz); else if (p.z < -bz && dz < -1e-6) s = Math.min(s, (-bz - lz) / dz);
+    if (s >= 0.999) return false;
+    s = Math.max(0.05, s);
+    const dist = Math.hypot(dx, p.y - ly, dz), raise = Math.min(16, dist * (1 - s) * 0.7);
+    p.set(lx + dx * s, ly + (p.y - ly) * s + raise, lz + dz * s);
     camera.lookAt(lx, ly, lz);
     cam.boundN = (cam.boundN || 0) + 1;
-    cam.boundK = +(nl / hl).toFixed(3);
+    cam.boundK = +s.toFixed(3);
     return true;
   }
   function camResolvePosition(lx, ly, lz, pushPad) {
