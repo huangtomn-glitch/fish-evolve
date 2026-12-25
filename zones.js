@@ -389,40 +389,6 @@
     //   细长石/珊瑚顶部/底部收窄能反映出来（不再用全高最大值把石间缝填满）；同一 xz 心（硬质珊瑚 = 世界轮廓包围盒中心，礁石类 = 实例原点）。
     //   顶点覆盖：每个顶点 y 必落入某带 → 该层 r ≥ 该顶点水平距离 → 视觉网格全部被至少一层包住（vBad=0）。
     const PROFILE_OVERLAP = 0.25;
-    // 带内点集的最小包围圆（Nayuki 随机增量：O(n) 期望；固定顺序保证确定性）
-    function mecOfBand(flat, ids) {
-      const n = ids.length;
-      const P = ids.slice().sort((a, b) => (((a + 1) * 2654435761) >>> 0) % 9973 - (((b + 1) * 2654435761) >>> 0) % 9973);
-      let cx = flat[P[0] * 3], cz = flat[P[0] * 3 + 2], r2 = 0;
-      const inC = (i) => { const dx = flat[i * 3] - cx, dz = flat[i * 3 + 2] - cz; return dx * dx + dz * dz <= r2 + 1e-9; };
-      for (let i = 1; i < n; i++) {
-        if (inC(P[i])) continue;
-        const ax = flat[P[i] * 3], az = flat[P[i] * 3 + 2];
-        cx = ax; cz = az; r2 = 0;
-        for (let j = 0; j < i; j++) {
-          if (inC(P[j])) continue;
-          const bx = flat[P[j] * 3], bz = flat[P[j] * 3 + 2];
-          cx = (ax + bx) * 0.5; cz = (az + bz) * 0.5; r2 = ((ax - bx) * (ax - bx) + (az - bz) * (az - bz)) * 0.25;
-          for (let k = 0; k < j; k++) {
-            if (inC(P[k])) continue;
-            const px = flat[P[k] * 3], pz = flat[P[k] * 3 + 2];
-            const d = 2 * (ax * (bz - pz) + bx * (pz - az) + px * (az - bz));
-            if (Math.abs(d) < 1e-9) {
-              const d1 = (ax - bx) * (ax - bx) + (az - bz) * (az - bz), d2 = (ax - px) * (ax - px) + (az - pz) * (az - pz), d3 = (bx - px) * (bx - px) + (bz - pz) * (bz - pz);
-              if (d1 >= d2 && d1 >= d3) { cx = (ax + bx) * 0.5; cz = (az + bz) * 0.5; r2 = d1 * 0.25; }
-              else if (d2 >= d3) { cx = (ax + px) * 0.5; cz = (az + pz) * 0.5; r2 = d2 * 0.25; }
-              else { cx = (bx + px) * 0.5; cz = (bz + pz) * 0.5; r2 = d3 * 0.25; }
-            } else {
-              const a2 = ax * ax + az * az, b2 = bx * bx + bz * bz, p2 = px * px + pz * pz;
-              cx = (a2 * (bz - pz) + b2 * (pz - az) + p2 * (az - bz)) / d;
-              cz = (a2 * (px - bx) + b2 * (ax - px) + p2 * (bx - ax)) / d;
-              const dx = ax - cx, dz = az - cz; r2 = dx * dx + dz * dz;
-            }
-          }
-        }
-      }
-      return { x: cx, z: cz, r: Math.sqrt(r2) };
-    }
     function conservativeCylinder(worldFlat, ox, oz, margin, centerMode) {
       const n = worldFlat.length / 3 | 0;
       if (!n) return null;
@@ -444,67 +410,20 @@
       const layers = [];
       let rMax = 0;
       const ceil2 = (v) => Math.ceil(v * 100) / 100;
-      const idx = [];   // 当前高度带内的顶点下标（复用）
       for (let l = 0; l < N; l++) {
         const ea = y0 + span * l / N, eb = y0 + span * (l + 1) / N;
         // 相邻层上下各外扩 overlap/2 → 相邻两层重叠 0.25m；首层下探到 yy0、末层上探到 yy1
         let ly0 = l === 0 ? yy0 : Math.floor((ea - PROFILE_OVERLAP * 0.5) * 100) / 100;
         let ly1 = l === N - 1 ? yy1 : Math.ceil((eb + PROFILE_OVERLAP * 0.5) * 100) / 100;
         if (ly0 < yy0) ly0 = yy0; if (ly1 > yy1) ly1 = yy1;
-        let mr = 0; idx.length = 0;
+        let mr = 0;
         for (let i = 0; i < n; i++) {
           const vy = worldFlat[i * 3 + 1]; if (vy < ly0 - 0.001 || vy > ly1 + 0.001) continue;
-          idx.push(i);
           const d = Math.hypot(worldFlat[i * 3] - x, worldFlat[i * 3 + 2] - z); if (d > mr) mr = d;
         }
-        // fixqa B-03：层基准圆 = 该高度带顶点的「最小包围圆 MEC」（旧：以固定 xz 心、带内最大半径×1.02 → 不对称块窄侧胖 0.3–0.5m，
-        //   珊瑚花园 岩石×桌面珊瑚 视觉缝 1.3–1.6m 但碰撞缝 0.64m）。MEC 仍包住带内全部顶点（审计 vBad=0），只是没有多余膨胀。
-        const baseC = idx.length >= 8 ? mecOfBand(worldFlat, idx) : { x: x, z: z, r: mr * margin };
-        const lr0 = Math.ceil((baseC.r + 0.02) * 100) / 100;
-        const bx0 = idx.length >= 8 ? +baseC.x.toFixed(2) : x, bz0 = idx.length >= 8 ? +baseC.z.toFixed(2) : z;
-        // 递归 2 分（最多 4 簇）：沿主轴按投影中位数分两半；子圆必须「不超出基准圆」（dist(子圆心,基准心)+r ≤ R基准−0.02）
-        //   → 任意方向都不比基准圆胖，只在真实收窄的方向变贴；不满足就保留基准圆（圆盘类形状自然不拆）。
-        let split = null;
-        if (idx.length >= 12) {
-          let parts = [{ ids: idx.slice(), c: { x: bx0, z: bz0, r: lr0 } }];
-          for (let pass = 0; pass < 2; pass++) {
-            const nextParts = [];
-            for (let pi = 0; pi < parts.length; pi++) {
-              const part = parts[pi], hs = part.ids, c0 = part.c;
-              if (hs.length < 12 || c0.r < 0.5) { nextParts.push(part); continue; }
-              let mx = 0, mz = 0;
-              for (let q = 0; q < hs.length; q++) { mx += worldFlat[hs[q] * 3]; mz += worldFlat[hs[q] * 3 + 2]; }
-              mx /= hs.length; mz /= hs.length;
-              let cxx = 0, cxz = 0, czz = 0;
-              for (let q = 0; q < hs.length; q++) { const dx = worldFlat[hs[q] * 3] - mx, dz = worldFlat[hs[q] * 3 + 2] - mz; cxx += dx * dx; cxz += dx * dz; czz += dz * dz; }
-              const ang = 0.5 * Math.atan2(2 * cxz, cxx - czz), ax = Math.cos(ang), az = Math.sin(ang);
-              const prj = new Array(hs.length);
-              for (let q = 0; q < hs.length; q++) prj[q] = worldFlat[hs[q] * 3] * ax + worldFlat[hs[q] * 3 + 2] * az;
-              const sorted = prj.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
-              const qa = [], qb = [];
-              for (let q = 0; q < hs.length; q++) (prj[q] < med ? qa : qb).push(hs[q]);
-              if (qa.length < 4 || qb.length < 4) { nextParts.push(part); continue; }
-              const ca = mecOfBand(worldFlat, qa), cb = mecOfBand(worldFlat, qb);
-              const outA = Math.hypot(ca.x - bx0, ca.z - bz0) + ca.r, outB = Math.hypot(cb.x - bx0, cb.z - bz0) + cb.r;
-              if (Math.max(outA, outB) <= lr0 + 0.005 && Math.max(ca.r, cb.r) < c0.r - 0.06) { nextParts.push({ ids: qa, c: ca }); nextParts.push({ ids: qb, c: cb }); }
-              else nextParts.push(part);
-            }
-            parts = nextParts;
-          }
-          if (parts.length > 1) split = parts.map(q => q.c);
-        }
-        if (split) {
-          for (let h = 0; h < split.length; h++) {
-            const c = split[h], lx = +c.x.toFixed(2), lz = +c.z.toFixed(2), lr = Math.ceil((c.r + 0.02) * 100) / 100;
-            const reach = lr + Math.hypot(lx - x, lz - z);
-            if (reach > rMax) rMax = reach;
-            layers.push({ x: lx, z: lz, y0: ly0, y1: ly1, r: lr });
-          }
-        } else {
-          const reach = lr0 + Math.hypot(bx0 - x, bz0 - z);
-          if (reach > rMax) rMax = reach;
-          layers.push({ x: bx0, z: bz0, y0: ly0, y1: ly1, r: lr0 });
-        }
+        const lr = Math.ceil(mr * margin * 100) / 100;
+        if (lr > rMax) rMax = lr;
+        layers.push({ x: x, z: z, y0: ly0, y1: ly1, r: lr });
       }
       return { x: x, z: z, r: +rMax.toFixed(2), y0: yy0, top: yy1, layers: layers };
     }
@@ -1358,8 +1277,8 @@
           const con = con0;
           if (con) {
             const yy0b = Math.floor(y0 * 100) / 100, yy1b = Math.ceil(y1 * 100) / 100;
-            if (yy0b < con.y0) { const b0 = con.y0; con.y0 = yy0b; for (let q = 0; q < con.layers.length; q++) if (con.layers[q].y0 <= b0 + 1e-6) con.layers[q].y0 = yy0b; }   // fixqa：同带子圆一起外扩
-            if (yy1b > con.top) { const t0 = con.top; con.top = yy1b; for (let q = 0; q < con.layers.length; q++) if (con.layers[q].y1 >= t0 - 1e-6) con.layers[q].y1 = yy1b; }   // stk1：多层 → 只有最顶层向上扩
+            if (yy0b < con.y0) { con.y0 = yy0b; con.layers[0].y0 = yy0b; }
+            if (yy1b > con.top) { con.top = yy1b; con.layers[con.layers.length - 1].y1 = yy1b; }   // stk1：多层 → 只有最顶层向上扩
           }
           let layers = con ? con.layers : null, maxR = con ? con.r : 0, botY = con ? con.y0 : y0, topY = con ? con.top : y1;
           p.layers = layers;
