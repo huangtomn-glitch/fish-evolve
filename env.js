@@ -1574,8 +1574,17 @@ window.DSF = window.DSF || {};
       const farParts = [];
       const NF = MOBILE ? 6 : 11;
       const cLow = C(0x081821), cHi = C(0x18323d);
+      // B-01/B-02：剪影环原按旧 180×128 核心带（W=90 / DEPTH=64）生成，4 倍海域（halfW 180 / halfD 128）后
+      //   |z|≈32–42 / |x|≈100–120 的剪影岩全落进海藻森林/珊瑚花园（13 块）并压住花/海带。
+      //   现改为真·远景：南北排 |z|∈[halfD+40, halfD+76]=168..204，东西列 |x|∈[halfW+16, halfW+34]=196..214，
+      //   并逐块避让 5 个可玩区（距区心 ≥ r区 + 岩半径 + 10m），落在区内的剪影不生成；剪影已出可玩边界（±178.5/±126.5），
+      //   不再产生碰撞体（B-01 空气墙 / C-01 平顶瞬移的根源），相机/碰撞列表也少 30~38 个大圆柱。
+      const FAR_ZC = [[40, 54, 42], [-108, 36, 50], [108, -54, 46], [-4, -92, 60], [0, -6, 30]];
+      const FAR_HW = 180, FAR_HD = 128;
+      const farClear = (x, z, rad) => { for (let q = 0; q < FAR_ZC.length; q++) { const c = FAR_ZC[q]; if (Math.hypot(x - c[0], z - c[1]) < c[2] + rad + 10) return false; } return true; };
       const addFar = (x, z, seed) => {
         const r = 4 + hash(seed, 92) * 5.5;
+        if (!farClear(x, z, r * 1.3)) return;   // 落在可玩区 / 区心 60m 内 → 不生成（其内 flora 不再被埋，B-02 同时消除）
         const g = new THREE.IcosahedronGeometry(1, 1);
         const p = g.attributes.position;
         for (let k = 0; k < p.count; k++) {
@@ -1590,22 +1599,18 @@ window.DSF = window.DSF || {};
           col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
         }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        // c6：远景剪影石 = 可达可见石头：按其真实顶点求全高保守圆柱（原 4 倍海域扩张后落在可游动范围内，旧版无碰撞会穿模）
-        { let lmR = 0, lmY = -1e9; for (let k = 0; k < p.count; k++) { const hr = Math.hypot(p.getX(k), p.getZ(k)); if (hr > lmR) lmR = hr; if (p.getY(k) > lmY) lmY = p.getY(k); }
-          const fy = seabedY(x, z) + r * 0.35;
-          solids.push({ x: x, z: z, r: lmR * r * 1.03 + 0.02, top: fy + lmY * r * 1.03 + 0.47, c6: 'far', far: true }); }   // +0.45：zones 会把烘焙网格按真实沙面整体抬升 ≤0.3m
         farParts.push({ geo: g, matrix: trs(x, seabedY(x, z) + r * 0.35, z, 0, hash(seed, 94) * TAU, 0, r, r, r * 0.85) });
       };
       for (let i = 0; i < NF; i++) {
-        const t = -W - 16 + (i + 0.5) / NF * (2 * W + 32) + (hash(i, 91) - 0.5) * 8;
-        const dep = 32 + hash(i, 93) * 10;
-        addFar(t, -dep, i);                                                     // 北（原有开场视角）
+        const t = -FAR_HW - 6 + (i + 0.5) / NF * (2 * FAR_HW + 12) + (hash(i, 91) - 0.5) * 10;
+        const dep = FAR_HD + 40 + hash(i, 93) * 36;
+        addFar(t, -dep, i);                                                     // 北（开场方向：真·远景）
         addFar(t, dep, i + 40);                                                 // 南
       }
       const ND = MOBILE ? 4 : 8;
       for (let i = 0; i < ND; i++) {
-        const t = -DEPTH - 14 + (i + 0.5) / ND * (2 * DEPTH + 16) + (hash(i, 95) - 0.5) * 6;
-        const off = W + 10 + hash(i, 96) * 10;
+        const t = -FAR_HD - 8 + (i + 0.5) / ND * (2 * FAR_HD + 16) + (hash(i, 95) - 0.5) * 8;
+        const off = FAR_HW + 16 + hash(i, 96) * 18;
         addFar(-off, t, i + 80);                                                // 西
         addFar(off, t, i + 120);                                                // 东
       }
