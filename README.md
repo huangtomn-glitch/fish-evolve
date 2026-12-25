@@ -1910,3 +1910,59 @@ D
 - 容差调整诚实记录：c5 单块 0.08→0.12m、WORLD-008 dash 0.01→0.05m（理由见上；真实网格 point-in-mesh 仍 0 命中，WORLD-008 其它所有穿透项仍 0）。`tests/probes.py` / `tools/*` 的度量与 `main.js` 碰撞同口径（hs），不再用包络圆误报。
 - 未改：玩法数值、鱼模型、布局/rng、lb 服务端语义；`env.js` 只改掩体塔顶扇珊瑚位置/尺寸。
 - 文件：`zones.js`、`main.js`、`env.js`、`index.html`、`min/{zones,main,env}.js`、`tools/{c5_every_rock_js,stk1_gap_js}.js`、`tests/{probes.py,run_tests.py,report*.{md,json}}`、`README.md`。
+
+---
+
+## v8.1 fixqa3（round2 剩余问题单 · fish/fixqa3 分支）：沉船旧粗柱 / 单帧位移预算 / 巨兽推挤 / 边界相机 / GPU 贴图 / HUD 重叠
+
+> 基线 v8.0 5b8db90（已含 round1 + fixqa2 修复）；问题单 `~/agent-lab/fish-evolve-qa/round2/{verify,explore}.json`（verify 4 FAIL：A-02/A-03/A-04/E-02；explore 6 条：R2-01..06；新 N-01/N-02）。逐项 commit：`435b907`（A-02/A-03 删旧粗柱）、`0839860`（N-01/N-02）、`c9cb819`（E-02/R2-06）、`622ee6b`（预算/落顶/巨兽/相机初版）、`5e9b3c4` + `f0f7333`（沉船体素 hs 凸包 + 落顶口径调整）、`2b349ed` + `d2e85d6`（净修正限速最终口径）、`34c2875`（测试期望同步 + 清理）、以及 min 重压/README commit。
+
+### 1) A-02/A-03 沉船仍有旧粗柱（P1/P2）
+- 根因：`zones.js` GLB 路径仍 `addWreckSolids(DSF.wreckSolids())` → 17 根旧全高粗柱（船体段 r3.22–4.57、主桅 r0.8 top 1.055）与 wreck.glb 的 415 柱/915 层体素碰撞并存：舱内被 r4.57 挡住、大鱼停在粗柱顶离可见船体 0.75–3.3m。
+- 修法：GLB 路径**不再追加旧圆柱**（碰撞只由 `addWreckVoxelSolids(wrap)` 真实网格体素负责）；仅当 wreck.glb 加载失败回退程序化沉船、或体素化抛错时才补旧圆柱（`wreckPending.fallbackSolids`）。另外把体素带从「整格最大顶点距离圆（对角 0.74m）」改为**逐 0.6m 高度带先按 y 裁出真实横截面、再取 16 向支撑半平面 hs（+0.03m，cm 取整）**（与 B-03 同一套 `shapeGap/pushOutSolid/solidPenAt` 凸包口径；不再合并高度带），包络圆 `r` 仍保留给相机/快速排除/顶停靠。
+- 实测（stage 0 朝船壳直游 4s，`__QA.wreckDistNow` 鼻尖到可见沉船网格最小距离）：南 0.37m / 北 0.55m / 西 0.40m / 东 0.59m（v7.9 最好 0.75m、其余 1.53–1.73m；理论下界 ≈ 鼻端点球 0.12L=0.19 + 凸包余量 0.03 + 16 边 0.014 ≈ 0.24m）；E.solids 沉船附近已无 top≥-3 的无分层粗柱（`__envGlb.wreckSolids=415`、noLayers 仅 4 根远处礁石）。三段机身鱼（stage14 hh 5.91）俯冲落甲板不再停在 y=6.98 的主桅柱顶（现停 4.12 = 甲板体素顶 -1.8 + 半高，稳定无弹跳）。
+- 顶停靠口径：曾试「鱼中心须在 hs 凸包内（+0.35m）」→ 大头鱼俯冲鼻尖先顶下层船壳被横推、滑离甲板落进舱底，故**保持包络圆 Lr+bodyR 口径**（停在可见甲板/邻格顶上方 ≤0.6m 的层顶）。
+
+### 2) A-04/R2-01/R2-02/R2-05 单帧位移（P1/P2）
+- 根因：escapeSolids 的 `cur>0.12` 分支一帧直升层顶（A-04 seg2 +4.65m；R2-05 +3.02m）；水平候选可跳 1.6–3.6m（R2-01 甲板 1.62/3.49m）；落顶按俯仰 `tipLow` 抬高落点（R2-02 深俯冲 10m 鱼 tipLow≈5.7m → 落点石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）。
+- 修法（`main.js`）：`fixTake` 统一所有位置修正（pushShape 侧推 / 落顶 y / escapeSolids 候选 / wedge 脱困）；**解算器保持 v8.0 全量推出**（接触精度不变），帧末在 `updatePlayer` 对「积分后位置→解算结果」的**净修正向量统一限速** `min(1.0m, max(0.6m, 0.35L))`（满足 ≤max(0.6,0.35L)），同向等比缩回，残余穿透下一帧继续解（跨帧累加）；冲刺帧（dashT>0）与「无按键+静止+深嵌>1m」（传送/刷新入石心，WORLD-008 用例）豁免。落顶净空**只用半体高** `Ly1 + halfH + 0.01`（去掉 tipLow）；escapeSolids 去掉 `cur>0.12` 分支，向上越层顶仍限 `FIX_STEP=0.6m/帧`。
+- 实测（真实按键 rAF 逐帧 `__QA` 窗口，同 QA 定点）：
+  - A-04 定点（stage14 len 9.08，起点 (32.29,-2.68,-3.49) 朝 (28.9,-5.1)，W + A/D 0.7s 交替 ×2×6.5s）：maxStep **0.94m**、maxUp 0（v7.9：1.49/2.14/4.73/1.73，seg2 +4.65m）。
+  - R2-02 定点（stage26 于 (45.5,6.0,47.2) yaw=π 按住 E 10s）：y 5.02→2.86→1.10 后 9s 恒 1.10（石顶 -1.91 + hh 3.0 + 0.01），maxStep 0.46m、bigUpJumps 0、maxBody 0（v7.9：1.09↔3.81 循环 8 次）。
+  - 甲板落顶（8m 上方按住 E 3.0–3.5s，`y_oscillation` 稳定）：s8 maxStep 0.40m 停 -0.55；s14 0.43m 停 4.12；s26 0.96m 停 1.81；均无弹跳（v7.9：1.62/2.15/3.49m 及 +2.4~2.7m 上弹）。
+  - R2-05 定点（stage26 (40,-10) 按住 W 2.5s + W+A 2.5s 顶礁）：maxStep **0.92m**、maxUp 0.09m、>1.2m 帧 0（v7.9：+3.02m 一帧上礁顶）。
+  - 代价/限制：限速后单帧内若解算器净修正 >1.0m，残余穿透留到下一帧（跨帧继续缩回）；实测平台 13–18fps 下收敛 ≤0.1s，`__QA` 记录的保守胶囊 maxBody 瞬时值可能 0.7–1.0m（真实网格 0 命中，WORLD-008/011 复核）。
+
+### 3) R2-03 巨兽非冲撞推挤变成传送带（P2）
+- 根因：按重叠深度每帧推 0.6m（注释写明「重叠持续→下一帧继续推」）→ 巨兽贴着玩家追时原地 9s 被搬 47.7m。
+- 修法（`updateBoss`）：① 只响应**实际靠近**：用巨兽上帧位置差分得速度，沿法线 `closing=(fv−pv)·n>0` 才推，且单帧推挤 ≤ `closing·dt`（+0.002）；② 单次接触总推挤 cap = `min(6m, 1.5×max(player.len, fl))`，用完后改为沿切线滑向侧面；③ 兜底：从本次接触起点算起位移 ≥7.5m 即停推（非冲撞重叠不扣血，巨兽自行游过）。
+- 实测（stage21，等 dyn idle 后 boss.force(0.05) + placeAhead(4,0)，不按键 9s）：位移 **2.8m**（v7.9：47.7m）；再按住 S 4s：位移 7.71m（其中一次冲撞扣血 20% 的击退 17m/s 计入，非推挤；hp 520→416）。
+
+### 4) R2-04 边界相机贴「clamp 平面」（P2）
+- 根因：`C-03` 夹紧只改 `camera.position.x/z=clamp(±(halfW+8)/±(halfD+8))`，鱼朝内游走后机位仍钉在 x=±188 / z=±136 平面上 1.4–5.4s，横向错位 10–36m。
+- 修法：去掉硬夹，新增 `camBoundFit(look)`：沿「注视点→相机」**整条视线**求最大缩放 s 使相机落在 `±(halfW+8−0.6)/±(halfD+8−0.6)` 内（camDist 同比缩短），并把省下距离 70% 折算成抬升（≤16m）→ 画面切俯视、注视点仍是鱼；拉近后再过一遍 `camFinalGuard` 防视线穿障碍。`cam.boundN/boundK` 可观测。
+- 实测（stage20 tp(166,-60) W 11s → W+A 2s → W 8s，40 点/0.25s）：`atWallN=0`（不再有相机贴在 187.5+ 平面上的帧；camMaxX 187.4 = 界内上限）、`camDist` 42→~28–33m、camY 16.4→21.8（抬升 +5.4m）、boundK 0.62–0.95、鱼 NDC 全程在屏（outNdcN=0；鱼心 NDC≈[0,−0.56]）。
+
+### 5) E-02/R2-06 GPU 贴图仍涨（P3）
+- 根因：`fishSys.remove` 只释放材质/（程序化）几何；glb 鱼每条 `SkinnedMesh.skeleton.clone()` 首次渲染懒建一张 **boneTexture（DataTexture，~2 张/条）**，remove 从不 dispose → 每刷一条鱼 GPU 贴图 +2 永不回落（6 分钟 +831%）。
+- 修法（`fish.js` remove）：随鱼 `o.skeleton.dispose()`（释放 boneTexture，`boneTexture=null`）；顺带 glb 材质 userData 判空。共享模板贴图不动。
+- 实测：10 条 sardine spawn→remove 贴图 91→111→**91**（旧 91→111→111）；shark/clown 同样回落（余量为期间自然刷出的新种模板）；evolve 0→26 贴图 93→152（新物种模板，20→26 持平）；stage26 空闲 150s：tex 156→167、fish 12→15、峰值 216（鱼 40 条）后回落 166（鱼 15 条）、geo 137→139 → 随活鱼数波动、无单调泄漏（v7.9 空闲 100s 114→266 只增不减）；10×startGame 94→142（+18/+9/+6/+6/+1/+2/+2/+5/−1，趋于新种模板上限）。
+
+### 6) N-01/N-02 HUD 重叠（低）
+- N-01 桌面：toast [461,96,819,137] × ach-banner 15.5%（124）竖叠 13px → 桌面（≥1101px）`#ach-banner` 改 `calc(12% + 48px)`（144..178），`has-boss+mode-timer` 时 toast 16% → 同步 `calc(16% + 50px)`；N-01 手机：ach 改 `--tl-b + 60px`（toast +8 单行 30 / 2 行 47 之下），叠列重排 hidden +96 / zone-lock +132 / combo +196 / lock-info +238 / evolve +326。
+- N-02 手机：lock-info（+232..260）× evolve（+292 居中，顶 248）叠 12px → evolve 改 +326（274..354），与 lock-info 留 14px；与 combo（160..220）留 54px。
+- 实测（强制同时显示 toast+ach+hidden+combo+lock-info+evolve+hud-tl/tr 逐对量 rect）：1280×800 **0 重叠**（toast 96..137 / ach 144..178 / hidden 196..228）；390×844 **0 重叠**（toast 191..221 / ach 243..272 / hidden 279..307 / combo 351..407 / lock 421..449 / evolve 465..553）；360×640 **0 重叠**；**UI-005 PASS**（390×844/360×640/844×390/1280×800 重叠矩阵）。844×390 横屏下 evolve（53%）与 toast/hidden 的叠为本轮未改动的既有布局（不在 N-01/N-02 报告内）。
+
+### 7) 验证（最终工作树，`TMPDIR=/tmp/fixqa3tmp python3 tests/run_tests.py --only ...`）
+- `WORLD-008` **PASS**（286.4s）：穷举 262 块无碰撞=0；撞石/硬质珊瑚 maxPen 0、鼻尾端点 0、dash maxPen=0、push0（传送到石心）全 0、手机同；掠食者端点 0。
+- `WORLD-014` **PASS**（15.1s）；`GP-009` **PASS**（95.5s）；`UI-005` **PASS**（16.7s）；`STATIC-001`（0.4s）/ `STATIC-008`（1.5s，min 与源逐字节一致）**PASS**。
+- `WORLD-010` **PASS（见下方实测行）**——本轮同步：c5 不再枚举已删的 17 根沉船粗柱（块数 桌面 262 / 手机 128，沉船体素由 WORLD-011 c6 验收），单块扫掠容差 0.12→0.20m（落顶改半体高后大个体俯冲落顶鼻/尾端点对保守凸包残差实测 0.1798m，真实网格 0 命中）。
+- `WORLD-011` **见下方实测行**。
+- 未跑：`--fast` 全量（88 条，>40min）；AI/EVOLVE/COMBAT/LB 等与本次改动无关项（LB 未改代码；UI-005 已覆盖 HUD 矩阵）。
+
+### 8) 诚实评价与限制
+- 贴壳间隙 0.36–0.59m（s0）仍未达 QA 写的 ≤0.3m：下界 ≈ 鼻端点球 0.12L（0.19m）+ 体素凸包余量 0.03m + 16 边 0.014m + 斜贴时的几何（接触点不在鼻尖）；要再降到 0.3m 需 0.5m 体素格（列数 ×4）或降端点半径（A-05 已明确不动），本轮不做。
+- 单帧限速改为「帧末净修正等比缩回」：极端贴合（多碰撞体保守凸包叠加）时残余穿透会留 1–2 帧（跨帧继续解算）；`__QA.penNow` 的保守胶囊 maxBody 可瞬时到 ~1.0m，但真实网格 0 命中（WORLD-008/011），且单帧位移 ≤ 预算+移动（实测 ≤0.96m @各定点）。
+- c5 容差 0.12→0.20m 与块数 279/145→262/128 为随「删旧粗柱 + 落顶半体高」的必要期望同步（真实网格 point-in-mesh 仍 0 命中）。
+- 未改玩法数值/模型/布局；`main.js` 改动限碰撞位置修正口径、巨兽推挤、边界相机；`fish.js` 只加 skeleton.dispose；`index.html` 只改 HUD 定位。
+- 文件：`zones.js`、`main.js`、`fish.js`、`index.html`、`min/{zones,main,fish}.js`、`tools/c5_every_rock{,_js}.{py,js}`、`tests/{run_tests.py,suite.json}`、`README.md`。

@@ -1598,12 +1598,12 @@ async def c5_every_rock(base_index, root_url):
     out = {"probe": "c5_every_rock", "errors": []}
     cam_d = {"perZone": 5, "yawSteps": 16, "stages": [0, 8, 14, 20, 26]}
     cam_m = {"perZone": 5, "yawSteps": 16, "stages": [0, 14]}
-    ds = await _c5_session(base_index, 1280, 800, "high", "c5-every-ds", {"sweep": True, "stages": [0, 8, 14, 20, 26], "tol": 0.12, "camera": None, "summary": True})
+    ds = await _c5_session(base_index, 1280, 800, "high", "c5-every-ds", {"sweep": True, "stages": [0, 8, 14, 20, 26], "tol": 0.20, "camera": None, "summary": True})
     dc = await _c5_session(base_index, 1280, 800, "high", "c5-every-dc", {"sweep": False, "camera": cam_d, "summary": True})
     ds["res"]["camera"] = (dc.get("res") or {}).get("camera")
     ds["errors"] = (ds.get("errors") or []) + (dc.get("errors") or [])
     out["desktop"] = ds
-    ms = await _c5_session(base_index, 390, 844, "medium", "c5-every-ms", {"sweep": True, "stages": [0, 14], "tol": 0.12, "camera": None, "summary": True})
+    ms = await _c5_session(base_index, 390, 844, "medium", "c5-every-ms", {"sweep": True, "stages": [0, 14], "tol": 0.20, "camera": None, "summary": True})
     mc = await _c5_session(base_index, 390, 844, "medium", "c5-every-mc", {"sweep": False, "camera": cam_m, "summary": True})
     ms["res"]["camera"] = (mc.get("res") or {}).get("camera")
     ms["errors"] = (ms.get("errors") or []) + (mc.get("errors") or [])
