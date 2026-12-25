@@ -551,10 +551,11 @@
         const w = buildProcWreck();
         if (w) addWreckSolids(w.solids);
       } else {
-        // 不建旧模型，碰撞直接取 wreck.js 同一套圆柱（DSF.wreckSolids 与 buildWreck().solids 完全一致）；
-        // 万一没有该函数则用 8 段船体 r=3.5 + 主桅 r=1.2 等效兜底
-        addWreckSolids(typeof DSF.wreckSolids === 'function' ? DSF.wreckSolids() : wreckEqSolids());
-        wreckPending = { wx, wy, wz, buildProcWreck };
+        // fixqa3 A-02/A-03：GLB 路径不再追加旧 17 根全高粗柱（r3.2–4.57 船体段 / 主桅 r0.8 top 1.055）：它们与 wreck.glb 到货后
+        //   addWreckVoxelSolids 的 415 柱/915 层体素碰撞并存 → 舱内被 r4.57 粗柱挡死、大鱼悬停在粗柱顶（离可见船体 0.75–3.3m）。
+        //   碰撞只由真实网格体素棚格负责；只有 glb 加载失败（回退旧程序化沉船）或体素化失败时才补旧圆柱。
+        const fallbackSolids = () => addWreckSolids(typeof DSF.wreckSolids === 'function' ? DSF.wreckSolids() : wreckEqSolids());
+        wreckPending = { wx, wy, wz, buildProcWreck, fallbackSolids };
       }
       const inW = () => [wx + rr(-38, 38), wz + rr(-34, 34)];
       const nR = MOBILE ? 8 : 14;
@@ -1324,10 +1325,11 @@
       attachGlbZone();
       applyGlbShadows();
     }
-    function wreckGlbFallback() {               // wreck.glb 失败 → 回退旧程序化沉船（碰撞已按 wreckSolids 建好，同一套）
+    function wreckGlbFallback() {               // wreck.glb 失败 → 回退旧程序化沉船 + 旧圆柱碰撞（同一套）
       if (!wreckPending || wreckPending.fallbackDone) return;
       wreckPending.fallbackDone = true;
       try { const w = wreckPending.buildProcWreck(); if (w) ENVGLB.wreckFallback = true; } catch (e) { ENVGLB.err = String(e && e.message || e); }
+      if (wreckPending.fallbackSolids) { try { wreckPending.fallbackSolids(); } catch (e) { ENVGLB.err = String(e && e.message || e); } }
     }
     // fixqa A-02/A-03：沉船碰撞从「3m 全高体素圆柱（每格 r=2.2、无 y0/y1 —— 整船变空气墙、鱼停在 2–4m 悬空柱顶）」改为真实网格的 3D 体素轮廓：
     //   xz 1.0m 柱格 × 0.6m 高度带：对每个三角形求它与柱格的交集（2D SAT 判交 + 矩形裁剪，y 随边插值），
@@ -1422,7 +1424,10 @@
       glbShadowRoots.push(wrap);
       applyGlbShadows();
       group.add(wrap);
-      try { addWreckVoxelSolids(wrap); } catch (e) { ENVGLB.wreckSolidErr = String(e && e.message || e); }   // c6：真实网格体素碰撞
+      try { addWreckVoxelSolids(wrap); } catch (e) {   // c6：真实网格体素碰撞
+        ENVGLB.wreckSolidErr = String(e && e.message || e);
+        if (wreckPending && wreckPending.fallbackSolids) { try { wreckPending.fallbackSolids(); } catch (e2) { /* ignore */ } }
+      }
       ENVGLB.wreckOk = true; ENVGLB.wreckMs = ENVGLB.ms.wreck;
     }
     function loadEnvGlb(kind, t0, onOk, onDone) {
