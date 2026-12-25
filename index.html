@@ -592,17 +592,27 @@
     #hud-av { width: 20px; height: 20px; font-size: 10px; }
     .lb-panel { padding: 14px 10px 8px; }
     .lb-title { letter-spacing: 1px; }
-    .lb-table { font-size: 11.5px; }
-    .lb-table th, .lb-table td { padding: 6px 6px; }
-    .lb-table td.name { max-width: 96px; }
-    .lb-table td.rk { width: 38px; }
+    /* fixqa D-04：390×844 下 #lb-scroll 可视宽仅 330px，旧版 7 列 nowrap（字号 11.5 + padding 6）宽 424 → 右侧「鱼名/体长/连击」被裁 94px。
+       改 table-layout: fixed + 百分比列宽（合计 100%）+ 字号 10px（≤380 屏 9px）+ 单元格省略，全列首屏可见且不横溢。 */
+    .lb-table { font-size: 10px; table-layout: fixed; }
+    .lb-table th, .lb-table td { padding: 5px 3px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+    .lb-table th { letter-spacing: 0; font-size: 9.5px; }
+    .lb-table th:nth-child(1) { width: 8%; }
+    .lb-table th:nth-child(2) { width: 19%; }
+    .lb-table th:nth-child(3) { width: 11%; }
+    .lb-table th:nth-child(4) { width: 25%; }
+    .lb-table th:nth-child(5) { width: 15%; }
+    .lb-table th:nth-child(6) { width: 12%; }
+    .lb-table th:nth-child(7) { width: 10%; }
+    .lb-table td.name { max-width: none; }
+    .lb-table td.rk { width: auto; }
     .lb-scroll { max-height: 56vh; }
     .lb-foot { font-size: 10px; letter-spacing: 0.6px; }
     .lb-plays { font-size: 10.5px; letter-spacing: 0.2px; }
     .name-panel { padding: 22px 16px 14px; }
     .btn-main.over-lb, .over-lb { padding: 10px 16px; }
   }
-  @media (max-width: 380px) { #hud-me { max-width: calc(44vw - 20px); } }
+  @media (max-width: 380px) { #hud-me { max-width: calc(44vw - 20px); } .lb-table { font-size: 9px; } .lb-table th { font-size: 9px; } }
   /* ---------- v7.9 B（fish/gp2）：每日任务 HUD（右上，可折叠）+ 成就横幅 / 成就面板 ---------- */
   /* 今日任务：右上、昵称胶囊下方；桌面让开 lock-info（top+88，高 ~30）→ top+126；≤560 竖屏挂到昵称胶囊下方（+80），默认折叠 */
   #daily { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 126px);

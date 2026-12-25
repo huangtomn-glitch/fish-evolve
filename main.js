@@ -3277,7 +3277,7 @@ window.DSF = window.DSF || {};
       }
       const zn2 = zoneAt(cx, cz);
       dyn.data = { zone: zn2 ? zn2.name : (zn ? zn.name : '开阔海域'), n: made, cx, cz, cy };
-      toast('🌀 鱼群风暴！' + (zn2 ? zn2.name : '附近海域') + ' 出现旋转鱼群，冲进去吃'); audio.bubble();
+      toast('🌀 鱼群风暴！' + (zn2 ? zn2.name : '附近海域') + '出现旋转鱼群，冲进去吃'); audio.bubble();
     } else if (type === 'tide') {
       let made = 0;
       const tideMax = clamp(view.halfW + 24, 20.5, 30);      // 手机窄视口：回收半径 = view.halfW+26，保证 3 只都在回收线内（桌面 20–30m）
@@ -4227,7 +4227,7 @@ window.DSF = window.DSF || {};
   const LB = {
     id: '', name: '', api: '', tab: 'score', status: 'idle',     // status: idle | online | offline
     entries: [], byLen: [], total: 0, myRank: 0, myScore: 0, opened: false,
-    nameMode: 'first', hist: [], lastSubmit: null, seq: 0, bound: false, fetchedAt: 0,
+    nameMode: 'first', hist: [], lastSubmit: null, seq: 0, bound: false, fetchedAt: 0, renameFrom: '',
     plays: null, playsApi: '', playsAt: 0,                           // plays: null=未加载/离线（不显示）
   };
 
@@ -4351,13 +4351,20 @@ window.DSF = window.DSF || {};
       } catch (e) { fin(null); }
     });
   }
-  function lbSubmit(rec) {
+  function lbSubmit(rec, quiet) {
     if (!LB.id) return Promise.resolve(null);
-    const body = { id: LB.id, name: LB.name || '深海旅人', score: rec.score, stage: rec.stage, stageName: rec.stageName,
+    const body = { id: LB.id, name: rec.name || LB.name || '深海旅人', score: rec.score, stage: rec.stage, stageName: rec.stageName,
                    fish: rec.fish, len: rec.len, bestCombo: rec.bestCombo || 0 };
     return lbFetchJson('POST', LB.api, body).then((r) => {
-      if (!r || r.ok !== true) { LB.lastSubmit = null; return null; }
+      if (!r || r.ok !== true) { if (!quiet) LB.lastSubmit = null; return null; }
+      if (quiet) return r;                                // 改名预检：只看服务端答复，不改榜位/HUD 状态
       LB.lastSubmit = r; LB.status = 'online';
+      // fixqa D-01：改名在服务端被拒（name_taken / same_name_occupied）→ 回滚本地昵称（HUD/存档），不冒用别人的名字
+      if ((r.reason === 'name_taken' || r.reason === 'same_name_occupied') && LB.name === body.name && LB.renameFrom) {
+        const back = (r.reason === 'name_taken' && r.entry && r.entry.id === LB.id && r.entry.name) ? r.entry.name : LB.renameFrom;
+        LB.name = back; LB.renameFrom = ''; lbSavePlayer(); lbSyncHud();
+        toast('⚠️ 昵称「' + body.name + '」已被占用，已恢复原名「' + back + '」');
+      }
       if (r.entry && r.entry.id === LB.id) {              // 榜上保留的是自己这条：同步榜位/最高分
         LB.myRank = Number(r.rank) || LB.myRank;
         LB.myScore = Number(r.entry.score) || rec.score;
@@ -4449,7 +4456,8 @@ window.DSF = window.DSF || {};
     el.classList.toggle('offline', !!offline);
   }
   function lbOnGameOver() {
-    const bestTxt = Math.round(game.best).toLocaleString('en-US');
+    const bestNow = game.modeId === 'classic' ? game.best : (MODE.best[game.modeId] || 0);
+    const bestTxt = Math.round(bestNow).toLocaleString('en-US');   // fixqa D-02：历史最高按本局模式取（生存/限时不再拿经典 game.best）
     if (!LB.id) { lbSetRankText('👤 未登记昵称 · 成绩只保存在本机（点右上角可登记）', true); return; }
     const rec = lbRecord();
     LB.hist.unshift(Object.assign({ ts: Date.now() }, rec));
@@ -4493,20 +4501,53 @@ window.DSF = window.DSF || {};
       if (inp) { try { inp.focus(); } catch (e) { /* ignore */ } }
       return false;
     }
+    const oldName = LB.name || '';
+    const ren = LB.nameMode === 'rename';
     if (!LB.id) LB.id = lbUuid();
-    LB.name = name;
-    lbSavePlayer();
-    lbNameClose();
-    lbSyncHud();
-    if (LB.nameMode === 'rename') {
-      toast('✏️ 昵称已改为 ' + name);
-      const b = lbOwnBest();
-      if (b) lbSubmit(Object.assign({}, b, { stageName: b.stageName }));   // 改名：把本机最高分再报一次，榜上昵称同步（同分服务端只改名）
-    } else {
-      toast('👋 欢迎，' + name + ' · 无需密码，成绩会自动登记');
+    if (!ren || !oldName || name === oldName) {        // 首次登记 / 同名仅改写法
+      LB.name = name; if (!ren) LB.renameFrom = '';
+      lbSavePlayer(); lbNameClose(); lbSyncHud();
+      if (ren) toast('✏️ 昵称已改为 ' + name);
+      else toast('👋 欢迎，' + name + ' · 无需密码，成绩会自动登记');
+      lbRefresh(false);
+      return true;
     }
-    lbRefresh(false);
-    return true;
+    // fixqa D-01/D-03：改名
+    const commitRename = (nm, pending) => {
+      LB.name = nm; LB.renameFrom = pending ? oldName : '';
+      lbSavePlayer(); lbNameClose(); lbSyncHud();
+      toast('✏️ 昵称已改为 ' + nm);
+      lbRefresh(false);
+    };
+    {
+      // ① 本地已加载榜单预检：同名属于别人 → 直接拒绝（不改本地名/HUD/存档）
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const k0 = norm(name), all = (LB.entries || []).concat(LB.byLen || []);
+      for (let i = 0; i < all.length; i++) {
+        const e = all[i];
+        if (e && e.id !== LB.id && norm(e.name) === k0) {
+          if (err) err.textContent = '昵称「' + name + '」已被占用，换一个试试';
+          toast('⚠️ 昵称已被占用，未改名');
+          return false;
+        }
+      }
+      // ② 有本机成绩且在线：先让服务端确认（quiet：不动榜位/HUD）；name_taken / same_name_occupied → 保留旧名并在卡上提示
+      const b0 = lbOwnBest();
+      if (b0 && (b0.score || 0) > 0 && LB.status === 'online') {
+        lbSubmit(Object.assign({}, b0, { name: name }), true).then((r) => {
+          if (r && (r.reason === 'name_taken' || r.reason === 'same_name_occupied')) {
+            if (err) err.textContent = '昵称「' + name + '」已被占用，换一个试试';
+            toast('⚠️ 昵称已被占用，未改名');
+            return;
+          }
+          commitRename(name, r === null);              // 网络失败：先本地生效，记下旧名待后续提交被拒时回滚
+        });
+        return true;
+      }
+      // ③ 无成绩 / 离线：只改本地，不提交 0 分记录（D-03）；记下旧名 → 以后真正提交被拒时 lbSubmit 自动回滚（D-01）
+      commitRename(name, true);
+      return true;
+    }
   }
   function lbApplyTab() {
     const a = $('lb-tab-score'), b = $('lb-tab-len');
