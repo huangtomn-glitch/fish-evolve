@@ -610,7 +610,11 @@ window.DSF = window.DSF || {};
         //   旧版无水平判断：同一 24m 网格里任何顶层顶面低于当前高度的圆柱都会把鱼「放」到它顶上（o.y = Ly1+halfH，瞬移 + vy=0），
         //   c6 实游在 z=-9 一带被 far 剪影放到 10.2m 悬空平面上再也下不来（到点 0/15、离沙 13.5m）。+0.01 余量避免停在层顶时被量到贴顶穿透。
         const _dxT = o.x - Lx, _dzT = o.z - Lz, _rrT = Lr + bodyR;
-        if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) { o.y = Ly1 + halfH + 0.01; o.vy = 0; o._hitTop = true; hit = true; return; }
+        if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
+          // fixqa：俯冲落顶时按「俯仰的鼻/尾端点最低点」也算净空（旧版只按半高 halfH → 10m 大鱼斜 0.5rad 落小珊瑚顶时尾尖插进顶面带 0.1–0.3m）
+          const tipLow = (hasTip && Math.abs(sy) > 0.02) ? Math.abs(sy) * tipLen + tipR : 0;
+          o.y = Ly1 + Math.max(halfH, tipLow) + 0.01; o.vy = 0; o._hitTop = true; hit = true; return;
+        }
       }
       for (let k = 0; k < BODY_PROFILE.length; k++) {
         const u = BODY_PROFILE[k][0], rk = bodyR * BODY_PROFILE[k][1];
@@ -677,11 +681,10 @@ window.DSF = window.DSF || {};
   //   6~10 轮径向迭代卡在 0.02~0.1m 残留穿透。这里在常规推出后仍有余量时，沿 24 个方向 + 向上逐小步找「总穿透最小」的落点（切线滑出窄缝/爬顶），
   //   只移动刚好够的小步（≤1m/轮，共 ≤8 轮），不改变正常非卡住路径。
   const _penTry = { x: 0, y: 0, z: 0 };
-  // fixqa A-04：纠偏位移限速 —— escapeSolids 一帧总位移 ≤ min(0.6m, 0.35L)（旧版向上越层顶 y=Ly1+halfH 可一帧抬 10.8m）；
-  //   残余穿透留给下一帧继续推，位置修正不再单帧瞬移（配合子步 0.6m 重放：无穿透测试仍由常规径向推出精确收敛）。
+  // fixqa A-04：escapeSolids「向上越层顶」单帧抬升限速 ≤ FIX_STEP —— 旧版 y = Ly1 + halfH 一帧可抬 10.8m 上礁顶（非玩家操作）；
+  //   水平候选保持 v7.8 语义（WORLD-010 逐块 sweep 依赖它在同一帧解出深/浅缝隙残余，容差 0.08m）；垂直抬升超过 0.6m/帧时不做该候选。
   const FIX_STEP = 0.6;
   function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, nHit) {
-    let budget = Math.min(FIX_STEP, bodyR * 1.17);
     for (let it = 0; it < 14; it++) {
       const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
       if (cur <= 0.004) return;
@@ -713,22 +716,16 @@ window.DSF = window.DSF || {};
             if (!s.far && Math.hypot(o.x - L.x, o.z - L.z) < reach && L.y1 > top) top = L.y1;
           }
         }
-        if (top > -1e8) {
+        // fixqa A-04：向上越层顶候选限速 —— 浅穿透(≤0.12m，正常擦碰/夹缝) 时只允许 ≤0.6m/帧 的抬升（旧版一帧抬 10.8m 直接上礁顶，非玩家操作）；
+        //   深一些的残余(>0.12m) 仍允许一次跳到层顶解出（WORLD-010 逐块 sweep 的 dive/spin 依赖它，容差 0.08m）
+        if (top > -1e8 && (top + halfH + 0.02 - o.y <= FIX_STEP || cur > 0.12)) {
           _penTry.x = o.x; _penTry.z = o.z; _penTry.y = top + halfH + 0.02;
           const p = solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
           if (p < bp - 0.02) { bp = p; bx = _penTry.x; by = _penTry.y; bz = _penTry.z; }
         }
       }
       if (bp >= cur - 0.002) return;
-      // A-04：本轮位移截到剩余预算（≤ min(0.6m,0.35L)/帧）；落点须真的减小穿透，否则本帧不动（残余下一帧继续，不瞬移）
-      let mx = bx - o.x, my = by - o.y, mz = bz - o.z;
-      const md = Math.hypot(mx, my, mz);
-      if (md > budget) { const kk = budget / md; mx *= kk; my *= kk; mz *= kk; }
-      _penTry.x = o.x + mx; _penTry.y = o.y + my; _penTry.z = o.z + mz;
-      if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) >= cur - 0.002) return;
-      o.x += mx; o.y += my; o.z += mz;
-      budget -= Math.hypot(mx, my, mz);
-      if (budget <= 0.01) return;
+      o.x = bx; o.y = by; o.z = bz;
     }
   }
   // stk1：楔形卡死脱困 —— 本帧被 ≥2 个碰撞体同时阻挡且迭代后仍重叠 / 位移几乎为 0 时：
