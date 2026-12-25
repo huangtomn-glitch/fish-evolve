@@ -83,6 +83,8 @@ window.DSF = window.DSF || {};
     return t;
   }
   const FIN_TEX = makeFinTexture();
+  // fixqa E-02：共享贴图登记（模板级贴图只上传一次；fishSys.remove() 只释放每鱼新建的克隆贴图，不动这些）
+  const SHARED_TEX = new Set([FIN_TEX]);
   const FIN = {
     fork: shapeG([[0, 0.09], [-0.5, 0.48], [-0.92, 0.74], [-0.66, 0.24], [-0.55, 0], [-0.66, -0.24], [-0.92, -0.74], [-0.5, -0.48], [0, -0.09]], 'x'),
     crescent: shapeG([[0, 0.11], [-0.38, 0.6], [-0.95, 0.92], [-0.66, 0.3], [-0.52, 0], [-0.66, -0.3], [-0.95, -0.92], [-0.38, -0.6], [0, -0.11]], 'x'),
@@ -225,6 +227,7 @@ window.DSF = window.DSF || {};
     return { map, normalMap, roughMap };
   }
   const SCALES = { fine: makeScaleMaps(34, 88), mid: makeScaleMaps(24, 64), large: makeScaleMaps(14, 40) };
+  for (const k in SCALES) { SHARED_TEX.add(SCALES[k].map); SHARED_TEX.add(SCALES[k].normalMap); SHARED_TEX.add(SCALES[k].roughMap); }
 
   // ---------- 去卡通化：自然动物色 + 写实材质参数 ----------
   // 饱和度 ×0.85、明度 ×0.965：过橙/过饱和的体色往自然动物色收，白/黑与各鱼种花纹保留
@@ -259,6 +262,7 @@ window.DSF = window.DSF || {};
     return new THREE.CanvasTexture(c);
   }
   const GLOW_TEX = glowTexture();
+  SHARED_TEX.add(GLOW_TEX);
   function glowSprite(hex, size, opacity) {
     const m = new THREE.SpriteMaterial({ map: GLOW_TEX, color: hex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: opacity === undefined ? 0.8 : opacity });
     const s = new THREE.Sprite(m); s.scale.setScalar(size); return s;
@@ -4332,6 +4336,7 @@ window.DSF = window.DSF || {};
     x.fillStyle = '#06090c'; x.beginPath(); x.arc(64, 64, 31, 0, 6.2832); x.fill();                   // 黑瞳
     x.fillStyle = 'rgba(236,249,255,0.8)'; x.beginPath(); x.arc(50, 45, 9, 0, 6.2832); x.fill();      // 高光
     _eyeTex = new THREE.CanvasTexture(c);
+    SHARED_TEX.add(_eyeTex);
     if ('colorSpace' in _eyeTex) _eyeTex.colorSpace = THREE.SRGBColorSpace;
     return _eyeTex;
   }
@@ -7047,12 +7052,20 @@ window.DSF = window.DSF || {};
       if (i >= 0) list.splice(i, 1);
       scene.remove(f.root);
       if (f._glowCore) { f._glowCore.material.dispose(); f._glowHalo.material.dispose(); }   // D 组：灯笼鱼发光点材质（几何共享，不 dispose）
+      const isGlb = !!(f.parts && f.parts.glb);
       (f.parts.mats || []).forEach(m => {
         if (m.userData && m.userData.glb) { m.dispose(); return; }   // glb 克隆材质：贴图与模板共享，只释放材质本身
-        if (m.map && m.map !== FIN_TEX && m.map.dispose) m.map.dispose();
-        if (m.normalMap && m.normalMap.dispose) m.normalMap.dispose();
+        // fixqa E-02：释放该材质持有的全部贴图（旧版只 dispose map/normalMap → roughnessMap/眼贴图/发光贴图等每鱼新建的克隆全部泄漏，92→2180/6min）
+        for (const k in m) {
+          if (!/Map$/.test(k) || k === 'envMap') continue;
+          const t = m[k];
+          if (t && t.isTexture && !SHARED_TEX.has(t) && t.dispose) t.dispose();
+        }
         m.dispose();
       });
+      // fixqa E-02：程序化鱼几何逐鱼新建（旧版从不 dispose → geometries 103→163 / 每次 startGame +23）；glb 鱼几何与模板共享 → 不动
+      //   （含少量模块级共享小几何如 G5.sph/FIN.*：three 会在下次渲染时自动重传，仅一次性小开销，换掉整类泄漏）
+      if (!isGlb && f.root) f.root.traverse(o => { if (o.isMesh && o.geometry && o.geometry.dispose) o.geometry.dispose(); });
     }
 
     function setFlash(f, on) {
