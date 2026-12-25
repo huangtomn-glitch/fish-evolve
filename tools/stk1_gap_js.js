@@ -16,6 +16,18 @@
   const out = { errors: [], rows: [], summary: {}, meta: {} };
   const _v = new T.Vector3(), _m = new T.Matrix4(), _im = new T.Matrix4(), _q = new T.Quaternion(), _s = new T.Vector3(), _p = new T.Vector3();
   const R2 = (x) => Math.round(x * 100) / 100;
+  // fixqa B-03：层支撑凸多边形（16 边 hs）方向表 + 有符号间隙（<0=穿透）；无 hs 回退圆
+  const _HGC = [], _HGS = []; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; _HGC.push(Math.cos(a)); _HGS.push(Math.sin(a)); }
+  const lGap = (L, px, pz, rad) => {
+    const dx = px - L.x, dz = pz - L.z;
+    if (L.hs) {
+      const rr = L.r + rad, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) return Math.sqrt(d2) - rr;
+      let b = -1e9; for (let k = 0; k < 16; k++) { const d = dx * _HGC[k] + dz * _HGS[k] - L.hs[k]; if (d > b) b = d; }
+      return b - rad;
+    }
+    return Math.sqrt(dx * dx + dz * dz) - L.r - rad;
+  };
 
   function wvInst(o, mtx) {
     const pa = o.geometry.attributes.position, n = pa.count, wv = new Float32Array(n * 3);
@@ -80,12 +92,19 @@
     }
     for (let k = 0; k < n; k++) { const d = Math.hypot(wv[k * 3] - s.x, wv[k * 3 + 2] - s.z); if (d > mr) mr = d; }
     b.refR = mr * 1.03; b.y0 = y0; b.y1 = y1; b.cx = s.x; b.cz = s.z;
-    const NB = 16, span = Math.max(1e-4, y1 - y0), bands = new Array(NB).fill(0);
+    const NB = 16, span = Math.max(1e-4, y1 - y0), bands = new Array(NB).fill(0), bcnt = new Array(NB).fill(0);
+    const bandsH = []; for (let bb = 0; bb < NB; bb++) bandsH.push(new Array(16).fill(-1e9));
     const cxb = (x0 + x1) / 2, czb = (z0 + z1) / 2;
     for (let k = 0; k < n; k++) {
       let bi2 = Math.floor((wv[k * 3 + 1] - y0) / span * NB); bi2 = bi2 < 0 ? 0 : bi2 >= NB ? NB - 1 : bi2;
-      const r = Math.hypot(wv[k * 3] - cxb, wv[k * 3 + 2] - czb); if (r > bands[bi2]) bands[bi2] = r;
+      const dx = wv[k * 3] - cxb, dz = wv[k * 3 + 2] - czb, r = Math.hypot(dx, dz);
+      if (r > bands[bi2]) bands[bi2] = r;
+      bcnt[bi2]++;
+      for (let kk = 0; kk < 16; kk++) { const q = dx * _HGC[kk] + dz * _HGS[kk]; if (q > bandsH[bi2][kk]) bandsH[bi2][kk] = q; }
     }
+    // fixqa B-03：视觉穿刺度量用「16 带真实顶点支撑凸多边形」（旧：16 带最大半径圆 → 圆在窄侧比网格胖，碰撞贴合后会误报穿刺）
+    b.vslices = [];
+    for (let bb = 0; bb < NB; bb++) if (bcnt[bb] > 0) b.vslices.push({ y0: y0 + span * bb / NB, y1: y0 + span * (bb + 1) / NB, x: cxb, z: czb, hs: bandsH[bb] });
     for (let bb = 0; bb < NB; bb++) if (!bands[bb]) bands[bb] = Math.max(bb ? bands[bb - 1] : 0, bb + 1 < NB ? bands[bb + 1] : 0);
     b.slices = [];
     for (let bb = 0; bb < NB; bb++) if (bands[bb] > 0) b.slices.push({ y0: y0 + span * bb / NB, y1: y0 + span * (bb + 1) / NB, r: bands[bb], x: cxb, z: czb });
@@ -144,27 +163,50 @@
   }
   function bodyPen(b, x, y, z, hx, hz, hh, circ) {
     let pen = 0;
-    for (let k = 0; k < b.slices.length; k++) {
-      const q = b.slices[k];
+    const vs = b.vslices || [];
+    for (let k = 0; k < vs.length; k++) {
+      const q = vs[k];
       if (y - hh >= q.y1 || y + hh <= q.y0) continue;
       for (let c = 0; c < circ.length; c++) {
         const off = circ[c][0], rad = circ[c][1];
-        const p = q.r + rad - Math.hypot(x + hx * off - q.x, z + hz * off - q.z);
+        const px = x + hx * off, pz = z + hz * off, dx = px - q.x, dz = pz - q.z;
+        let best = -1e9;
+        for (let kk = 0; kk < 16; kk++) { const d = dx * _HGC[kk] + dz * _HGS[kk] - q.hs[kk]; if (d > best) best = d; }
+        const p = rad - best;
         if (p > pen) pen = p;
       }
     }
     return pen;
   }
 
-  // 任意外部碰撞体（含 c6 远景剪影/沉船体素/旧圆柱）在 (x,y,z) 对玩家中心圆的穿透（clutter 判定：缝口被第三块石占住 → 不测）
-  function penAll(x, y, z, rad, hh, skipA, skipB) {
+  // 中心圆（旧口径，仅用于普通石对 clutter 判定）
+  function penCenter(x, y, z, rad, hh, skipA, skipB) {
     let mp = 0;
     for (let i = 0; i < S.length; i++) {
       if (i === skipA || i === skipB) continue;
       const s = S[i], Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
       for (let k = 0; k < Ls.length; k++) {
         const q = Ls[k]; if (y - hh >= q.y1 || y + hh <= q.y0) continue;
-        const p = q.r + rad - Math.hypot(x - q.x, z - q.z); if (p > mp) mp = p;
+        const p = -lGap({ x: q.x, z: q.z, r: q.r, hs: q.hs }, x, z, rad);
+        if (p > mp) mp = p;
+      }
+    }
+    return mp;
+  }
+  // 整条鱼体胶囊（沿缝方向：中心+肩 0.25/0.5/0.75 + 鼻/尾 0.12L）在 (x,y,z) 对第三方碰撞体的穿透
+  //   fixqa B-03：旧版只看中心球 → 鼻/尾已顶进第三块珊瑚的缝口被当成「可达缝」误报假堵
+  function penCapsule(x, y, z, hh, dirx, dirz, L, skipA, skipB) {
+    const prof = [[0, 0.30], [0.25, 0.29], [0.5, 0.26], [0.75, 0.20], [1, 0.12], [-0.25, 0.29], [-0.5, 0.26], [-0.75, 0.20], [-1, 0.12]];
+    let mp = 0;
+    for (let i = 0; i < S.length; i++) {
+      if (i === skipA || i === skipB) continue;
+      const s = S[i], Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+      for (let k = 0; k < Ls.length; k++) {
+        const q = Ls[k]; if (y - hh >= q.y1 || y + hh <= q.y0) continue;
+        for (let c = 0; c < prof.length; c++) {
+          const p = -lGap({ x: q.x, z: q.z, r: q.r, hs: q.hs }, x + dirx * prof[c][0] * L, z + dirz * prof[c][0] * L, prof[c][1] * L);
+          if (p > mp) mp = p;
+        }
       }
     }
     return mp;
@@ -254,7 +296,16 @@
       for (let ia = 0; ia < La.length; ia++) { const a = La[ia]; if (y - hh >= a.y1 || y + hh <= a.y0) continue;
         for (let ib = 0; ib < Lb.length; ib++) { const b = Lb[ib]; if (y - hh >= b.y1 || y + hh <= b.y0) continue;
           const gg = Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r; if (gg < gCol) gCol = gg; } }
-      const penM = penAll(gate.mx, y, gate.mz, 0.30 * L, hh, r.si, r.sj);   // 排除本对两块 → 只看第三块石
+      const tdx = -gate.nz, tdz = gate.nx;
+      let penM;
+      if (cfg.corals) {   // 硬珊瑚丛：缝口/缝道整条鱼体胶囊净空（旧中心球口径会把鼻/尾顶进第三块珊瑚的缝误报假堵）
+        penM = 0;
+        for (let oi = 0; oi < 5; oi++) {
+          const ofs = [0, -0.6, 0.6, -1.2, 1.2][oi] * L;
+          const pm = penCapsule(gate.mx + tdx * ofs, y, gate.mz + tdz * ofs, hh, tdx, tdz, L, r.si, r.sj);
+          if (pm > penM) penM = pm;
+        }
+      } else penM = penCenter(gate.mx, y, gate.mz, 0.30 * L, hh, r.si, r.sj);
       if (penM > 0.02) {   // 缝口被第三块石（如 c6 远景剪影大圆柱）占住 → 不是可达缝，跳过（单列 clutter）
         r.byStage[stg] = { through: false, gotPast: false, stuck: false, pen: 0, g: +gp.g.toFixed(2), ratio: +(gp.g / D).toFixed(2), verdict: 'clutter', clutterPen: +penM.toFixed(2) };
         continue;

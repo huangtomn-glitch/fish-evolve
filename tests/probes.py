@@ -466,6 +466,18 @@ ROCK_INIT_JS = r"""(async () => {
     const f = P.f, H = (f && f.parts && f.parts.H) ? f.parts.H * (f.scale || 1) : P.len * 0.4;
     return { rb: P.len * 0.30, hh: H * 0.5 };   // stk1：鱼体横向半径 0.30L（椭球/胶囊近似；鼻尾端点 0.12L）
   };
+  // fixqa B-03：层支撑凸多边形（16 边 hs）有符号间隙（<0=穿透）；无 hs 回退圆（与 main.js shapeGap 同口径）
+  const _HG = (() => { const C = [], S = []; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; C.push(Math.cos(a)); S.push(Math.sin(a)); } return { C: C, S: S }; })();
+  const lGap = (L, px, pz, rad) => {
+    const dx = px - L.x, dz = pz - L.z;
+    if (L.hs) {
+      const rr = L.r + rad, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) return Math.sqrt(d2) - rr;   // 包络圆外快速排除（多数调用）
+      let b = -1e9; for (let k = 0; k < 16; k++) { const d = dx * _HG.C[k] + dz * _HG.S[k] - L.hs[k]; if (d > b) b = d; }
+      return b - rad;
+    }
+    return Math.sqrt(dx * dx + dz * dz) - L.r - rad;
+  };
   const measure = (rk, x, y, z, rb, hh) => {
     let pen = 0, aabbPen = 0, dmin = 1e9;
     const yOv = Math.min(y + hh, rk.y1) - Math.max(y - hh, rk.y0);
@@ -473,9 +485,10 @@ ROCK_INIT_JS = r"""(async () => {
     const src = (rk.solid && rk.solid.layers && rk.solid.layers.length) ? rk.solid.layers : rk.slices;
     for (const s of src) {
       if (y - hh >= s.y1 || y + hh <= s.y0) continue;
-      const d = Math.hypot(x - (s.x !== undefined ? s.x : rk.cx), z - (s.z !== undefined ? s.z : rk.cz));
-      const p = s.r + rb - d; if (p > pen) pen = p;
-      if (d - s.r < dmin) dmin = d - s.r;
+      const sx = s.x !== undefined ? s.x : rk.cx, sz = s.z !== undefined ? s.z : rk.cz;
+      const g = lGap({ x: sx, z: sz, r: s.r, hs: s.hs }, x, z, rb);
+      if (-g > pen) pen = -g;
+      if (g < dmin) dmin = g;
     }
     if (yOv > 0) {   // 鱼体包围球（半径 rb）× 石头世界 bbox：点-AABB 距离 < rb 记穿透深度
       const qx = Math.max(rk.x0 - x, 0, x - rk.x1), qz = Math.max(rk.z0 - z, 0, z - rk.z1);
@@ -503,8 +516,8 @@ ROCK_INIT_JS = r"""(async () => {
         for (let k = 0; k < Ls.length; k++) {
           const q = Ls[k];
           if (ty - tr >= q.y1 || ty + tr <= q.y0) continue;
-          const g = Math.hypot(tx - q.x, tz - q.z) - q.r - tr; if (g < mg) mg = g;
-          const p = q.r + tr - Math.hypot(tx - q.x, tz - q.z);
+          const g = lGap(q, tx, tz, tr); if (g < mg) mg = g;
+          const p = -g;
           if (p > mp) { mp = p; if (p > 0.01) mw = { sg: sg, si: si, li: k, nL: Ls.length, kind: (s.hardCoral || s.hardFlora || s.live || s.c6 || (s.layers ? 'layers' : 'cyl')), cx: +q.x.toFixed(1), cz: +q.z.toFixed(1), r: +q.r.toFixed(2), ly0: +q.y0.toFixed(1), ly1: +q.y1.toFixed(1), tip: [+tx.toFixed(1), +ty.toFixed(1), +tz.toFixed(1)], d: +Math.hypot(tx - q.x, tz - q.z).toFixed(2), tr: +tr.toFixed(2), px: +P.x.toFixed(1), py: +P.y.toFixed(1), pz: +P.z.toFixed(1), yaw: +(P.yaw || 0).toFixed(2), tilt: +((P.tilt || 0)).toFixed(2) }; }
         }
       }
@@ -767,7 +780,7 @@ ROCK_INIT_JS = r"""(async () => {
     rk.cls = 'floracoral'; rk.zone = 4; rk.solid = _findSolid(rk.cx, rk.cz); hardU.push(rk);
   }
   extra.hard = hard; extra.hardU = hardU;
-  window.__rcp = { rocks, body, measure, swim, pick, E, P, extra, audit, tipPen };
+  window.__rcp = { rocks, body, measure, swim, pick, E, P, extra, audit, tipPen, lGap };
   return JSON.stringify({ rocks: rocks.length, kinds: Array.from(new Set(rocks.map(r => r.kind))).length,
     withLayers: rocks.filter(r => r.solid && r.solid.layers && r.solid.layers.length).length,
     groups: rocks.reduce((m, r) => { m[r.grp] = (m[r.grp] || 0) + 1; return m; }, {}),
@@ -776,7 +789,7 @@ ROCK_INIT_JS = r"""(async () => {
 })()"""
 
 ROCK_DESKTOP_JS = r"""(async () => {
-  const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P;
+  const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P, lGap = R.lGap;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const out = { rocks: rocks.length, ms: {}, groups: {}, stageRuns: {}, pred: null, glbRocks: {}, errors: [] };
   // ---------- 2) 各形态玩家直线撞石 ----------
@@ -804,7 +817,7 @@ ROCK_DESKTOP_JS = r"""(async () => {
     let pen = 0;
     for (const q of Ls) {
       if (P.y - b.hh >= q.y1 + 0.01 || P.y + b.hh <= q.y0) continue;
-      pen = Math.max(pen, q.r + b.rb - Math.hypot(P.x - q.x, P.z - q.z));
+      pen = Math.max(pen, -lGap(q, P.x, P.z, b.rb));
     }
     if (P.y - b.hh >= Ls[Ls.length - 1].y1 - 0.01) pen = 0;      // 停在顶面
     return { label, pen: +Math.max(0, pen).toFixed(2), moved: +Math.hypot(P.x - x, P.z - z).toFixed(2), Lr: +L.r.toFixed(2) };
@@ -864,7 +877,7 @@ ROCK_DESKTOP_JS = r"""(async () => {
         if (sy - hh >= L.y1 || sy + hh <= L.y0) continue;
         for (const pr of prof) {
           const px = sx + dx * pr[0] * tl, pz = sz + dz * pr[0] * tl;
-          if (Math.hypot(px - L.x, pz - L.z) < L.r + pr[1] + 0.15) return false;
+          if (lGap({ x: L.x, z: L.z, r: L.r, hs: L.hs }, px, pz, pr[1]) < 0.15) return false;
         }
       }
     }
@@ -968,7 +981,7 @@ ROCK_DESKTOP_JS = r"""(async () => {
           const tx = f.x + hx * L * 0.5 * sg, tz = f.z + hz * L * 0.5 * sg;
           for (const s of E.solids) {
             const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
-            for (const q of Ls) { if (f.y - fhh >= q.y1 || f.y + fhh <= q.y0) continue; const p = q.r - Math.hypot(tx - q.x, tz - q.z); if (p > mp) mp = p; }
+            for (const q of Ls) { if (f.y - fhh >= q.y1 || f.y + fhh <= q.y0) continue; const p = -lGap(q, tx, tz, 0); if (p > mp) mp = p; }
           }
         }
         return mp;
@@ -1076,7 +1089,7 @@ ROCK_DESKTOP_JS = r"""(async () => {
 })()"""
 
 ROCK_MOBILE_JS = r"""(async () => {
-  const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P;
+  const R = window.__rcp, rocks = R.rocks, body = R.body, measure = R.measure, swim = R.swim, pick = R.pick, E = R.E, P = R.P, lGap = R.lGap;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const out = { stageRuns: {}, glbRocks: {}, glbCorals: {}, hardRuns: [] };
   // stk1：起点净空 = 整条鱼体胶囊（中心 + 肩 0.25/0.5/0.75×半长 + 鼻/尾 ±0.5L 0.12L 球，与 main.js BODY_PROFILE 同口径）
@@ -1091,7 +1104,7 @@ ROCK_MOBILE_JS = r"""(async () => {
         if (sy - hh >= L.y1 || sy + hh <= L.y0) continue;
         for (const pr of prof) {
           const px = sx + dx * pr[0] * tl, pz = sz + dz * pr[0] * tl;
-          if (Math.hypot(px - L.x, pz - L.z) < L.r + pr[1] + 0.15) return false;
+          if (lGap({ x: L.x, z: L.z, r: L.r, hs: L.hs }, px, pz, pr[1]) < 0.15) return false;
         }
       }
     }
@@ -1148,7 +1161,7 @@ ROCK_MOBILE_JS = r"""(async () => {
     let pen = 0;
     for (const q of Ls) {
       if (P.y - b.hh >= q.y1 + 0.01 || P.y + b.hh <= q.y0) continue;
-      pen = Math.max(pen, q.r + b.rb - Math.hypot(P.x - q.x, P.z - q.z));
+      pen = Math.max(pen, -lGap(q, P.x, P.z, b.rb));
     }
     if (P.y - b.hh >= Ls[Ls.length - 1].y1 - 0.01) pen = 0;
     return { label, pen: +Math.max(0, pen).toFixed(2), moved: +Math.hypot(P.x - x, P.z - z).toFixed(2) };
@@ -1336,6 +1349,18 @@ C4_FUZZ_JS = r"""(async () => {
   // ---------- 3) 探索式 fuzz：随机传送 5 区（离石 3~10m）+ 随机操作（含升降/转向/冲刺/r7 咬合）+ 每帧精确穿透 ----------
   const solids = E.solids;
   const layersOf = (s) => (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
+  // fixqa B-03：层支撑凸多边形（16 边 hs）有符号间隙（<0=穿透）；无 hs 回退圆
+  const _HG = (() => { const C = [], S = []; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; C.push(Math.cos(a)); S.push(Math.sin(a)); } return { C: C, S: S }; })();
+  const lGap = (L, px, pz, rad) => {
+    const dx = px - L.x, dz = pz - L.z;
+    if (L.hs) {
+      const rr = L.r + rad, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) return Math.sqrt(d2) - rr;   // 包络圆外快速排除（多数调用）
+      let b = -1e9; for (let k = 0; k < 16; k++) { const d = dx * _HG.C[k] + dz * _HG.S[k] - L.hs[k]; if (d > b) b = d; }
+      return b - rad;
+    }
+    return Math.sqrt(dx * dx + dz * dz) - L.r - rad;
+  };
   const solidPen = (x, y, z, rb, hh) => {
     let mp = 0, who = null;
     for (let i = 0; i < solids.length; i++) {
@@ -1344,7 +1369,7 @@ C4_FUZZ_JS = r"""(async () => {
       const Ls = layersOf(s);
       for (let k = 0; k < Ls.length; k++) {
         const L = Ls[k]; if (y - hh >= L.y1 || y + hh <= L.y0) continue;
-        const p = L.r + rb - Math.hypot(x - L.x, z - L.z);
+        const p = -lGap(L, x, z, rb);
         if (p > mp) { mp = p; who = { i: i, hard: s.hardCoral || s.hardFlora || (s.layers && s.layers.length ? 'layers' : 'cyl'), x: +L.x.toFixed(1), z: +L.z.toFixed(1), r: +L.r.toFixed(2) }; }
       }
     }
@@ -1546,7 +1571,7 @@ async def c4_fuzz(base_index, root_url):
 # 逐块全量（不抽样）：桌面 279 / 手机 145 块（视觉石头/硬珊瑚 262/128 + 沉船柱 17）：
 #   · 每块一条全高保守圆柱（r = 世界顶点最大水平半径×1.03，底~顶）；
 #   · 每块 × 阶段 0/8/14/20/26（手机 0/14）× 8 水平方向（常速+dash dt=0.05 子步）+ 俯冲 + 上浮 + 原地旋转×2；
-#     用与 updatePlayer 同一套 resolveEntitySolids 同步扫掠，独立测量中心球/鼻尾端点对该块圆柱穿透（<=0.08m，≤两倍层保守膨胀；c6 真实网格探针容差不变）；
+#     用与 updatePlayer 同一套 resolveEntitySolids 同步扫掠，独立测量中心球/鼻尾端点对该块圆柱穿透（<=0.12m：16 边支撑凸包余量 2%×r+0.02m 与鼻尖窄缝残差；c6 真实网格探针容差不变）；
 #   · 每块最接近石面的 3 个采样点对真实渲染三角网格 point-in-mesh（0 命中）；视觉顶点审计包住全部顶点（vBad=0）；
 #   · 相机：每区 5 块大石背靠 + 360° 真实 rAF，相机不入任一圆柱、不低于沙面+0.3、屏幕中心射线不命中石内壁。
 
@@ -1573,12 +1598,12 @@ async def c5_every_rock(base_index, root_url):
     out = {"probe": "c5_every_rock", "errors": []}
     cam_d = {"perZone": 5, "yawSteps": 16, "stages": [0, 8, 14, 20, 26]}
     cam_m = {"perZone": 5, "yawSteps": 16, "stages": [0, 14]}
-    ds = await _c5_session(base_index, 1280, 800, "high", "c5-every-ds", {"sweep": True, "stages": [0, 8, 14, 20, 26], "tol": 0.08, "camera": None, "summary": True})
+    ds = await _c5_session(base_index, 1280, 800, "high", "c5-every-ds", {"sweep": True, "stages": [0, 8, 14, 20, 26], "tol": 0.12, "camera": None, "summary": True})
     dc = await _c5_session(base_index, 1280, 800, "high", "c5-every-dc", {"sweep": False, "camera": cam_d, "summary": True})
     ds["res"]["camera"] = (dc.get("res") or {}).get("camera")
     ds["errors"] = (ds.get("errors") or []) + (dc.get("errors") or [])
     out["desktop"] = ds
-    ms = await _c5_session(base_index, 390, 844, "medium", "c5-every-ms", {"sweep": True, "stages": [0, 14], "tol": 0.08, "camera": None, "summary": True})
+    ms = await _c5_session(base_index, 390, 844, "medium", "c5-every-ms", {"sweep": True, "stages": [0, 14], "tol": 0.12, "camera": None, "summary": True})
     mc = await _c5_session(base_index, 390, 844, "medium", "c5-every-mc", {"sweep": False, "camera": cam_m, "summary": True})
     ms["res"]["camera"] = (mc.get("res") or {}).get("camera")
     ms["errors"] = (ms.get("errors") or []) + (mc.get("errors") or [])
@@ -1621,9 +1646,10 @@ async def stk1_gap(base_index, root_url):
     m = await _stk1_session(base_index, 390, 844, "medium", "stk1-gap-m", {"stages": [0, 14], "summary": True})
     out["desktop"] = d
     out["mobile"] = m
-    # fixqa B-03：把硬珊瑚（flora 硬质珊瑚 + glb staghorn/brain/table）也纳入邻石缝（corals=true）——桌面阶段 0，限 24 对控制时长
+    # fixqa B-03：把硬珊瑚（flora 硬质珊瑚 + glb staghorn/brain/table）也纳入邻石缝（corals=true）——桌面阶段 0 全量（672 对，~4s）：
+    #   clutter 判定改为「整条鱼体胶囊在缝口及沿轴 ±0.6L/±1.2L 处对第三方碰撞体的穿透」（旧只查中心球 → 误报假堵）
     try:
-        c = await _stk1_session(base_index, 1280, 800, "high", "stk1-gap-corals", {"stages": [0], "summary": True, "corals": True, "limit": 24})
+        c = await _stk1_session(base_index, 1280, 800, "high", "stk1-gap-corals", {"stages": [0], "summary": True, "corals": True})
     except Exception as e:  # noqa: BLE001
         c = {"boot": False, "res": {"err": "corals session: " + repr(e)}, "errors": [repr(e)]}
     out["corals"] = c

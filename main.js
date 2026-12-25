@@ -564,20 +564,14 @@ window.DSF = window.DSF || {};
   //   BODY_PROFILE = [沿航向偏移/tipLen, 半径/bodyR]（±1 = 鼻/尾端点由 tipR 单独检测，含俯仰 tilt 的实际高度）。
   //   → 视觉宽度≈碰撞宽度（缝能过）；中心+肩+鼻尾多点检测 + 子步 + 迭代 → 不穿石。
   const BODY_PROFILE = [[0, 1], [0.25, 0.9667], [0.5, 0.8667], [0.75, 0.6667]];
-  function pushTipOut(cx, cz, rad, o, hx, hz, tipLen, tipR, sinT, y0, y1) {
+  function pushTipOut(cx, cz, rad, hs, o, hx, hz, tipLen, tipR, sinT, y0, y1) {
     let hit = false;
     const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));   // v7.9：俯仰时端点水平投影 = tipLen·cos(tilt)（fuzz 抓到深俯冲鼻尖缩短后更靠内撞侧珊瑚）
     for (let sg = -1; sg <= 1; sg += 2) {
       const ty = o.y + sg * sy * tipLen;
       if (y0 !== undefined && (ty - tipR >= y1 || ty + tipR <= y0)) continue;
-      const rx = o.x + hx * cs * tipLen * sg - cx, rz = o.z + hz * cs * tipLen * sg - cz, rr = rad + tipR, d2 = rx * rx + rz * rz;
-      if (d2 >= rr * rr) continue;
-      const d = Math.sqrt(d2), ux = d > 1e-4 ? rx / d : 1, uz = d > 1e-4 ? rz / d : 0, push = rr - d;
-      o.x += ux * push; o.z += uz * push;
-      if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
-      o._hitNx = ux; o._hitNz = uz;
-      o._hnX = (o._hnX || 0) + ux; o._hnZ = (o._hnZ || 0) + uz;   // stk1：接触法线合成（wedge escape 主方向）
-      hit = true;
+      const ox = hx * cs * tipLen * sg, oz = hz * cs * tipLen * sg;
+      if (pushShape(cx, cz, rad, hs, o, tipR, ox, oz)) hit = true;
     }
     return hit;
   }
@@ -592,16 +586,49 @@ window.DSF = window.DSF || {};
     o._hnX = (o._hnX || 0) + ux; o._hnZ = (o._hnZ || 0) + uz;
     return true;
   }
+  // fixqa B-03：层支撑凸多边形（16 边，hs[k] 为方向 k 的半平面高度；圆 x/z/r 仍作包络/相机/顶停靠口径）。
+  //   shapeGap：有符号间隙（<0 = 穿透），并把推出法线写入 _hsNx/_hsNz；无 hs 时退化为圆（Math.hypot）。
+  const HSN = 16, _hsC = new Float64Array(HSN), _hsS = new Float64Array(HSN);
+  for (let k = 0; k < HSN; k++) { const a = k * Math.PI * 2 / HSN; _hsC[k] = Math.cos(a); _hsS[k] = Math.sin(a); }
+  let _hsNx = 1, _hsNz = 0;
+  function shapeGap(px, pz, Lx, Lz, Lr, hs, rad) {
+    const dx = px - Lx, dz = pz - Lz;
+    if (hs) {
+      const rr = Lr + rad, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) {   // 快速排除：在包络圆外 → 一定在多边形外（多数调用走这里，O(1)）
+        const d = Math.sqrt(d2); _hsNx = d > 1e-6 ? dx / d : 1; _hsNz = d > 1e-6 ? dz / d : 0;
+        return d - rr;
+      }
+      let best = -1e30, bk = 0;
+      for (let k = 0; k < HSN; k++) { const d = dx * _hsC[k] + dz * _hsS[k] - hs[k]; if (d > best) { best = d; bk = k; } }
+      _hsNx = _hsC[bk]; _hsNz = _hsS[bk];
+      return best - rad;
+    }
+    const d = Math.hypot(dx, dz);
+    if (d > 1e-6) { _hsNx = dx / d; _hsNz = dz / d; } else { _hsNx = 1; _hsNz = 0; }
+    return d - Lr - rad;
+  }
+  // 实体中心 o 的碰撞圆（世界中心 = o + (offx,offz)、半径 rad）被层 [Lx,Lz,Lr,hs] 推开
+  function pushShape(Lx, Lz, Lr, hs, o, rad, offx, offz) {
+    const g = shapeGap(o.x + (offx || 0), o.z + (offz || 0), Lx, Lz, Lr, hs, rad);
+    if (g >= 0) return false;
+    const push = -g, nx = _hsNx, nz = _hsNz;
+    o.x += nx * push; o.z += nz * push;
+    if (o.vx !== undefined) { const vn = o.vx * nx + o.vz * nz; if (vn < 0) { o.vx -= vn * nx; o.vz -= vn * nz; } }
+    o._hitNx = nx; o._hitNz = nz;
+    o._hnX = (o._hnX || 0) + nx; o._hnZ = (o._hnZ || 0) + nz;
+    return true;
+  }
   function pushOutSolid(s, o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
     let hit = false;
     const hasTip = tipLen > 0, sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));
     const layers = (s.layers && s.layers.length) ? s.layers : null;
-    const one = (Lx, Lz, Lr, Ly0, Ly1, topLayer) => {   // 实体层/单圆柱统一处理
+    const one = (Lx, Lz, Lr, Ly0, Ly1, topLayer, hs) => {   // 实体层/单圆柱统一处理
       let tipV = false;
       if (hasTip) {
         const ny = o.y + sy * tipLen, ty = o.y - sy * tipLen;
         tipV = !(ny - tipR >= Ly1 || ny + tipR <= Ly0) || !(ty - tipR >= Ly1 || ty + tipR <= Ly0);
-        if (tipV && pushTipOut(Lx, Lz, Lr, o, hx, hz, tipLen, tipR, sy, Ly0, Ly1)) hit = true;
+        if (tipV && pushTipOut(Lx, Lz, Lr, hs, o, hx, hz, tipLen, tipR, sy, Ly0, Ly1)) hit = true;
       }
       const bodyV = !(o.y - halfH >= Ly1 || o.y + halfH <= Ly0);   // 身体完全高于/低于该层 → 不碰（高于石顶可越过）
       if (!bodyV || !(bodyR > 0)) return;
@@ -618,21 +645,21 @@ window.DSF = window.DSF || {};
       }
       for (let k = 0; k < BODY_PROFILE.length; k++) {
         const u = BODY_PROFILE[k][0], rk = bodyR * BODY_PROFILE[k][1];
-        if (u === 0) { if (pushOutCircle(Lx, Lz, Lr + rk, o)) hit = true; continue; }
+        if (u === 0) { if (pushShape(Lx, Lz, Lr, hs, o, rk, 0, 0)) hit = true; continue; }
         for (let sg = -1; sg <= 1; sg += 2) {
           const off = sg * u * tipLen * cs;
-          if (pushOutCircle(Lx - hx * off, Lz - hz * off, Lr + rk, o)) hit = true;
+          if (pushShape(Lx, Lz, Lr, hs, o, rk, hx * off, hz * off)) hit = true;
         }
       }
     };
     if (layers) {
       for (let k = 0; k < layers.length; k++) {
         const L = layers[k];
-        one(L.x, L.z, L.r, L.y0, L.y1, k === layers.length - 1);
+        one(L.x, L.z, L.r, L.y0, L.y1, k === layers.length - 1, L.hs);
       }
     } else {
       const y0 = s.y0 !== undefined ? s.y0 : -1e9, y1 = s.top !== undefined ? s.top : 1e9;
-      one(s.x, s.z, s.r, y0, y1, true);
+      one(s.x, s.z, s.r, y0, y1, true, s.hs);
     }
     return hit;
   }
@@ -659,10 +686,10 @@ window.DSF = window.DSF || {};
         if (bodyV && bodyR > 0) {
           for (let q = 0; q < BODY_PROFILE.length; q++) {
             const u = BODY_PROFILE[q][0], rad = bodyR * BODY_PROFILE[q][1];
-            if (u === 0) { const p = L.r + rad - Math.hypot(o.x - L.x, o.z - L.z); if (p > mp) mp = p; continue; }
+            if (u === 0) { const g = shapeGap(o.x, o.z, L.x, L.z, L.r, L.hs, rad); if (-g > mp) mp = -g; continue; }
             for (let sg = -1; sg <= 1; sg += 2) {
               const off = sg * u * tipLen * cs;
-              const p = L.r + rad - Math.hypot(o.x + hx * off - L.x, o.z + hz * off - L.z); if (p > mp) mp = p;
+              const g = shapeGap(o.x + hx * off, o.z + hz * off, L.x, L.z, L.r, L.hs, rad); if (-g > mp) mp = -g;
             }
           }
         }
@@ -670,7 +697,7 @@ window.DSF = window.DSF || {};
           for (let sg = -1; sg <= 1; sg += 2) {
             const ty = o.y + sg * sy * tipLen;
             if (ty - tipR >= L.y1 || ty + tipR <= L.y0) continue;
-            const q = L.r + tipR - Math.hypot(o.x + hx * cs * tipLen * sg - L.x, o.z + hz * cs * tipLen * sg - L.z); if (q > mp) mp = q;
+            const g = shapeGap(o.x + hx * cs * tipLen * sg, o.z + hz * cs * tipLen * sg, L.x, L.z, L.r, L.hs, tipR); if (-g > mp) mp = -g;
           }
         }
       }
@@ -847,7 +874,7 @@ window.DSF = window.DSF || {};
           const n = u === 0 ? 1 : 2;
           for (let sgn = 0; sgn < n; sgn++) {
             const off = u === 0 ? 0 : (sgn ? 1 : -1) * u * tipLen * csb;
-            const g = Math.hypot(x + bhx * off - q.x, z + bhz * off - q.z) - q.r - rad;
+            const g = shapeGap(x + bhx * off, z + bhz * off, q.x, q.z, q.r, q.hs, rad);
             if (-g > pen) pen = -g; if (g < gap) gap = g;
           }
         }
@@ -859,7 +886,7 @@ window.DSF = window.DSF || {};
       for (let k = 0; k < sL.length; k++) {
         const q = sL[k];
         if (y + rad <= q.y0 || y - rad >= q.y1) continue;
-        const g = Math.hypot(x - q.x, z - q.z) - q.r - rad;
+        const g = shapeGap(x, z, q.x, q.z, q.r, q.hs, rad);
         if (-g > pen) pen = -g; if (g < gap) gap = g;
       }
       return { pen: pen, gap: gap };
@@ -921,7 +948,7 @@ window.DSF = window.DSF || {};
       const Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r }];
       for (let k = 0; k < Ls.length; k++) {
         const L = Ls[k]; if (y - r >= L.y1 || y + r <= L.y0) continue;
-        const p = L.r + r - Math.hypot(x - L.x, z - L.z); if (p > mp) mp = p;
+        const p = -shapeGap(x, z, L.x, L.z, L.r, L.hs, r); if (p > mp) mp = p;
       }
     }
     return mp;

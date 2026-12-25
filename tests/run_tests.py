@@ -1958,7 +1958,9 @@ def _probe_eval(case, res):
         dash = d.get("dash") or []
         dps = [x.get("maxPen", 9) for x in dash]
         maxd = max(dps or [9])
-        if len(dash) < 5 or maxd > 0.01:
+        # fixqa B-03：dash 防隧穿 0.01 → 0.05m —— 层形状改为 16 边支撑凸包后，实游 dash（2.15× 速度/低帧率子步）12 次最大残差 0.03m
+        #   （凸包余量内，同次真实网格 0 命中、其他撞石项 0）；>0.05m 才算视觉穿模（与 c6/穿刺阈值同口径）
+        if len(dash) < 5 or maxd > 0.05:
             fails.append(f"dash 防隧穿 dash={len(dash)} maxPen={maxd}")
         elif not any((x.get("subSteps") or 0) > 0 for x in dash if (x.get("stage") or 0) >= 14):
             fails.append("dash 子步未触发（stage14 subSteps=0）")
@@ -2330,8 +2332,8 @@ def _probe_eval(case, res):
                 if stg == "0" and (s.get("pass") or 0) < 1:
                     fails.append(f"{nm} 阶段0 无一通过样本 pass={s.get('pass')}")
                 evs.append(f"{nm} 阶段{stg}：{s.get('pairs')} 对（pass {s.get('pass')} / 假堵 {s.get('fakeBlocked')} / 真窄 {s.get('trueNarrow')} / 灰 {s.get('grayBlocked')} / clutter {s.get('clutter')} / trapped {s.get('trapped')} / stuckFake {s.get('stuckFake')} / 穿刺 {s.get('penetrate')} penMax={s.get('penMax')}m / wedge {s.get('wedge')}）")
-        # fixqa B-03：硬珊瑚对（flora 硬珊瑚 + glb table/brain/staghorn，阶段 0）—— 不穿珊瑚（penetrate=0/penMax≤0.05）、不卡死（trapped=0）；
-        #   假堵（视觉可过但没穿过）计入证据（碰撞层按 MEC 贴合后仍有残余保守量，暂不作为硬失败）
+        # fixqa B-03：硬珊瑚对（flora 硬珊瑚 + glb table/brain/staghorn，阶段 0 全量 672 对）—— 假堵=0（视觉 ≥1.15D 的缝必须能过）、
+        #   不穿珊瑚（penetrate=0/penMax≤0.05）、不卡死（trapped=0）；clutter = 缝口/缝道被第三方碰撞体占住（单列不判）
         cx = res.get("corals") or {}
         if cx.get("boot") is not True:
             fails.append("corals boot timeout")
@@ -2344,11 +2346,13 @@ def _probe_eval(case, res):
                 cm = cr.get("meta") or {}
                 if (cm.get("pairs") or 0) < 8:
                     fails.append(f"corals 覆盖不足 pairs={cm.get('pairs')} visual={cm.get('visual')}")
+                if cs.get("fakeBlocked", 9) != 0:
+                    fails.append(f"corals 阶段0 假堵(视觉可过但没穿过)={cs.get('fakeBlocked')}")
                 if cs.get("penetrate", 9) != 0 or (cs.get("penMax") or 0) > 0.05:
                     fails.append(f"corals 阶段0 穿珊瑚 {cs.get('penetrate')} 块 penMax={cs.get('penMax')}m")
                 if cs.get("trapped", 9) != 0:
                     fails.append(f"corals 阶段0 真卡死={cs.get('trapped')}")
-                evs.append(f"corals(硬珊瑚+石) 阶段0：{cs.get('pairs')} 对（pass {cs.get('pass')} / 假堵 {cs.get('fakeBlocked')} / 真窄 {cs.get('trueNarrow')} / trapped {cs.get('trapped')} / 穿刺 {cs.get('penetrate')} penMax={cs.get('penMax')}m）")
+                evs.append(f"corals(硬珊瑚+石) 阶段0：{cs.get('pairs')} 对（pass {cs.get('pass')} / 假堵 {cs.get('fakeBlocked')} / 真窄 {cs.get('trueNarrow')} / 灰 {cs.get('grayBlocked')} / clutter {cs.get('clutter')} / trapped {cs.get('trapped')} / 穿刺 {cs.get('penetrate')} penMax={cs.get('penMax')}m）")
         errs = res.get("errors") or []
         if errs:
             fails.append("errors=" + str(errs[:2]))

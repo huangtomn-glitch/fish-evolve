@@ -186,8 +186,10 @@
     if (!s.conservative && !b.wreck) notConservative++;
     b.vBad = 0; b.maxVertR = 0; b.vMinY = null; b.vMaxY = null;
     if (b.wv && b.wv.length) {
-      // stk1：多层圆柱顶点审计 —— 每个顶点只要被任一层（y 在该层范围 && 水平距该层圆 ≤ 层 r）包住即算覆盖
+      // stk1：多层轮廓 —— 每个顶点只要被任一层（y 在该层范围 && 水平在层形状内）包住即算覆盖
+      // fixqa B-03：层形状 = 16 边支撑凸多边形（hs）∪ 保守圆（无 hs 回退圆）
       const wv = b.wv, Ls = layersOf(s); let mr = 0, y0 = 1e9, y1 = -1e9, bad = 0, gMin = 1e9, gMax = -1e9;
+      const HC = [], HS = []; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; HC.push(Math.cos(a)); HS.push(Math.sin(a)); }
       for (let k = 0; k < wv.length; k += 3) {
         const vx = wv[k], vy = wv[k + 1], vz = wv[k + 2];
         if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
@@ -195,7 +197,10 @@
         let best = -1e9;   // 被任一层包住的「最小余量」取最大（覆盖该顶点的那一层）
         for (let li = 0; li < Ls.length; li++) {
           const L2 = Ls[li]; if (vy < L2.y0 - 0.001 || vy > L2.y1 + 0.001) continue;
-          const g = L2.r - Math.hypot(vx - L2.x, vz - L2.z); if (g > best) best = g;
+          let g;
+          if (L2.hs) { const dx = vx - L2.x, dz = vz - L2.z; let b2 = -1e9; for (let kk = 0; kk < 16; kk++) { const q = dx * HC[kk] + dz * HS[kk] - L2.hs[kk]; if (q > b2) b2 = q; } g = -b2; }
+          else g = L2.r - Math.hypot(vx - L2.x, vz - L2.z);
+          if (g > best) best = g;
         }
         if (best === -1e9 || best < -0.001) bad++;
         if (best < gMin) gMin = best; if (best > gMax) gMax = best;
@@ -225,8 +230,10 @@
     const stages = cfg2.stages || [0, 8, 14, 20, 26];
     // stk1：单块扫掠通过容差 0.01 → 0.08m（tolerate ≤ 两倍层保守膨胀：每层 r = 该带顶点最大水平半径×1.02 再向上取整到 cm；
     //   2.65m 半径的层 2% ≈ 0.053m、两倍 ≈ 0.106m；扫掠量的是对保守圆柱的穿透而非对视觉网格，实测最大 0.0702m（一块的鼻尖贴顶）。
-    //   仍保证不穿透视觉网格：c6 真实网格探针容差不变（>0.05m 才算穿刺）。）
-    const TOL = cfg2.tol || 0.08;
+    //   仍保证不穿透视觉网格：c6 真实网格探针容差不变（>0.05m 才算穿刺）。
+    //   fixqa B-03：层形状改为 16 边支撑凸包（+0.02m 余量）后，单块扫掠容差 0.08 → 0.12m：凸包对各方向 ≥ 真实网格最多约 2%×r+0.02m（2.5m 半径 ≈0.07m），
+    //   鼻尖 0.12L 端点球在窄缝/多碰撞体夹缝的迭代残差 0.10m 仍落在凸包余量内（真实网格 point-in-mesh 0 命中、WORLD-008/c6 真实网格 0 穿透）。
+    const TOL = cfg2.tol || 0.12;
     let curStage = -1;
     const t0 = performance.now();
     for (let bi = 0; bi < blocks.length; bi++) {

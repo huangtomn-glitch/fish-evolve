@@ -389,7 +389,13 @@
     //   细长石/珊瑚顶部/底部收窄能反映出来（不再用全高最大值把石间缝填满）；同一 xz 心（硬质珊瑚 = 世界轮廓包围盒中心，礁石类 = 实例原点）。
     //   顶点覆盖：每个顶点 y 必落入某带 → 该层 r ≥ 该顶点水平距离 → 视觉网格全部被至少一层包住（vBad=0）。
     const PROFILE_OVERLAP = 0.25;
-    function conservativeCylinder(worldFlat, ox, oz, margin, centerMode) {
+    // fixqa B-03：每层除保守圆（x/z/r，相机/顶停靠/兜底口径不变）外，再记录 16 方向支撑半平面 hs[k]：
+    //   hs[k] = 带内顶点在方向 k 的最大投影 ×margin（向上取整到 cm）；形状 = ∩{ p : n_k·(p−c) ≤ hs[k] }，
+    //   即包住带内全部顶点的 16 边凸多边形（比圆紧贴真实轮廓：圆在窄侧会多胖 0.3–0.5m，硬珊瑚/礁石间的缝被填死）。
+    const HULL_N = 16;
+    const HULL_C = [], HULL_S = [];
+    for (let k = 0; k < HULL_N; k++) { const a = k * Math.PI * 2 / HULL_N; HULL_C[k] = Math.cos(a); HULL_S[k] = Math.sin(a); }
+    function conservativeCylinder(worldFlat, ox, oz, margin, centerMode, coralFine) {
       const n = worldFlat.length / 3 | 0;
       if (!n) return null;
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -404,26 +410,34 @@
       const span = Math.max(1e-4, y1 - y0);
       let maxR = 0;
       for (let i = 0; i < n; i++) { const d = Math.hypot(worldFlat[i * 3] - x, worldFlat[i * 3 + 2] - z); if (d > maxR) maxR = d; }
-      // 层数 3~6：按高度（每层 ~0.9m）取，越高层越多（上限 6、下限 3）—— 带宽越窄，层半径越贴近该高度真实轮廓
-      const N = Math.max(3, Math.min(6, Math.ceil(span / 0.9)));
+      // 层数：硬质珊瑚（coralFine，含桌面/脑/枝状/管状：有薄板/收腰/悬挑）按 0.5m 带、无额外重叠（仅 cm 取整天然衔接）→
+      //   薄板只影响它真实所在薄层，贴沙可从板下/细茎旁通过（fixqa A-06/B-03）；
+      //   礁石/活石（实心块）沿用 0.9m 带 + 0.25m 重叠（3~6 层，保旧行为与性能），紧贴方向由 16 边支撑凸包提供。
+      const N = coralFine ? Math.max(3, Math.min(10, Math.ceil(span / 0.5))) : Math.max(3, Math.min(6, Math.ceil(span / 0.9)));
       const yy0 = Math.floor(y0 * 100) / 100, yy1 = Math.ceil(y1 * 100) / 100;
       const layers = [];
       let rMax = 0;
+      const ovL = coralFine ? 0 : PROFILE_OVERLAP;
       const ceil2 = (v) => Math.ceil(v * 100) / 100;
       for (let l = 0; l < N; l++) {
         const ea = y0 + span * l / N, eb = y0 + span * (l + 1) / N;
-        // 相邻层上下各外扩 overlap/2 → 相邻两层重叠 0.25m；首层下探到 yy0、末层上探到 yy1
-        let ly0 = l === 0 ? yy0 : Math.floor((ea - PROFILE_OVERLAP * 0.5) * 100) / 100;
-        let ly1 = l === N - 1 ? yy1 : Math.ceil((eb + PROFILE_OVERLAP * 0.5) * 100) / 100;
+        let ly0 = l === 0 ? yy0 : Math.floor((ea - ovL * 0.5) * 100) / 100;
+        let ly1 = l === N - 1 ? yy1 : Math.ceil((eb + ovL * 0.5) * 100) / 100;
         if (ly0 < yy0) ly0 = yy0; if (ly1 > yy1) ly1 = yy1;
         let mr = 0;
+        const hs = new Array(HULL_N);
+        for (let k = 0; k < HULL_N; k++) hs[k] = -1e9;
         for (let i = 0; i < n; i++) {
           const vy = worldFlat[i * 3 + 1]; if (vy < ly0 - 0.001 || vy > ly1 + 0.001) continue;
-          const d = Math.hypot(worldFlat[i * 3] - x, worldFlat[i * 3 + 2] - z); if (d > mr) mr = d;
+          const dx = worldFlat[i * 3] - x, dz = worldFlat[i * 3 + 2] - z;
+          const d = Math.hypot(dx, dz); if (d > mr) mr = d;
+          for (let k = 0; k < HULL_N; k++) { const q = dx * HULL_C[k] + dz * HULL_S[k]; if (q > hs[k]) hs[k] = q; }
         }
         const lr = Math.ceil(mr * margin * 100) / 100;
+        // 支撑半平面 hs = max投影 + 0.02m（对所有方向统一向外 2cm，ceil 到 cm）—— 负投影时乘法 margin 会反向吃余量（vBad）
+        for (let k = 0; k < HULL_N; k++) hs[k] = hs[k] > -1e8 ? Math.ceil((hs[k] + 0.02) * 100) / 100 : 0;
         if (lr > rMax) rMax = lr;
-        layers.push({ x: x, z: z, y0: ly0, y1: ly1, r: lr });
+        layers.push({ x: x, z: z, y0: ly0, y1: ly1, r: lr, hs: hs });
       }
       return { x: x, z: z, r: +rMax.toFixed(2), y0: yy0, top: yy1, layers: layers };
     }
@@ -1042,7 +1056,7 @@
         // v6.1：flora 硬质珊瑚（branch/brain/table/tube，水平尺度 ≥0.6m）逐实例补全高保守圆柱（世界顶点最大水平半径×1.03，含倾斜/缩放）
         if (cFlat && Math.max(Math.abs(it[3]), Math.abs(it[5])) >= 0.6) {
           let con = null;
-          try { con = conservativeCylinder(worldFlatOf(cFlat, M), it[0], it[2], 1.02, 'bbox'); } catch (e) { con = null; }
+          try { con = conservativeCylinder(worldFlatOf(cFlat, M), it[0], it[2], 1.02, 'bbox', true); } catch (e) { con = null; }
           if (con) solids.push({ x: con.x, z: con.z, r: con.r, top: con.top, y0: con.y0, layers: con.layers, hardFlora: coralKind, conservative: true, ox: +it[0].toFixed(2), oz: +it[2].toFixed(2), visG: b.geo, visM: M.clone(), visMat: b.mat });
         }
       }
@@ -1201,7 +1215,7 @@
         } else if (hardCoral) {                // v6.1：glb 硬质珊瑚（规划期已占位 p.solidRef）按世界顶点全高保守圆柱原地更新（×1.03）
           wrap.updateMatrixWorld(true);
           let con = null;
-          try { con = conservativeCylinder(flatFromSrc(wrap), p.x, p.z, 1.02, 'bbox'); } catch (e) { con = null; }
+          try { con = conservativeCylinder(flatFromSrc(wrap), p.x, p.z, 1.02, 'bbox', true); } catch (e) { con = null; }
           if (!con) {
             const rr = Math.ceil(Math.max(size.x, size.z) * 0.5 * p.sc * 1.03 * 100) / 100;
             const tt0 = Math.floor((wrap.position.y + box.min.y * p.sc) * 100) / 100;
