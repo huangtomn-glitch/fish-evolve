@@ -580,7 +580,7 @@ window.DSF = window.DSF || {};
     const dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
     if (d2 >= rr * rr) return false;
     const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0, push = rr - d;
-    o.x += ux * push; o.z += uz * push;
+    fixTake(o, ux * push, 0, uz * push);
     if (o.vx !== undefined) { const vn = o.vx * ux + o.vz * uz; if (vn < 0) { o.vx -= vn * ux; o.vz -= vn * uz; } }
     o._hitNx = ux; o._hitNz = uz;
     o._hnX = (o._hnX || 0) + ux; o._hnZ = (o._hnZ || 0) + uz;
@@ -613,7 +613,7 @@ window.DSF = window.DSF || {};
     const g = shapeGap(o.x + (offx || 0), o.z + (offz || 0), Lx, Lz, Lr, hs, rad);
     if (g >= 0) return false;
     const push = -g, nx = _hsNx, nz = _hsNz;
-    o.x += nx * push; o.z += nz * push;
+    fixTake(o, nx * push, 0, nz * push);
     if (o.vx !== undefined) { const vn = o.vx * nx + o.vz * nz; if (vn < 0) { o.vx -= vn * nx; o.vz -= vn * nz; } }
     o._hitNx = nx; o._hitNz = nz;
     o._hnX = (o._hnX || 0) + nx; o._hnZ = (o._hnZ || 0) + nz;
@@ -638,9 +638,11 @@ window.DSF = window.DSF || {};
         //   c6 实游在 z=-9 一带被 far 剪影放到 10.2m 悬空平面上再也下不来（到点 0/15、离沙 13.5m）。+0.01 余量避免停在层顶时被量到贴顶穿透。
         const _dxT = o.x - Lx, _dzT = o.z - Lz, _rrT = Lr + bodyR;
         if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
-          // fixqa：俯冲落顶时按「俯仰的鼻/尾端点最低点」也算净空（旧版只按半高 halfH → 10m 大鱼斜 0.5rad 落小珊瑚顶时尾尖插进顶面带 0.1–0.3m）
-          const tipLow = (hasTip && Math.abs(sy) > 0.02) ? Math.abs(sy) * tipLen + tipR : 0;
-          o.y = Ly1 + Math.max(halfH, tipLow) + 0.01; o.vy = 0; o._hitTop = true; hit = true; return;
+          // fixqa3 R2-02：落顶净空只用半体高（旧版按俯仰 tipLow 抬高落点：深俯冲 10m 鱼 tipLow≈5.7m → 落点被抬到石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）
+          // fixqa3 R2-01：落顶位移同样记入每帧总位移预算（超出部分下一帧继续贴顶）
+          const fullTop = fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
+          if (fullTop) o.vy = 0;
+          o._hitTop = fullTop; hit = true; return;
         }
       }
       for (let k = 0; k < BODY_PROFILE.length; k++) {
@@ -711,8 +713,24 @@ window.DSF = window.DSF || {};
   // fixqa A-04：escapeSolids「向上越层顶」单帧抬升限速 ≤ FIX_STEP —— 旧版 y = Ly1 + halfH 一帧可抬 10.8m 上礁顶（非玩家操作）；
   //   水平候选保持 v8.0 语义（WORLD-010 逐块 sweep 依赖它在同一帧解出深/浅缝隙残余，容差 0.08m）；垂直抬升超过 0.6m/帧时不做该候选。
   const FIX_STEP = 0.6;
+  // fixqa3 A-04/R2-01/R2-02/R2-05：每帧位置修正总预算 = max(0.6m, 0.35L)。pushOutSolid 侧推/落顶、escapeSolids 候选、wedge 脱困全部经 fixTake 记账；
+  //   超预算的部分不丢弃——位置只挪预算内的一截，残余穿透留在下一帧继续解算（跨帧累加、解算能力不变；单帧不再出现 1.6–4.7m 跳变）。
+  //   _fixBudget 只在 updatePlayer 内非空（玩家帧）；NPC/测试钩子为 null → 不限速（行为不变）。
+  let _fixBudget = null;
+  function fixLeft() { return _fixBudget ? _fixBudget.left : 1e9; }
+  function fixTake(o, dx, dy, dz) {
+    const d = Math.hypot(dx, dy, dz);
+    if (d <= 1e-9) return true;
+    if (!_fixBudget) { o.x += dx; o.y += dy; o.z += dz; return true; }
+    if (d > _fixBudget.left + 1e-9) {
+      const k = Math.max(0, _fixBudget.left) / d;
+      o.x += dx * k; o.y += dy * k; o.z += dz * k; _fixBudget.left = 0; return false;
+    }
+    _fixBudget.left -= d; o.x += dx; o.y += dy; o.z += dz; return true;
+  }
   function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, nHit) {
     for (let it = 0; it < 14; it++) {
+      if (fixLeft() <= 0.002) return;   // fixqa3：本帧预算用完 → 残余下一帧继续
       const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
       if (cur <= 0.004) return;
       const step = Math.min(1.0, Math.max(0.18, cur + 0.06));
@@ -743,16 +761,15 @@ window.DSF = window.DSF || {};
             if (!s.far && Math.hypot(o.x - L.x, o.z - L.z) < reach && L.y1 > top) top = L.y1;
           }
         }
-        // fixqa A-04：向上越层顶候选限速 —— 浅穿透(≤0.12m，正常擦碰/夹缝) 时只允许 ≤0.6m/帧 的抬升（旧版一帧抬 10.8m 直接上礁顶，非玩家操作）；
-        //   深一些的残余(>0.12m) 仍允许一次跳到层顶解出（WORLD-010 逐块 sweep 的 dive/spin 依赖它，容差 0.08m）
-        if (top > -1e8 && (top + halfH + 0.02 - o.y <= FIX_STEP || cur > 0.12)) {
+        // fixqa3 A-04/R2-05：向上越层顶只在本帧预算够整段抬升时才走（旧版 cur>0.12 分支一帧 +3.02m 直升礁顶）；预算不够就留到下一帧继续爬（每帧 ≤ 剩余预算）
+        if (top > -1e8 && top + halfH + 0.02 - o.y <= fixLeft()) {
           _penTry.x = o.x; _penTry.z = o.z; _penTry.y = top + halfH + 0.02;
           const p = solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
           if (p < bp - 0.02) { bp = p; bx = _penTry.x; by = _penTry.y; bz = _penTry.z; }
         }
       }
       if (bp >= cur - 0.002) return;
-      o.x = bx; o.y = by; o.z = bz;
+      if (!fixTake(o, bx - o.x, by - o.y, bz - o.z)) return;   // fixqa3 R2-01：候选位移并入每帧总预算（旧版一帧按候选全量跳 1.6–3.6m），超出的下一帧继续
     }
   }
   // stk1：楔形卡死脱困 —— 本帧被 ≥2 个碰撞体同时阻挡且迭代后仍重叠 / 位移几乎为 0 时：
@@ -788,7 +805,7 @@ window.DSF = window.DSF || {};
     const dx = bx - o.x, dz = bz - o.z, dd = Math.hypot(dx, dz) || 1;
     const st = Math.min(dd, WEDGE_MAXSTEP * L);
     const ox = o.x, oz = o.z;
-    o.x += dx / dd * st; o.z += dz / dd * st;
+    fixTake(o, dx / dd * st, 0, dz / dd * st);   // fixqa3：楔形脱困位移也记入每帧总预算
     _penTry.x = o.x; _penTry.y = o.y; _penTry.z = o.z;
     if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) > cur + 0.01) { o.x = ox; o.z = oz; }   // 别推得更糟
     o._wedgeN = (o._wedgeN || 0) + 1;
@@ -822,23 +839,23 @@ window.DSF = window.DSF || {};
       o.x = px; o.y = py; o.z = pz;
       for (let st = 1; st <= steps; st++) {
         o.x += dx; o.y += dy; o.z += dz;              // 从上一子步解算后的位置继续前进（被推出后不会重置回石内）
-        for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
+        for (let pass = 0; pass < 14 && fixLeft() > 1e-4; pass++) if (!passAll()) break;
       }
     } else {
-      for (let pass = 0; pass < 14; pass++) if (!passAll()) break;
+      for (let pass = 0; pass < 14 && fixLeft() > 1e-4; pass++) if (!passAll()) break;
     }
     if (any && bodyR > 0) {
       escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, hitIds.length);   // 仅鱼体解算（tip-only 复检 bodyR=0 不做缝隙搜索，避免把中心拖进石）
-      for (let pass = 0; pass < 8; pass++) if (!passAll()) break;  // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
+      for (let pass = 0; pass < 8 && fixLeft() > 1e-4; pass++) if (!passAll()) break;  // c5：缝隙兜底后再常规推出 8 轮（交替投影收敛尾差）
       // stk1：防卡 wedge escape —— ≥2 个碰撞体同时阻挡 且（迭代后仍重叠 或 本帧位移 < 意图 25%）
-      if (hitIds.length >= 2) {
+      if (hitIds.length >= 2 && fixLeft() > 1e-4) {
         const rem = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
         const intend = px !== undefined ? Math.hypot(tx - px, tz - pz) : 0;
         const actual = Math.hypot(o.x - tx, o.z - tz);
         const stalled = intend > 0.04 && actual < 0.25 * intend;
         if (rem > 0.006 || stalled) {
           if (wedgeEscape(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, px, py, pz)) {
-            for (let pass = 0; pass < 8; pass++) if (!passAll()) break;
+            for (let pass = 0; pass < 8 && fixLeft() > 1e-4; pass++) if (!passAll()) break;
           }
         }
       }
@@ -1064,6 +1081,26 @@ window.DSF = window.DSF || {};
       if (mh < lim) lim = Math.max(0, mh - CAM_COL_PAD);
     }
     return Math.max(0, lim);
+  }
+  // fixqa3 R2-04：相机贴 WORLD 边界 —— 旧版把相机 x/z 硬夹到 ±(halfW+8)/±(halfD+8) 平面：机位钉在边界平面上、与鱼横向错位 10–36m 且滞后 16–28m。
+  //   改为：沿「注视点→相机」视线把水平分量裁到边界内（相机被拉近），省下的水平距离 55% 折算成抬升（上限 18m）→ 画面切到俯视，
+  //   注视点仍是鱼（鱼保持在屏内），不再滑到 |clamp| 平面上。
+  const CAM_BOUND_PAD = 0.6;
+  function camBoundFit(lx, ly, lz) {
+    const p = camera.position;
+    const bx = WORLD.halfW + 8 - CAM_BOUND_PAD, bz = WORLD.halfD + 8 - CAM_BOUND_PAD;
+    const dx = p.x - lx, dz = p.z - lz;
+    let hx = dx, hz = dz;
+    if (p.x > bx) hx = bx - lx; else if (p.x < -bx) hx = -bx - lx;
+    if (p.z > bz) hz = bz - lz; else if (p.z < -bz) hz = -bz - lz;
+    const hl = Math.hypot(dx, dz), nl = Math.hypot(hx, hz);
+    if (hl < 1e-4 || nl >= hl - 1e-3) return false;
+    const dy = p.y - ly, raise = Math.min(18, (hl - nl) * 0.55);
+    p.set(lx + hx, ly + dy + raise, lz + hz);
+    camera.lookAt(lx, ly, lz);
+    cam.boundN = (cam.boundN || 0) + 1;
+    cam.boundK = +(nl / hl).toFixed(3);
+    return true;
   }
   function camResolvePosition(lx, ly, lz, pushPad) {
     const p = camera.position;
@@ -1975,6 +2012,9 @@ window.DSF = window.DSF || {};
     // 石头实体碰撞（所有礁石/活石/礁石丘/沉船）：鱼体包围球（半径 len×0.46、半高 parts.H×scale/2）不穿模；
     // 活石按视觉轮廓 2~4 层圆柱逐层挡（侧面、俯冲都挡），身体下缘高于石顶才可越过；贴面滑行；迭代推出（A 石推 B 石不互穿）
     const pr = player.len * 0.30;              // stk1：鱼体横向碰撞半径（椭球/胶囊近似：侧向 0.30L，鼻/尾端点 0.12L；不再用 0.46L 大球）
+    // fixqa3 A-04/R2-01/R2-02/R2-05：本帧位置修正总预算（pushOut 侧推/落顶、escapeSolids 候选、wedge 共用累加器）；两轮解算共享同一预算
+    //   预算 = min(1.0m, max(0.6m, 0.35L))：满足 ≤max(0.6, 0.35L)，同时把大个体单帧修正压到 ≤1.0m；超出部分下一帧继续解算
+    _fixBudget = { left: Math.min(1.0, Math.max(0.6, 0.35 * player.len)) };
     player.tilt += (clamp(Math.atan2(player.vy, Math.max(1.4, Math.hypot(player.vx, player.vz))), -0.95, 0.95) - player.tilt) * Math.min(1, dt * 9);   // v8.0：先定本帧渲染俯仰，端点按倾角算实际高度（horiz 在后面才声明，这里直接算速度模长）
     const tipSin = Math.sin(player.tilt || 0);
     {
@@ -2021,6 +2061,7 @@ window.DSF = window.DSF || {};
       // fixqa A-07：朝向复检推出可能改 x/z（贴沙时到更高沙面）→ 再夹一次沙面，鱼腹不再入沙（旧版只在第一次解算后夹）
       const floor3 = playerMinY(player.x, player.z);
       if (player.y < floor3) { player.y = floor3; if (player.vy < 0) player.vy = 0; }
+      _fixBudget = null;   // fixqa3：本帧位置修正结束 → 关账
     }
     const f = player.f;
     if (f) {
@@ -3522,13 +3563,36 @@ window.DSF = window.DSF || {};
     // 狂暴 / 巨力：贴上即吞掉 → 直接击杀
     if (player.alive && (player.frenzyT > 0 || player.powerT > 0) && d < (player.len + fl) * BOSS.dashRangeK) { bossKill('eat'); return; }
     // 巨兽身体挡住玩家：非冲撞只推开、不扣血（冲撞期不推 → 让「撞到扣 20%」先于推挤生效；无敌帧/自动化 invuln=1e9 时也不推，避免干扰碰撞类测试）
-    if (player.alive && boss.charge !== 'charge' && player.invuln <= 0 && d > 0.001 && d < (player.len + fl) * 0.40) {
-      // fixqa C-02：单帧推挤限速 ≤0.6m（旧版一次 push 可达 (len+fl)*0.4 ≈ 9.5m/帧）；重叠持续 → 下一帧继续推，总位移不变但平滑
-      const push = Math.min(0.6, (player.len + fl) * 0.40 - d);
-      player.x = clamp(player.x - dx / d * push, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
-      player.z = clamp(player.z - dz / d * push, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
-      if (player.vx * dx + player.vz * dz < 0) { player.vx *= 0.3; player.vz *= 0.3; }
-    }
+    const pushR = (player.len + fl) * 0.40;
+    if (player.alive && boss.charge !== 'charge' && player.invuln <= 0 && d > 0.001 && d < pushR) {
+      // fixqa3 R2-03：旧版按重叠深度每帧推 0.6m → 巨兽贴着玩家追时变成「传送带」（stage21 原地 9s 被搬 47.7m，再按 S 又 13.6m）。
+      //   ① 只响应实际靠近：巨兽沿法线朝玩家的相对速度 closing>0 才推，且单帧推挤量 ≤ closing·dt（不会被巨兽带着平移）；
+      //   ② 一次接触的总推挤预算 cap = min(6m, 1.5×max(player.len, fl))：用完后改为沿切线滑向巨兽侧面（不再沿法线被搬）；
+      //   ③ 兜底：从本次接触起点算起位移 ≥ 7.5m 即停止推挤（非冲撞重叠不扣血，巨兽自行游过）。
+      if (boss._pushOx === undefined || T - boss._pushT > 0.5) { boss._pushOx = player.x; boss._pushOz = player.z; boss.pushAcc = 0; }
+      const nx = dx / d, nz = dz / d;                                  // 巨兽 → 玩家
+      let fvx = f.dir * f.speed, fvz = 0;
+      if (boss._fpx !== undefined && dt > 1e-4) { fvx = (f.x - boss._fpx) / dt; fvz = (f.z - boss._fpz) / dt; }
+      const closing = (fvx - player.vx) * nx + (fvz - player.vz) * nz;   // 相对法向靠近速度（>0 = 巨兽正在压向玩家）
+      const cap = Math.min(6, 1.5 * Math.max(player.len, fl));
+      const fromOrigin = Math.hypot(player.x - boss._pushOx, player.z - boss._pushOz);
+      if (closing > 0.05 && fromOrigin < 7.5) {
+        let amt = Math.min(0.6, pushR - d, closing * dt + 0.002);
+        if (boss.pushAcc + amt > cap) {
+          let tx = -nz, tz = nx;
+          if (player.vx * tx + player.vz * tz < -0.01) { tx = -tx; tz = -tz; }
+          player.x = clamp(player.x + tx * amt, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
+          player.z = clamp(player.z + tz * amt, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
+        } else {
+          boss.pushAcc += amt;
+          player.x = clamp(player.x - nx * amt, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
+          player.z = clamp(player.z - nz * amt, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
+        }
+        if (player.vx * dx + player.vz * dz < 0) { player.vx *= 0.3; player.vz *= 0.3; }
+      }
+      boss._pushT = T;
+    } else if (boss._pushT !== undefined && T - boss._pushT > 0.5) { boss._pushOx = undefined; }
+    boss._fpx = f.x; boss._fpz = f.z;
   }
 
   // ---------- 连吃提示 ----------
@@ -4131,7 +4195,7 @@ window.DSF = window.DSF || {};
       camPosUpdate();
       if (game.started) camResolvePosition(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);   // 相机在圆柱 r+0.5 内推出 / 低于沙面+0.3 抬升
       if (game.started) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);       // c6：玩家中心→相机整线防遮挡（圆柱+地形），被挡拉到第一交点前 0.35m
-      if (game.started) { camera.position.x = clamp(camera.position.x, -WORLD.halfW - 8, WORLD.halfW + 8); camera.position.z = clamp(camera.position.z, -WORLD.halfD - 8, WORLD.halfD + 8); }   // fixqa C-03：相机不越出 WORLD 边界（玩家夹 ±178.5/±126.5，镜头曾到 x=-215）
+      if (game.started) { if (camBoundFit(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ)) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ); }   // fixqa3 R2-04：边界处拉近+抬升（旧：硬夹到 ±(halfW+8) 平面 → 机位贴墙）；拉近后再守一次视线
       cam.dist = d0;
       camera.position.x += sx; camera.position.y += sy;
       if (cam.fpK > 0) camFpBlend(cam.fpK);   // cam2：第一人称（fpK→1 相机在鱼头；过渡中与第三人称位置/注视点/FOV 连续混合）
