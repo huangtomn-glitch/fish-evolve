@@ -7054,7 +7054,7 @@ window.DSF = window.DSF || {};
       if (f._glowCore) { f._glowCore.material.dispose(); f._glowHalo.material.dispose(); }   // D 组：灯笼鱼发光点材质（几何共享，不 dispose）
       const isGlb = !!(f.parts && f.parts.glb);
       (f.parts.mats || []).forEach(m => {
-        if (m.userData && m.userData.glb) { m.dispose(); return; }   // glb 克隆材质：贴图与模板共享，只释放材质本身
+        if (m && m.userData && m.userData.glb) { m.dispose(); return; }   // glb 克隆材质：贴图与模板共享，只释放材质本身
         // fixqa E-02：释放该材质持有的全部贴图（旧版只 dispose map/normalMap → roughnessMap/眼贴图/发光贴图等每鱼新建的克隆全部泄漏，92→2180/6min）
         for (const k in m) {
           if (!/Map$/.test(k) || k === 'envMap') continue;
@@ -7066,6 +7066,9 @@ window.DSF = window.DSF || {};
       // fixqa E-02：程序化鱼几何逐鱼新建（旧版从不 dispose → geometries 103→163 / 每次 startGame +23）；glb 鱼几何与模板共享 → 不动
       //   （含少量模块级共享小几何如 G5.sph/FIN.*：three 会在下次渲染时自动重传，仅一次性小开销，换掉整类泄漏）
       if (!isGlb && f.root) f.root.traverse(o => { if (o.isMesh && o.geometry && o.geometry.dispose) o.geometry.dispose(); });
+      // fixqa3 E-02/R2-06：glb 骨骼鱼的 SkinnedMesh.skeleton.clone() 每副骨架在首次渲染时懒建一张 boneTexture（DataTexture，~2 张/条）；
+      //   旧版 remove() 只释放材质 → 每刷一条鱼 GPU 贴图 +2 永不回落（10 条 +20、6min +831%）。随鱼释放骨架（dispose 会删掉 boneTexture）。
+      if (f.root) f.root.traverse(o => { if (o.isSkinnedMesh && o.skeleton && o.skeleton.dispose) o.skeleton.dispose(); });
     }
 
     function setFlash(f, on) {
