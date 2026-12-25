@@ -677,7 +677,11 @@ window.DSF = window.DSF || {};
   //   6~10 轮径向迭代卡在 0.02~0.1m 残留穿透。这里在常规推出后仍有余量时，沿 24 个方向 + 向上逐小步找「总穿透最小」的落点（切线滑出窄缝/爬顶），
   //   只移动刚好够的小步（≤1m/轮，共 ≤8 轮），不改变正常非卡住路径。
   const _penTry = { x: 0, y: 0, z: 0 };
+  // fixqa A-04：纠偏位移限速 —— escapeSolids 一帧总位移 ≤ min(0.6m, 0.35L)（旧版向上越层顶 y=Ly1+halfH 可一帧抬 10.8m）；
+  //   残余穿透留给下一帧继续推，位置修正不再单帧瞬移（配合子步 0.6m 重放：无穿透测试仍由常规径向推出精确收敛）。
+  const FIX_STEP = 0.6;
   function escapeSolids(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT, nHit) {
+    let budget = Math.min(FIX_STEP, bodyR * 1.17);
     for (let it = 0; it < 14; it++) {
       const cur = solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT);
       if (cur <= 0.004) return;
@@ -716,7 +720,15 @@ window.DSF = window.DSF || {};
         }
       }
       if (bp >= cur - 0.002) return;
-      o.x = bx; o.y = by; o.z = bz;
+      // A-04：本轮位移截到剩余预算（≤ min(0.6m,0.35L)/帧）；落点须真的减小穿透，否则本帧不动（残余下一帧继续，不瞬移）
+      let mx = bx - o.x, my = by - o.y, mz = bz - o.z;
+      const md = Math.hypot(mx, my, mz);
+      if (md > budget) { const kk = budget / md; mx *= kk; my *= kk; mz *= kk; }
+      _penTry.x = o.x + mx; _penTry.y = o.y + my; _penTry.z = o.z + mz;
+      if (solidPenAt(_penTry, bodyR, halfH, hx, hz, tipLen, tipR, sinT) >= cur - 0.002) return;
+      o.x += mx; o.y += my; o.z += mz;
+      budget -= Math.hypot(mx, my, mz);
+      if (budget <= 0.01) return;
     }
   }
   // stk1：楔形卡死脱困 —— 本帧被 ≥2 个碰撞体同时阻挡且迭代后仍重叠 / 位移几乎为 0 时：
@@ -3430,7 +3442,8 @@ window.DSF = window.DSF || {};
     if (player.alive && (player.frenzyT > 0 || player.powerT > 0) && d < (player.len + fl) * BOSS.dashRangeK) { bossKill('eat'); return; }
     // 巨兽身体挡住玩家：非冲撞只推开、不扣血（冲撞期不推 → 让「撞到扣 20%」先于推挤生效；无敌帧/自动化 invuln=1e9 时也不推，避免干扰碰撞类测试）
     if (player.alive && boss.charge !== 'charge' && player.invuln <= 0 && d > 0.001 && d < (player.len + fl) * 0.40) {
-      const push = (player.len + fl) * 0.40 - d;
+      // fixqa C-02：单帧推挤限速 ≤0.6m（旧版一次 push 可达 (len+fl)*0.4 ≈ 9.5m/帧）；重叠持续 → 下一帧继续推，总位移不变但平滑
+      const push = Math.min(0.6, (player.len + fl) * 0.40 - d);
       player.x = clamp(player.x - dx / d * push, -WORLD.halfW + 1.5, WORLD.halfW - 1.5);
       player.z = clamp(player.z - dz / d * push, -WORLD.halfD + 1.5, WORLD.halfD - 1.5);
       if (player.vx * dx + player.vz * dz < 0) { player.vx *= 0.3; player.vz *= 0.3; }
