@@ -233,6 +233,7 @@
     background: linear-gradient(180deg, #fffbe8, #ffd166 55%, #ff9f1a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 18px rgba(255, 190, 60, 0.55)); }
   #evolve #ev-sub { font-size: 13px; letter-spacing: 3px; color: #e2f7ff; opacity: 0.9; text-shadow: 0 2px 12px rgba(0, 10, 20, 0.85); }
   @media (max-width: 1100px) and (min-height: 600px) { #evolve { top: calc(var(--tl-b, 170px) + 292px); } }   /* fixqa E-04：窄屏挂在 toast/hidden/zone-lock/combo/lock-info 叠列之下，不遮 HUD */
+  @media (max-width: 560px) and (min-height: 600px) { #evolve { top: calc(var(--tl-b, 170px) + 326px); } }   /* fixqa3 N-02：手机叠列 lock-info 下移后进化横幅再让 34px（旧 292 → 与 lock-info 重叠 12px） */
   @keyframes evA { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 22% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -56%) scale(1.02); } }
 
   /* 飘字 / 提示 */
@@ -388,12 +389,16 @@
     #minimap { width: 128px; height: 54px; }
     .mm-label { font-size: 9px; letter-spacing: 1.4px; top: 8px; left: 10px; opacity: 0.82; }
     #toast { padding: 6px 12px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #lock-info { left: 50%; right: auto; top: calc(var(--tl-b, 160px) + 232px); max-width: 86vw; font-size: 11px; padding: 4px 10px; transform: translate(-50%, -4px); }   /* 让开 zone-lock(+108) 与 combo-tag(+180) 两块 */
+    /* fixqa3 N-01/N-02：手机叠列重排（给成就横幅在 toast 下留位）toast +8(≤30 单行) → ach-banner +60 → hidden-tag +96 → zone-lock +132 → combo +196 → lock-info +238 → evolve +326 */
+    #ach-banner { top: calc(var(--tl-b, 170px) + 60px); }
+    #hidden-tag { top: calc(var(--tl-b, 170px) + 96px); }
+    #zone-lock { top: calc(var(--tl-b, 170px) + 132px); }
+    #lock-info { left: 50%; right: auto; top: calc(var(--tl-b, 160px) + 238px); max-width: 86vw; font-size: 11px; padding: 4px 10px; transform: translate(-50%, -4px); }
     #lock-info.show { transform: translate(-50%, 0); }
     /* 手机竖屏：隐蔽条/锁区条/警告条一律单行省略（2 行会把 72px/108px 的错位吃光 → 与下层条相叠，p1 M1） */
     #hidden-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #zone-lock { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #combo-tag { top: calc(var(--tl-b, 170px) + 190px); }   /* 同 ≤1100：挂在 toast(+8) → hidden-tag(+82) → zone-lock(+118) 叠列之下 */
+    #combo-tag { top: calc(var(--tl-b, 170px) + 196px); }   /* 同 ≤1100：挂在 toast(+8) → ach(+60) → hidden-tag(+96) → zone-lock(+132) 叠列之下 */
     .panel { padding: 24px 18px 22px; }
     /* 开始页（竖屏手机）：字号/留白收紧，CTA 保持大而可点 */
     .cover-kicker { letter-spacing: 0.4em; padding-left: 0.4em; }
@@ -680,7 +685,7 @@
     #daily-list { gap: 4px; margin-top: 4px; }
     .dl-name { font-size: 9px; }
     .dl-num { font-size: 8.5px; }
-    #ach-banner { top: calc(var(--tl-b, 170px) + 38px); font-size: 12px; padding: 5px 12px; }
+    #ach-banner { top: calc(var(--tl-b, 170px) + 60px); font-size: 12px; padding: 5px 12px; }   /* fixqa3 N-01：手机改到 toast(+8..38) 之下、hidden-tag(+96) 之上，2 行 toast 也不叠 */
     .ach-panel { padding: 14px 10px 8px; }
     .ach-title { letter-spacing: 1px; }
     .ach-scroll { max-height: 58vh; padding: 6px; }
@@ -708,6 +713,7 @@
   #boss-bar.show { opacity: 1; }
   #mode-timer.show ~ #boss-bar { top: calc(max(12px, env(safe-area-inset-top)) + 36px); }
   @media (min-width: 1101px) { #hud.has-boss.has-mode-timer ~ #toast { top: 16%; } }   /* 桌面：倒计时+巨兽条同时显示时 toast 下移，避免叠到血条底边 */
+  @media (min-width: 1101px) { #ach-banner { top: calc(12% + 48px); } #hud.has-boss.has-mode-timer ~ #ach-banner { top: calc(16% + 50px); } }   /* fixqa3 N-01：桌面成就横幅从 15.5%（124px）挪到 toast 下沿之下（旧与 toast 叠 13px） */
   #boss-bar .boss-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
   #boss-name { font-size: 12px; font-weight: 900; letter-spacing: 1.5px; color: #ffe1a8; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7), 0 0 12px rgba(255, 190, 90, 0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #boss-hp { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; color: #ffd6da; font-variant-numeric: tabular-nums; }
