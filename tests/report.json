@@ -1,19 +1,19 @@
 {
  "meta": {
-  "when": "2026-12-26 06:13:53",
-  "duration_s": 287.1,
-  "commit": "f0f7333",
+  "when": "2026-12-26 06:21:26",
+  "duration_s": 286.4,
+  "commit": "2b349ed",
   "branch": "fish/fixqa3",
   "args": [
    "--only",
    "WORLD-008"
   ],
   "selection": "--only WORLD-008",
-  "base": "http://127.0.0.1:51935/index.html",
+  "base": "http://127.0.0.1:54081/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261226-060905"
+  "artifacts": "tests/artifacts/run-20261226-061639"
  },
  "summary": {
   "total": 1,
@@ -30,7 +30,7 @@
     "total": 1
    }
   },
-  "duration_s": 287.1
+  "duration_s": 286.4
  },
  "cases": [
   {
@@ -40,12 +40,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 286.67,
+   "duration_s": 286.13,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "鱼体（横向半径 0.30L 的胶囊圆链：中心 0.30L + 肩 0.25/0.5/0.75×半长、鼻/尾端点 ±0.5L 0.12L、半高 parts.H×scale/2）对活石/硬质珊瑚视觉轮廓最大穿透<=0.01m、最小间隙>=-0.01；stage0 8 块>=4 种 24 次、stage14 12 块>=6 种 24 次；俯冲落顶 maxPen<=0.01 且不低于石顶；掠食者追猎 maxPen<=0.05 且鼻/尾端点<=0.05；glb 礁石 14/14 有分层碰撞；手机 390×844 2 块 maxPen<=0.01；v5.10：穷举审计全部可见岩石（桌面 95=活石 80+glb 礁石 14+flora 中石 1；手机 46=37+8+1）逐顶点无碰撞/覆盖不足=0；flora/coral 每类 2 向实测 maxPen<=0.01；传送入石心须被推出 pen<=0.02（活石/coral/flora）；stage0/stage14 dash 直撞+斜向俯冲 maxPen<=0.01 且 stage14 子步触发>0；v6.1：硬质珊瑚入碰撞与审计——glb brain/table/staghorn 22/10 实例、flora branch/brain/table/tube ≥0.6m 145/72 实例按世界顶点轮廓多层圆柱；审计桌面 262 块、手机 128 块 bad=0；硬质珊瑚 7 类样本 stage0/14/20（手机 0/14）直游+dash（含斜向俯冲）maxPen<=0.01、鼻/尾端点<=0.01 且至少 5 类贴到轮廓（直游/dash 起点须整条鱼体胶囊净空：起距仍按 0.46L 余量 + 鼻/尾/肩逐圆核对，旧版只查中心球会把 stage14/20 大鱼的鼻尖直接传送进邻石）；原地转身（stage14/20）鼻/尾端点=0；手机同验；零报错",
-   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.48 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0m；s14 stage14 len=9.08m rb=2.72 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=0.89m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 27 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.11m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0.03 鼻尾端点=0 子步=23；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.01；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.8m 最近=7.05m/8.96m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0m，glb 礁石 8/8；fps=16.8"
+   "evidence": "穷举审计 262 块（活石 80/glb 礁石 14/flora 中石 1/glb 硬质珊瑚 22/flora 硬质珊瑚 145）：无碰撞石头=0；s0 stage0 len=1.6m rb=0.48 hh=0.31：8 块/4 种/24 次，最大穿透=0m，最小间隙=0m；s14 stage14 len=9.08m rb=2.72 hh=5.91：12 块/6 种/24 次，最大穿透=0m，最小间隙=0.89m；flora 2 向 maxPen=0m；coral 2 向 maxPen=0m；硬质珊瑚 27 次/7 类/stage [0, 14, 20]：maxPen=0m，鼻尾端点=0m，minGap=0.12m；原地转身 ×3（stage14/20 硬质珊瑚+活石）：鼻/尾端点=0；dash ×12（s0/s14/s20 水平+斜俯冲+硬质珊瑚）maxPen=0.04 鼻尾端点=0 子步=21；push0 live=0 coral=0 flora=0 glbcoral=0 floracoral=0；俯冲落顶 maxPen=0 minAbove=0.02；掠食者 reef_rock_c fl=2.16 穿透=0m 状态=['ALERT', 'HUNT', 'SEARCH'] 位移=2.84m 最近=7.05m/8.96m；glb 礁石 14/14 有分层碰撞；glb 硬质珊瑚 22/22 有分层碰撞；手机审计 128 块（活石 37/礁石 8/flora 1/glb 硬质珊瑚 10/flora 硬质珊瑚 72）无碰撞=0；手机 390×844：6 次/2 块，最大穿透=0m，最小间隙=0m，glb 礁石 8/8；fps=15.8"
   }
  ],
  "suite_total": 88

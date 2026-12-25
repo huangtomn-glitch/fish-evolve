@@ -2073,12 +2073,13 @@ window.DSF = window.DSF || {};
       //   （解算器内部不再被逐 primitive 预算饿死：鼻/尾端点、多轮推出都先完整解算，再对净修正统一限速 → WORLD-008 接触精度不变）
       {
         const dxc = player.x - fixOX, dyc = player.y - fixOY, dzc = player.z - fixOZ;
-        const mag = Math.hypot(dxc, dyc, dzc), budget = Math.min(1.5, Math.max(0.6, 0.35 * player.len));
+        const mag = Math.hypot(dxc, dyc, dzc), budget = Math.min(1.0, Math.max(0.6, 0.35 * player.len));
         player._fixUse = mag;
         let exempt = false;
         if (mag > budget) {
           if (player.dashT > 0) exempt = true;                                        // 冲刺帧（2.15× 速度 + 子步防隧穿）：解算器保持全量推出，不限速
-          else if (Math.hypot(player.vx, player.vy, player.vz) < 0.3) {               // 传送/刷新入石心（静止 + 深嵌 >1m，正常游动残留 ≤ 每帧预算 0.6~1.5m）
+          else if (!keys.fw && !keys.bk && !keys.u && !keys.d && !keys.tl && !keys.tr && Math.hypot(player.vx, player.vy, player.vz) < 0.3) {
+            // 传送/刷新入石心（无按键 + 静止 + 深嵌 >1m，正常游动残留 ≤ 每帧预算）→ 本帧解除限速一次推出（WORLD-008 传送入石心用例）
             const pt = { x: fixOX, y: fixOY, z: fixOZ };
             const pre = solidPenAt(pt, pr, playerHalfH(), Math.cos(player.yaw || 0), -Math.sin(player.yaw || 0), player.len * 0.5, Math.max(0.05, player.len * 0.12), Math.sin(player.tilt || 0));
             if (pre > 1.0) exempt = true;
