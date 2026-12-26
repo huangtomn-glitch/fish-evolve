@@ -1403,8 +1403,10 @@
               const qp = clipPlane(qa0, 1, (iy + 1) * YB, -1); if (!qp.length) continue;
               let qrmax = 0; const qvx = [], qvz = [];
               for (let i = 0; i < qp.length; i++) { const vx = qp[i][0] - cx, vz = qp[i][2] - cz, d = Math.hypot(vx, vz); if (d > qrmax) qrmax = d; qvx.push(vx); qvz.push(vz); }
-              let b = cm.bands.get(iy); if (!b) { b = { r: 0, hs: new Float64Array(HSN).fill(-1e9) }; cm.bands.set(iy, b); }
+              let b = cm.bands.get(iy); if (!b) { b = { r: 0, hs: new Float64Array(HSN).fill(-1e9), ymin: 1e9, ymax: -1e9 }; cm.bands.set(iy, b); }
               if (qrmax > b.r) b.r = qrmax;
+              // fixqa4 A-03/R3-02：层上下界改用带内裁剪多边形的真实 y 范围（旧：整 0.6m 网格边界 → 甲板面 −2.11 被记成 −1.8，落顶腹离可见面 0.3–0.6m）
+              for (let i = 0; i < qp.length; i++) { const vy = qp[i][1]; if (vy < b.ymin) b.ymin = vy; if (vy > b.ymax) b.ymax = vy; }
               for (let i = 0; i < qvx.length; i++) for (let k = 0; k < HSN; k++) { const q = qvx[i] * HC[k] + qvz[i] * HS[k]; if (q > b.hs[k]) b.hs[k] = q; }
             }
           }
@@ -1420,7 +1422,10 @@
           const lr = +(Math.min(0.75, bd.r) + PAD).toFixed(2);
           const hs = new Array(HSN);
           for (let k = 0; k < HSN; k++) hs[k] = Math.ceil((Math.min(0.75, bd.hs[k]) + PAD) * 100) / 100;
-          const ly0 = +(iy * YB).toFixed(2), ly1 = +((iy + 1) * YB).toFixed(2);
+          let ly0 = +(iy * YB).toFixed(2), ly1 = +((iy + 1) * YB).toFixed(2);
+          if (bd.ymin <= bd.ymax) {   // fixqa4：真实 y 范围（向下/向上取整到 cm，保持所有三角面被覆盖）
+            ly0 = Math.floor(bd.ymin * 100 + 1e-4) / 100; ly1 = Math.ceil(bd.ymax * 100 - 1e-4) / 100;
+          }
           layers.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), r: lr, y0: ly0, y1: ly1, hs: hs });
           if (lr > rAll) rAll = lr; if (ly0 < y0All) y0All = ly0; if (ly1 > y1All) y1All = ly1;
         }
