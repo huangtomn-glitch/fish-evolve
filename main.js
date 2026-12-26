@@ -610,29 +610,50 @@ window.DSF = window.DSF || {};
   }
   // fixqa4 A-03/R3-02：沉船落顶 y —— 从「可见船体网格」正上方 (x,z) 向下射线取真实表面（旧版用体素柱顶 Ly1：
   //   0.6m 高度带取整 + 1m 格角上的桅/桁/栏杆三角面把整格 top 抬高 0.6–2.4m → 鱼停在甲板破洞/空腔上方 0.7–4.75m）。
-  //   只在鱼心所在柱格内（pushOutSolid 里先判 |dx|,|dz| ≤ 0.52m，≈ 实际接触，≤0.52L）求射线；结果按 0.25m 量化 xz 缓存（沉船静态）。
+  //   只在鱼心所在柱格内（pushOutSolid 里先判 |dx|,|dz| ≤ 0.52m，≈ 实际接触，≤0.52L）求射线；结果按 xz 量化缓存（沉船静态）。
+  // fixqa5 R4-04：旧 0.25m 量化 → 甲板斜坡/台阶/舱底上 hover 残差 0.10–0.15m。改：缓存网格 0.1m + 1 次调用同格记忆；
+  //   落顶（pushOutSolid 落点分支）用 1mm 记忆的精确射线 wreckTopExact → 落点 y = 真实表面 + 半体高 + 0.01，hover ≤0.05m。
   const _wreckTopCache = new Map();
   let _wreckRoot = null, _wreckTried = -1e9, _wreckBox = null;
-  function wreckTopAt(x, z) {
-    if (!_wreckRoot) {
-      if (performance.now() - _wreckTried < 1500) return null;
-      _wreckTried = performance.now();
-      try {
-        _wreckRoot = scene.getObjectByName('wreckGlb') || null;
-        if (_wreckRoot) { const bb = new THREE.Box3().setFromObject(_wreckRoot); _wreckBox = { x0: bb.min.x - 1, x1: bb.max.x + 1, y0: bb.min.y - 1, y1: bb.max.y + 1, z0: bb.min.z - 1, z1: bb.max.z + 1 }; }
-      } catch (e) { _wreckRoot = null; }
-      if (!_wreckRoot) return null;
-    }
-    if (_wreckBox && (x < _wreckBox.x0 || x > _wreckBox.x1 || z < _wreckBox.z0 || z > _wreckBox.z1)) return null;
-    const key = Math.round(x * 4) + ',' + Math.round(z * 4);
-    let v = _wreckTopCache.get(key);
-    if (v !== undefined) return v;
+  let _wtLastKey = '', _wtLastVal = null;     // 同格连续调用记忆（pushOutSolid 多轮/多实体同帧复用）
+  let _wtExKey = '', _wtExVal = null;         // wreckTopExact 1mm 记忆（静止/按 E 保持时零开销）
+  function ensureWreckRoot() {
+    if (_wreckRoot) return true;
+    if (performance.now() - _wreckTried < 1500) return false;
+    _wreckTried = performance.now();
+    try {
+      _wreckRoot = scene.getObjectByName('wreckGlb') || null;
+      if (_wreckRoot) { const bb = new THREE.Box3().setFromObject(_wreckRoot); _wreckBox = { x0: bb.min.x - 1, x1: bb.max.x + 1, y0: bb.min.y - 1, y1: bb.max.y + 1, z0: bb.min.z - 1, z1: bb.max.z + 1 }; }
+    } catch (e) { _wreckRoot = null; }
+    return !!_wreckRoot;
+  }
+  function wreckRayTopRaw(x, z) {
     _camRay.set(_camO.set(x, 60, z), _camD.set(0, -1, 0)); _camRay.near = 0; _camRay.far = 140;
     let hits = null;
     try { hits = _camRay.intersectObject(_wreckRoot, true); } catch (e) { hits = null; }
-    v = (hits && hits.length) ? hits[0].point.y : null;
-    if (_wreckTopCache.size > 8000) _wreckTopCache.clear();
-    _wreckTopCache.set(key, v);
+    return (hits && hits.length) ? hits[0].point.y : null;
+  }
+  function wreckTopAt(x, z) {
+    if (!ensureWreckRoot()) return null;
+    if (_wreckBox && (x < _wreckBox.x0 || x > _wreckBox.x1 || z < _wreckBox.z0 || z > _wreckBox.z1)) return null;
+    const key = Math.round(x * 10) + ',' + Math.round(z * 10);
+    if (key === _wtLastKey) return _wtLastVal;
+    let v = _wreckTopCache.get(key);
+    if (v === undefined) {
+      v = wreckRayTopRaw(x, z);
+      if (_wreckTopCache.size > 24000) _wreckTopCache.clear();
+      _wreckTopCache.set(key, v);
+    }
+    _wtLastKey = key; _wtLastVal = v;
+    return v;
+  }
+  // 落点精测：不量化（1mm 记忆），仅在真正落顶/贴顶时调用（每帧最多 1 次真实射线 ≈0.6ms，静止时为 0）
+  function wreckTopExact(x, z) {
+    if (!ensureWreckRoot()) return null;
+    const key = Math.round(x * 1000) + ',' + Math.round(z * 1000);
+    if (key === _wtExKey) return _wtExVal;
+    const v = wreckRayTopRaw(x, z);
+    _wtExKey = key; _wtExVal = v;
     return v;
   }
   // 鱼心所在沉船柱格的可见船体顶（不在柱格内 → null）。俯冲（vy<0）时用：正下方有落顶面 → 忽略桅/桁/栏杆的横向推出（只做垂直修正）
@@ -680,10 +701,13 @@ window.DSF = window.DSF || {};
     if (s.wreck && !s.far && wty !== null) {
       const dxw = o.x - s.x, dzw = o.z - s.z;
       if (dxw > -0.52 && dxw < 0.52 && dzw > -0.52 && dzw < 0.52) {   // 落顶只在鱼心所在柱格（真实接触，≤0.52L）
-        const clear = o.y - halfH - wty, reach = 0.08 + (-o.vy) * 0.06;   // reach：当帧下落量（dt≤0.05 → 1.2×fall）+ 8cm
+        // fixqa5 R4-04：落点 y 用不量化的精确射线（1mm 记忆）→ 停稳后鱼腹离可见面 0.01m（旧 0.25m 量化残差 0.10–0.15m）
+        const wtyL = wreckTopExact(o.x, o.z);
+        const topY = wtyL !== null ? wtyL : wty;
+        const clear = o.y - halfH - topY, reach = 0.08 + (-o.vy) * 0.06;   // reach：当帧下落量（dt≤0.05 → 1.2×fall）+ 8cm
         if (clear <= reach && clear >= -0.6) {
-          if (Math.abs(clear - 0.01) > 0.001) fixTake(o, 0, wty + halfH + 0.01 - o.y, 0);
-          o.vy = 0; o._hitTop = true; o._landY = wty; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = null; hit = true; return hit;
+          if (Math.abs(clear - 0.01) > 0.001) fixTake(o, 0, topY + halfH + 0.01 - o.y, 0);
+          o.vy = 0; o._hitTop = true; o._landY = topY; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = null; hit = true; return hit;
         }
       }
     }
