@@ -697,9 +697,10 @@ window.DSF = window.DSF || {};
         }
         return;   // 贴顶：只允许垂直修正（落顶层落顶已做）；不做任何水平推出（R3-01：静止按住 E 不再被宽胶囊/邻柱横推）
       }
-      if (wdive) {   // 俯冲落顶途中：沉船层一律不做横向推出（只由上面的落顶分支做垂直修正）；非沉船层仅在鱼心不在其正上方（超出 Lr）时忽略（宽胶囊侧向重叠不算）
-        if (!s.wreck) { const ddx = o.x - Lx, ddz = o.z - Lz, rr = Lr + 0.05; if (ddx * ddx + ddz * ddz > rr * rr) return; }
-        return;
+      if (wdive) {   // 俯冲落顶途中：沉船层一律不做横向推出（只由上面的落顶分支做垂直修正）；非沉船层仅在鱼心不在其正上方（超出 Lr）时忽略（宽胶囊侧向重叠不算），中心在其上仍按普通碰撞/落顶
+        if (s.wreck) return;
+        const ddx = o.x - Lx, ddz = o.z - Lz, rr = Lr + 0.05;
+        if (ddx * ddx + ddz * ddz > rr * rr) return;
       }
       if (hasTip) {
         const ny = o.y + sy * tipLen, ty = o.y - sy * tipLen;
