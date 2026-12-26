@@ -1,19 +1,19 @@
 {
  "meta": {
-  "when": "2026-12-26 07:37:10",
-  "duration_s": 85.7,
-  "commit": "c8ab67c",
-  "branch": "fish/fixqa3",
+  "when": "2026-12-26 09:11:35",
+  "duration_s": 16.9,
+  "commit": "d621832",
+  "branch": "fish/fixqa4",
   "args": [
    "--only",
-   "LB-002"
+   "UI-005"
   ],
-  "selection": "--only LB-002",
-  "base": "http://127.0.0.1:53626/index.html",
+  "selection": "--only UI-005",
+  "base": "http://127.0.0.1:49324/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261226-073545"
+  "artifacts": "tests/artifacts/run-20261226-091118"
  },
  "summary": {
   "total": 1,
@@ -22,7 +22,7 @@
   "skip": 0,
   "known_fail": 0,
   "by_category": {
-   "leaderboard": {
+   "ui": {
     "PASS": 1,
     "FAIL": 0,
     "SKIP": 0,
@@ -30,22 +30,22 @@
     "total": 1
    }
   },
-  "duration_s": 85.7
+  "duration_s": 16.9
  },
  "cases": [
   {
-   "id": "LB-002",
-   "title": "前端无密码昵称登录 + 排行榜面板（桌面 1280×800 / 手机 390×844）：首次登记卡→localStorage(uuid+name)→刷新不再弹→HUD 右上昵称/榜位/🏆按钮→结算自动 POST 显示榜位→排行榜（得分榜/体长榜/高亮自己/刷新/关闭/Esc/改名卡）",
-   "category": "leaderboard",
-   "severity": "high",
+   "id": "UI-005",
+   "title": "HUD 重叠矩阵（rls1）：390×844 / 360×640 / 844×390 / 1280×800 同时点亮 隐蔽条+连击+警告条+4位分数+锁定条（无锁区条/#btn-lb）",
+   "category": "ui",
+   "severity": "medium",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 85.27,
+   "duration_s": 16.79,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
-   "expectation": "首次打开开始页弹「深海登记」卡（在视口内、无横向溢出）；空名被拒（不关/不写 localStorage）；<b>深海测试员#2026</b>+零宽字符清洗为 深海测试员#2026 且 id 为 uuid；点「进入深海」存 fish_evo.player.v1、卡关闭；刷新后不再弹、昵称仍在；开始页 #btn-lb-start 可打开排行榜（面板在视口内、0 重叠）并关闭；点开始→HUD #hud-me 显示昵称、游戏内无 #btn-lb（DOM 计数 0）、HUD 全块 0 重叠、scrollW≤vw；点 #hud-me 弹改名卡（保存昵称/Esc 关闭）；结算面板显示得分 4,321/最高 4,321/🏆 榜位 #6·共7人，mock 恰收到 1 次 POST（id/name/score 4321/stage 2/fish 鞍斑蝴蝶鱼/stageName 阶段1 · 小型鱼/len 2.05/bestCombo 5）且浏览器发过 CORS OPTIONS 预检；结算面板 #btn-lb-over 打开排行榜 7 行（表头 名次|昵称|得分|阶段|鱼名|体长|连击，me 行高亮在 index 5，首行 深海旅人#0412 24,680，状态 已连接/共 7 人，面板在视口内、0 重叠、scrollW≤vw）；体长榜首行=星砂拾贝人#8899(4.2m)、me index 6；切回得分榜；刷新后仍已连接；✕ 关闭、结算面板入口可重开、Esc 关闭；零 console/page 报错",
-   "evidence": "desktop: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→开始页排行榜可开→HUD 昵称(游戏内无 #btn-lb)→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/结算入口重开/Esc；HUD 重叠=0、scrollW≤vw；mobile: 登记卡→存「深海测试员#2026」(uuid)→刷新不再弹→开始页排行榜可开→HUD 昵称(游戏内无 #btn-lb)→改名卡 Esc→结算 榜位#6/共7人→POST 1 次(含 OPTIONS 预检)→排行榜 7 行(meIdx 5；体长榜#1=星砂拾贝人 meIdx 6)→切回得分榜→刷新→关闭/结算入口重开/Esc；HUD 重叠=0、scrollW≤vw"
+   "expectation": "四种视口（含 360×640 极小屏；≤360 隐藏 lock-info）× toast/hint 两变体：两两重叠面积 < 60px² 或 < 2%；无 outOfView；无横向滚动",
+   "evidence": "390x844 tl-b=183px 可见块=11 重叠对=0；360x640 tl-b=201px 可见块=10 重叠对=0；844x390 tl-b=156px 可见块=11 重叠对=0；1280x800 tl-b=189px 可见块=11 重叠对=0"
   }
  ],
  "suite_total": 88
