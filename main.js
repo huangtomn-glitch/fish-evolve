@@ -1248,39 +1248,66 @@ window.DSF = window.DSF || {};
     }
     return Math.max(0, lim);
   }
-  // fixqa3 R2-04：相机贴 WORLD 边界 —— 旧版把相机 x/z 硬夹到 ±(halfW+8)/±(halfD+8) 平面：机位钉在边界平面上、与鱼错位 10–36m 且滞后。
-  //   改为：沿「注视点→相机」整条视线把相机拉近到边界内（camDist 同比缩短），并把省下的距离 70% 折算成抬升（上限 16m）→ 画面切到俯视，
-  //   注视点仍是鱼（鱼保持在屏内），不再贴着 clamp 平面平移。
   const CAM_BOUND_PAD = 0.6, CAM_BOUND_INSET = 1.5, CAM_BOUND_MAXK = 2.0, CAM_BOUND_MAXHK = 1.5;
-  function camBoundFit(lx, ly, lz) {
+  // fixqa5 R4-03：边界相机平滑 + 滞回 —— v8.2 每帧把机位硬切到边界目标（顶墙转身/离边界单帧 17–34m 跳、阈值附近 5m 抖动、面朝内整条带恒 2L 鱼骤大 1.9–2.7×）。
+  //   · 目标机位沿用 v8.2 几何（沿锚点→相机视线缩到边界内侧 1.5m + 抬升；紧贴时以鱼心为锚收到水平 ≤1.5L / 3D ≤2L）；
+  //   · 机位 = lerp(理想 boom 机位, 目标, w)，w 一阶平滑（τ=0.25s）→ 进/出边界都是 0.25–1s 连续过渡，不单帧跳；
+  //   · 滞回：沿视线到边界的可用距离 < 2.5L 才进入「收紧 2L」（cam.bndTight），≥ 3.2L 才退出 —— 面朝内时 2.5–3.8L 带内按可用距离连续收，不再整带 2L；
+  //   · 逐帧机位位移限速 ≤ min(4.5m, 0.12·当前距)（≤ 口径上限 6m / 0.15·dist）；离开边界时冻结上一帧目标偏移（随锚点移动）让 w→0 平滑回 boom。
+  const CAM_BND_TAU = 0.25, CAM_BND_IN = 2.5, CAM_BND_OUT = 3.2, CAM_BND_STEP = 4.5, CAM_BND_STEPK = 0.12;
+  function camBoundFit(lx, ly, lz, dt) {
     const p = camera.position;
-    // fixqa4 R2-04：边界命中时沿「注视点→相机」视线向鱼拉近，并把落点放在边界内侧 1.5m（不再正好落在 camBoundFit 平面 x=±187.4/z=∓135.4 上贴着滑），
-    //   再以鱼心为锚把相机收到「水平 ≤1.5L、3D ≤2L」（沿鱼心→相机视线等比缩，方向不变）；注视点改为鱼心上方 0.2·d，鱼保持在屏内下 1/3。
     const bx = WORLD.halfW + 8 - CAM_BOUND_PAD - CAM_BOUND_INSET, bz = WORLD.halfD + 8 - CAM_BOUND_PAD - CAM_BOUND_INSET;
     const dx = p.x - lx, dz = p.z - lz;
     if (Math.hypot(dx, dz) < 1e-4) return false;
     let s = 1;
     if (p.x > bx && dx > 1e-6) s = Math.min(s, (bx - lx) / dx); else if (p.x < -bx && dx < -1e-6) s = Math.min(s, (-bx - lx) / dx);
     if (p.z > bz && dz > 1e-6) s = Math.min(s, (bz - lz) / dz); else if (p.z < -bz && dz < -1e-6) s = Math.min(s, (-bz - lz) / dz);
-    if (s >= 0.999) return false;
-    s = Math.max(0.05, s);
-    const dist = Math.hypot(dx, p.y - ly, dz), raise = Math.min(16, dist * (1 - s) * 0.7);
-    let nx = lx + dx * s, ny = ly + (p.y - ly) * s + raise, nz = lz + dz * s;
-    const L = player.len || 2;
-    {
-      const emaxH = CAM_BOUND_MAXHK * L, emax3 = CAM_BOUND_MAXK * L;
-      let hx = nx - player.x, hz = nz - player.z, hd = Math.hypot(hx, hz);
-      if (hd > emaxH) { const k = emaxH / hd; nx = player.x + hx * k; nz = player.z + hz * k; }
-      const ax = nx - player.x, ay = ny - player.y, az = nz - player.z, d3 = Math.hypot(ax, ay, az);
-      if (d3 > emax3) { const k = emax3 / d3; nx = player.x + ax * k; ny = player.y + ay * k; nz = player.z + az * k; }
+    const dist = Math.hypot(dx, p.y - ly, dz), L = player.len || 2;
+    const dAvail = dist * Math.max(0, Math.min(1, s));   // 沿锚点→相机视线到边界（内侧）的可用距离
+    if (!cam.bndTight && dAvail < CAM_BND_IN * L) cam.bndTight = true;         // 滞回：进入 2.5L
+    else if (cam.bndTight && dAvail >= CAM_BND_OUT * L) cam.bndTight = false;  // 退出 3.2L
+    const hit = s < 0.999, want = hit || cam.bndTight;
+    const w0 = cam.bndW || 0;
+    if (!want && w0 <= 0.002) { cam.bndW = 0; return false; }
+    if (want) {
+      let nx = p.x, ny = p.y, nz = p.z;
+      if (hit) {
+        const ss = Math.max(0.05, s), raise = Math.min(16, dist * (1 - ss) * 0.7);
+        nx = lx + dx * ss; ny = ly + (p.y - ly) * ss + raise; nz = lz + dz * ss;
+      }
+      if (cam.bndTight) {   // 贴边收紧：以鱼心为锚，水平 ≤1.5L、3D ≤2L（方向不变）
+        const emaxH = CAM_BOUND_MAXHK * L, emax3 = CAM_BOUND_MAXK * L;
+        let hx = nx - player.x, hz = nz - player.z, hd = Math.hypot(hx, hz);
+        if (hd > emaxH) { const k = emaxH / hd; nx = player.x + hx * k; nz = player.z + hz * k; }
+        const ax = nx - player.x, ay = ny - player.y, az = nz - player.z, d3 = Math.hypot(ax, ay, az);
+        if (d3 > emax3) { const k = emax3 / d3; nx = player.x + ax * k; ny = player.y + ay * k; nz = player.z + az * k; }
+      }
+      cam.bndOX = nx - lx; cam.bndOY = ny - ly; cam.bndOZ = nz - lz;   // 目标偏移（离开边界时冻结、随锚点移动）
     }
-    p.set(nx, ny, nz);
-    {   // 注视点改到「鱼 + 少量抬升」：边界拉近/收顶后相机变低，原注视点（+foY 8m+）会把鱼压出画面底部
-      const dc = Math.hypot(nx - player.x, ny - player.y, nz - player.z);
-      camera.lookAt(player.x, player.y + Math.min(Math.max(0, ly - player.y), 0.2 * dc), player.z);
+    const tx = lx + (cam.bndOX || 0), ty = ly + (cam.bndOY || 0), tz = lz + (cam.bndOZ || 0);
+    let w = w0 + ((want ? 1 : 0) - w0) * (1 - Math.exp(-(dt || 0.016) / CAM_BND_TAU));
+    if (w < 0.002 && !want) { cam.bndW = 0; cam.bndHas = false; return false; }
+    cam.bndW = w;
+    let qx = p.x + (tx - p.x) * w, qy = p.y + (ty - p.y) * w, qz = p.z + (tz - p.z) * w;
+    // 过渡期间机位也不越出边界内侧（旧版 R2-04：机位钉在边界平面；这里只做越界钳制，沿平面的滑移由下面的逐帧限速平滑）
+    qx = Math.max(-bx, Math.min(bx, qx)); qz = Math.max(-bz, Math.min(bz, qz));
+    // 逐帧机位位移限速（相对上一帧最终机位 ≤ min(4.5m, 0.12·当前距)）：紧贴边界时目标点沿边界平面随镜头方位快速滑动（顶墙转身），不限速就会单帧跳 18–25m
+    if (cam.bndHas) {
+      const sx = qx - cam.bndPX, sy = qy - cam.bndPY, sz = qz - cam.bndPZ, sm = Math.hypot(sx, sy, sz);
+      const cap = Math.min(CAM_BND_STEP, CAM_BND_STEPK * Math.max(1, dist));
+      if (sm > cap) { const k2 = cap / sm; qx = cam.bndPX + sx * k2; qy = cam.bndPY + sy * k2; qz = cam.bndPZ + sz * k2; }
+    }
+    cam.bndPX = qx; cam.bndPY = qy; cam.bndPZ = qz; cam.bndHas = true;
+    p.set(qx, qy, qz);
+    {   // 注视点：w 从原注视点（锚点+抬升）过渡到「鱼 + 少量抬升」（边界拉近/收顶后原注视点会把鱼压出画面底部）
+      const dc = Math.hypot(qx - player.x, qy - player.y, qz - player.z);
+      const py2 = player.y + Math.min(Math.max(0, ly - player.y), 0.2 * dc);
+      camera.lookAt(lx + (player.x - lx) * w, ly + (py2 - ly) * w, lz + (player.z - lz) * w);
     }
     cam.boundN = (cam.boundN || 0) + 1;
     cam.boundK = +s.toFixed(3);
+    cam.boundW = +w.toFixed(3);
     return true;
   }
   function camResolvePosition(lx, ly, lz, pushPad) {
@@ -4003,6 +4030,7 @@ window.DSF = window.DSF || {};
     audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
     // 开场：几条能在眼前吃的鱼
     cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.32; cam.userDist = 1; cam.manualT = -9; cam.pan = 0; cam.tilt = 0; cam.dQy = 0; cam.dQp = 0; cam.dzX = 0; cam.dzY = 0; cam.pitchGoal = null; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30；v12：0.30→0.32（抬头一点，光柱落点/中段不被前景植物挡住；玩家仍自主控制）
+    cam.bndTight = false; cam.bndW = 0; cam.bndOX = cam.bndOY = cam.bndOZ = 0; cam.bndHas = false; cam.bndPX = cam.bndPY = cam.bndPZ = 0;   // fixqa5 R4-03：新一局清空边界相机平滑/滞回状态
     for (let i = 0; i < 6; i++) {
       const f = spawnPrey(clamp(player.y + rand(-2.2, 2.6), -2, 5));
       if (f) { f.x = cam.lx + rand(-view.halfW * 0.7, view.halfW * 0.7); f.laneY = f.y; }
@@ -4426,7 +4454,7 @@ window.DSF = window.DSF || {};
       camPosUpdate();
       if (game.started) camResolvePosition(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);   // 相机在圆柱 r+0.5 内推出 / 低于沙面+0.3 抬升
       if (game.started) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ);       // c6：玩家中心→相机整线防遮挡（圆柱+地形），被挡拉到第一交点前 0.35m
-      if (game.started) { if (camBoundFit(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ)) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ); }   // fixqa3 R2-04：边界处拉近+抬升（旧：硬夹到 ±(halfW+8) 平面 → 机位贴墙）；拉近后再守一次视线
+      if (game.started) { if (camBoundFit(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ, dt)) camFinalGuard(cam.lx + cam.foX, cam.ly + cam.foY, cam.lz + cam.foZ); }   // fixqa3 R2-04：边界处拉近+抬升；fixqa5 R4-03：平滑 τ=0.25s + 滞回 2.5L/3.2L + 逐帧限速 ≤min(6m,0.15·dist)
       cam.dist = d0;
       camera.position.x += sx; camera.position.y += sy;
       if (cam.fpK > 0) camFpBlend(cam.fpK);   // cam2：第一人称（fpK→1 相机在鱼头；过渡中与第三人称位置/注视点/FOV 连续混合）
