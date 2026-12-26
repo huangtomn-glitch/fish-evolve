@@ -651,6 +651,12 @@ window.DSF = window.DSF || {};
     const gap = o.y - (o._landH || 0) - o._landY;
     if (!(gap > -0.6 && gap < 0.25)) return false;
     if (o._landX !== undefined && Math.hypot(o.x - o._landX, o.z - o._landZ) > 1.5) return false;   // 离开落点 1.5m 外不再算贴顶
+    if (o._landHs) {   // 礁石/硬珊瑚：鱼心滑出落顶层支撑凸包（>6cm）即不再算贴顶（继续普通碰撞，俯冲/滑落不残留尖端穿透）
+      const dx = o.x - o._landLx, dz = o.z - o._landLz;
+      let best = -1e30;
+      for (let k = 0; k < HSN; k++) { const d = dx * _hsC[k] + dz * _hsS[k] - o._landHs[k]; if (d > best) best = d; }
+      if (best > 0.06) return false;
+    }
     return true;
   }
   function pushShape(Lx, Lz, Lr, hs, o, rad, offx, offz) {
@@ -677,7 +683,7 @@ window.DSF = window.DSF || {};
         const clear = o.y - halfH - wty, reach = 0.08 + (-o.vy) * 0.06;   // reach：当帧下落量（dt≤0.05 → 1.2×fall）+ 8cm
         if (clear <= reach && clear >= -0.6) {
           if (Math.abs(clear - 0.01) > 0.001) fixTake(o, 0, wty + halfH + 0.01 - o.y, 0);
-          o.vy = 0; o._hitTop = true; o._landY = wty; o._landH = halfH; o._landX = o.x; o._landZ = o.z; hit = true; return hit;
+          o.vy = 0; o._hitTop = true; o._landY = wty; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = null; hit = true; return hit;
         }
       }
     }
@@ -689,10 +695,10 @@ window.DSF = window.DSF || {};
         // 贴顶：只允许垂直修正（落顶层落顶分支在上面）。
         if (topLayer && !s.wreck && o.y >= Ly1 && o.vy !== undefined && o.vy < -1e-4 && !s.far) {
           const _dxT = o.x - Lx, _dzT = o.z - Lz;
-          const _rrT = hs ? Math.min(Lr + bodyR, Math.max(Lr, 0.6 * tipLen * 2)) : Lr;   // fixqa4：顶停靠半径收到实际接触（hs 层 ≤0.6L 且 ≥Lr；无 hs 的单层晶体/珊瑚 = Lr，不再 +bodyR）
+          const _rrT = hs ? Lr + bodyR : Lr;   // fixqa4：无 hs 的单层（晶体/环境珊瑚）= Lr，不再 +bodyR；hs 分层礁石/硬珊瑚保持 Lr+bodyR（WORLD-010 俯冲路径口径）
           if (_dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
             fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
-            o.vy = 0; o._hitTop = true; o._landY = Ly1; o._landH = halfH; o._landX = o.x; o._landZ = o.z; hit = true; return;
+            o.vy = 0; o._hitTop = true; o._landY = Ly1; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = hs || null; o._landLx = Lx; o._landLz = Lz; hit = true; return;
           }
         }
         return;   // 贴顶：只允许垂直修正（落顶层落顶已做）；不做任何水平推出（R3-01：静止按住 E 不再被宽胶囊/邻柱横推）
@@ -716,12 +722,12 @@ window.DSF = window.DSF || {};
         // fixqa3：顶停靠保持原口径（包络圆 Lr + bodyR 内即可停；A-03 实测会停在可见甲板/邻格顶上方 ≤0.6m 的层顶，不再悬空 1.5–4m）。
         //   若改成 hs 凸包严格包含，大头鱼俯冲时鼻尖先顶到下层船壳被横推 → 滑离甲板落进舱底；故不改。
         const _dxT = o.x - Lx, _dzT = o.z - Lz;
-        const _rrT = hs ? Math.min(Lr + bodyR, Math.max(Lr, 0.6 * tipLen * 2)) : Lr;   // fixqa4 A-03：顶停靠半径收到实际接触（hs 层 ≤0.6L 且 ≥Lr；无 hs 单层 = Lr，旧版 +bodyR 让 4m 外晶体也接住甲板上的鱼）
+        const _rrT = hs ? Lr + bodyR : Lr;   // fixqa4 A-03：无 hs 单层（晶体/环境珊瑚）= Lr（旧版 +bodyR 让 4m 外晶体接住甲板上的鱼）；hs 分层礁石保持 Lr+bodyR
         if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
           // fixqa3 R2-02：落顶净空只用半体高（旧版按俯仰 tipLow 抬高落点：深俯冲 10m 鱼 tipLow≈5.7m → 落点被抬到石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）
           // fixqa3 R2-01：落顶位移同样记入每帧总位移预算（超出部分下一帧继续贴顶）
           fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
-          o.vy = 0; o._hitTop = true; o._landY = Ly1; o._landH = halfH; o._landX = o.x; o._landZ = o.z; hit = true; return;
+          o.vy = 0; o._hitTop = true; o._landY = Ly1; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = hs || null; o._landLx = Lx; o._landLz = Lz; hit = true; return;
         }
       }
       for (let k = 0; k < BODY_PROFILE.length; k++) {
