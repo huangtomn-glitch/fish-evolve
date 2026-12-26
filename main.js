@@ -1098,15 +1098,31 @@ window.DSF = window.DSF || {};
     for (let li = 0; li < Ls.length; li++) {
       const L = Ls[li], R = L.r;
       const dx = ox - L.x, dz = oz - L.z;
-      const b = 2 * (dx * ux + dz * uz), c = dx * dx + dz * dz - R * R;
       let t0, t1;
-      if (a > 1e-9) {
-        let disc = b * b - 4 * a * c; if (disc < 0) continue;
-        disc = Math.sqrt(disc);
-        t0 = (-b - disc) / (2 * a); t1 = (-b + disc) / (2 * a);
-      } else {
-        if (c > 0) continue;
+      if (L.hs) {
+        // fixqa4 N-05/R3-03：相机遮挡改用层的 16 向支撑凸包 hs（SAT/半平面裁剪）——旧版用包络圆：hs 碰撞让 stage0 鱼心停在「包络圆内、hs 外」时射线起点在圆内 → tHit=0 → 相机坍缩 0.9m 钉住。
+        //   现在允许相机位于包络圆内但 hs 凸包外。起点已在凸包内（鱼/注视点贴着凸包，罕见）的层跳过，交给 camFinalGuard（以鱼心为起点）兜底，避免 tHit=0。
         t0 = -1e9; t1 = 1e9;
+        let miss = false;
+        for (let k = 0; k < HSN; k++) {
+          const nx = _hsC[k], nz = _hsS[k];
+          const ua = nx * ux + nz * uz, b = nx * dx + nz * dz - L.hs[k];
+          if (ua > 1e-9) { const tk = -b / ua; if (tk < t1) t1 = tk; }
+          else if (ua < -1e-9) { const tk = -b / ua; if (tk > t0) t0 = tk; }
+          else if (b > 0) { miss = true; break; }
+          if (t0 > t1) { miss = true; break; }
+        }
+        if (miss || t0 <= 0) continue;   // 无交 / 起点在凸包内（跳过）
+      } else {
+        const b = 2 * (dx * ux + dz * uz), c = dx * dx + dz * dz - R * R;
+        if (a > 1e-9) {
+          let disc = b * b - 4 * a * c; if (disc < 0) continue;
+          disc = Math.sqrt(disc);
+          t0 = (-b - disc) / (2 * a); t1 = (-b + disc) / (2 * a);
+        } else {
+          if (c > 0) continue;
+          t0 = -1e9; t1 = 1e9;
+        }
       }
       let ty0, ty1;
       if (Math.abs(uy) > 1e-9) {
@@ -1167,10 +1183,12 @@ window.DSF = window.DSF || {};
   // fixqa3 R2-04：相机贴 WORLD 边界 —— 旧版把相机 x/z 硬夹到 ±(halfW+8)/±(halfD+8) 平面：机位钉在边界平面上、与鱼错位 10–36m 且滞后。
   //   改为：沿「注视点→相机」整条视线把相机拉近到边界内（camDist 同比缩短），并把省下的距离 70% 折算成抬升（上限 16m）→ 画面切到俯视，
   //   注视点仍是鱼（鱼保持在屏内），不再贴着 clamp 平面平移。
-  const CAM_BOUND_PAD = 0.6;
+  const CAM_BOUND_PAD = 0.6, CAM_BOUND_INSET = 1.5, CAM_BOUND_MAXK = 2.0, CAM_BOUND_MAXHK = 1.5;
   function camBoundFit(lx, ly, lz) {
     const p = camera.position;
-    const bx = WORLD.halfW + 8 - CAM_BOUND_PAD, bz = WORLD.halfD + 8 - CAM_BOUND_PAD;
+    // fixqa4 R2-04：边界命中时沿「注视点→相机」视线向鱼拉近，并把落点放在边界内侧 1.5m（不再正好落在 camBoundFit 平面 x=±187.4/z=∓135.4 上贴着滑），
+    //   再以鱼心为锚把相机收到「水平 ≤1.5L、3D ≤2L」（沿鱼心→相机视线等比缩，方向不变）；注视点改为鱼心上方 0.2·d，鱼保持在屏内下 1/3。
+    const bx = WORLD.halfW + 8 - CAM_BOUND_PAD - CAM_BOUND_INSET, bz = WORLD.halfD + 8 - CAM_BOUND_PAD - CAM_BOUND_INSET;
     const dx = p.x - lx, dz = p.z - lz;
     if (Math.hypot(dx, dz) < 1e-4) return false;
     let s = 1;
@@ -1179,8 +1197,20 @@ window.DSF = window.DSF || {};
     if (s >= 0.999) return false;
     s = Math.max(0.05, s);
     const dist = Math.hypot(dx, p.y - ly, dz), raise = Math.min(16, dist * (1 - s) * 0.7);
-    p.set(lx + dx * s, ly + (p.y - ly) * s + raise, lz + dz * s);
-    camera.lookAt(lx, ly, lz);
+    let nx = lx + dx * s, ny = ly + (p.y - ly) * s + raise, nz = lz + dz * s;
+    const L = player.len || 2;
+    {
+      const emaxH = CAM_BOUND_MAXHK * L, emax3 = CAM_BOUND_MAXK * L;
+      let hx = nx - player.x, hz = nz - player.z, hd = Math.hypot(hx, hz);
+      if (hd > emaxH) { const k = emaxH / hd; nx = player.x + hx * k; nz = player.z + hz * k; }
+      const ax = nx - player.x, ay = ny - player.y, az = nz - player.z, d3 = Math.hypot(ax, ay, az);
+      if (d3 > emax3) { const k = emax3 / d3; nx = player.x + ax * k; ny = player.y + ay * k; nz = player.z + az * k; }
+    }
+    p.set(nx, ny, nz);
+    {   // 注视点改到「鱼 + 少量抬升」：边界拉近/收顶后相机变低，原注视点（+foY 8m+）会把鱼压出画面底部
+      const dc = Math.hypot(nx - player.x, ny - player.y, nz - player.z);
+      camera.lookAt(player.x, player.y + Math.min(Math.max(0, ly - player.y), 0.2 * dc), player.z);
+    }
     cam.boundN = (cam.boundN || 0) + 1;
     cam.boundK = +s.toFixed(3);
     return true;
