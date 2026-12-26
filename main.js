@@ -3913,7 +3913,12 @@ window.DSF = window.DSF || {};
     if (stEl) { stEl.classList.add('hidden'); stEl.style.display = 'none'; stEl.setAttribute('aria-hidden', 'true'); }
     $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
     $('evolve').classList.add('hidden');
-    $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs());
+    // fixqa4 N-03：开机欢迎 toast 仍在显示时（手机窄屏与 hint 同槽 tl-b+8）先不亮 hint，等 toast 收起（1.8s）后再显示，避免整块重叠
+    {
+      const _hintShow = () => { const ab = $('ach-banner'); if (ab && ab.classList.contains('show')) { hintTimer = setTimeout(_hintShow, 400); return; } $('hint').classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), hintMs()); };   // 成就横幅显示中先不亮 hint（N-03）
+      clearTimeout(hintTimer);
+      if ($('toast').classList.contains('show')) hintTimer = setTimeout(_hintShow, 2150); else _hintShow();   // toast 1.8s + 0.25s 淡出后再显示
+    }
     audio.ensure(); audio.resume(); audio.startAmbient(); audio.click();
     // 开场：几条能在眼前吃的鱼
     cam.lx = 0; cam.ly = 1.2; cam.lz = 0; cam.yaw = -Math.PI / 2; cam.pitch = 0.32; cam.userDist = 1; cam.manualT = -9; cam.pan = 0; cam.tilt = 0; cam.dQy = 0; cam.dQp = 0; cam.dzX = 0; cam.dzY = 0; cam.pitchGoal = null; lock = null; updateLockInfo(true);   // v10：开局俯仰 0.24→0.30；v12：0.30→0.32（抬头一点，光柱落点/中段不被前景植物挡住；玩家仍自主控制）
@@ -5118,9 +5123,23 @@ window.DSF = window.DSF || {};
     ACH.showing = true;
     if (nm) nm.textContent = def.name;
     el.classList.add('show');
+    // fixqa4 N-03：桌面成就横幅（12%+48px=144..178）与操作提示 hint（19%=152..189 @800h）竖叠 26px → 横幅显示期间先收起 hint，横幅收起后若提示计时未到点再恢复 1.1s
+    if (window.matchMedia && window.matchMedia('(min-width: 1101px)').matches) {
+      const h = $('hint');
+      if (h) {
+        if (!h.classList.contains('gone')) { h.classList.add('gone'); h.style.display = 'none'; clearTimeout(hintTimer); ACH.hintResume = 1100; }   // 立即隐藏（display:none，避免 0.6s 淡出与横幅淡入交叉可见）
+        else if (!h.style.display) { h.style.display = 'none'; ACH.hintGoneHide = 1; }   // 正在淡出（evolve 等）：立即隐藏，横幅消失后恢复原 gone 状态
+      }
+    }
     clearTimeout(ACH.bannerT1); clearTimeout(ACH.bannerT2);
     ACH.bannerT1 = setTimeout(() => {
       el.classList.remove('show');
+      if (ACH.hintResume || ACH.hintGoneHide) {
+        const wasGone = !ACH.hintResume; ACH.hintResume = 0; ACH.hintGoneHide = 0; const h = $('hint');
+        setTimeout(() => {   // 等横幅 0.25s 淡出结束再恢复提示
+          if (h) { h.style.display = ''; if (!wasGone) { h.classList.remove('gone'); clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.add('gone'), 1100); } }
+        }, 320);
+      }
       ACH.bannerT2 = setTimeout(() => { ACH.showing = false; gpAchBannerNext(); }, 320);
     }, 2400);
   }
