@@ -675,6 +675,15 @@ window.DSF = window.DSF || {};
     const d = (o.y - hh) - wty;
     return d >= -WRECK_TOP_TOL && d <= WRECK_TOP_TOL && (o.vy || 0) <= 1e-3;
   }
+  // fixqa5 R4-01：贴顶时刻刷新 —— ① 在可见船顶；② 或贴顶后 6s 内被击退/抬起、滞留在沉船上方且未主动游走、几乎静止（受击后悬停被宽胶囊横推滑走 → 继续按贴顶不横推，直到再主动游走 1s 后恢复）。
+  const TOP_REST_T = 6.0;
+  function topHoldRefresh(o) {
+    if (wreckTopNow(o, playerHalfH())) return true;
+    if (o._topT === undefined || (T - o._topT) >= TOP_REST_T) return false;
+    if ((o._swimT || -1e9) > T - PERCH_SWIM_HOLD) return false;
+    if (Math.hypot(o.vx || 0, o.vy || 0, o.vz || 0) >= 1.0) return false;
+    return wreckTopAt(o.x, o.z) !== null;
+  }
   function perchedNow(o, halfH) {
     const hh = halfH !== undefined ? halfH : (o._landH || 0);
     if (o === player && wreckTopNow(o, hh) && !((o._swimT || -1e9) > T - PERCH_SWIM_HOLD)) return true;   // R4-01：真实船顶（近帧未主动游走）
@@ -2238,7 +2247,7 @@ window.DSF = window.DSF || {};
       if (player.y < floor2) { player.y = floor2; if (player.vy < 0) player.vy = 0; }
     }
     // fixqa5 R4-01：在可见船顶（鱼腹 wreckTopAt ±0.3m、vy≤0）→ 刷新贴顶时刻；贴顶后 1s 内（含受击击退/离开）沉船层不横推
-    if (wreckTopNow(player, playerHalfH())) player._topT = T;
+    if (topHoldRefresh(player)) player._topT = T;
     player.hidden = !!coverAt(player.x, player.y + player.len * 0.05, player.z);   // 物理掩体（礁石塔）：大鱼完全看不见
     if (player.stealth) refreshStealthInfo(); else player.stealthDetect = 1;      // 隐蔽技能：刷新地形/速度 → 探测距离倍率
     if (player.comboT > 0) { player.comboT -= dt; if (player.comboT <= 0) { player.comboT = 0; player.combo = 0; } }
@@ -2275,7 +2284,7 @@ window.DSF = window.DSF || {};
       const floor3 = playerMinY(player.x, player.z);
       if (player.y < floor3) { player.y = floor3; if (player.vy < 0) player.vy = 0; }
       // fixqa5 R4-01：朝向复检后仍在可见船顶 → 再刷新一次贴顶时刻（刚落顶/贴顶当帧就生效）
-      if (wreckTopNow(player, playerHalfH())) player._topT = T;
+      if (topHoldRefresh(player)) player._topT = T;
       // fixqa5 R4-02：贴顶后 1s 内横向修正限速 ≤0.15m/帧（残余推出清零、不跨帧累积成 0.9m/帧 传送带；垂直落顶不受影响）
       if (player._topT !== undefined && (T - player._topT) < TOP_GRACE_T) {
         const hcx = player.x - fixOX, hcz = player.z - fixOZ, hcm = Math.hypot(hcx, hcz);
@@ -2294,9 +2303,17 @@ window.DSF = window.DSF || {};
           if (player.dashT > 0) exempt = true;                                        // 冲刺帧（2.15× 速度 + 子步防隧穿）：解算器保持全量推出，不限速
           else if (!keys.fw && !keys.bk && !keys.u && !keys.d && !keys.tl && !keys.tr && Math.hypot(player.vx, player.vy, player.vz) < 0.3) {
             // 传送/刷新入石心（无按键 + 静止 + 深嵌 >1m，正常游动残留 ≤ 每帧预算）→ 本帧解除限速一次推出（WORLD-008 传送入石心用例）
+            // fixqa5 R4-01：豁免要求「鱼心圆 0.30L」深嵌 >1m 且重叠层顶不低过鱼心 0.1m —— 旧版用整条宽胶囊（solidPenAt），受击击退后悬停在甲板上方时鼻尖/体侧顶到桅/栏杆也判深嵌 → 豁免单帧弹 2.3–5.7m（N-06 帧预算漏洞同族）
             const pt = { x: fixOX, y: fixOY, z: fixOZ };
-            const pre = solidPenAt(pt, pr, playerHalfH(), Math.cos(player.yaw || 0), -Math.sin(player.yaw || 0), player.len * 0.5, Math.max(0.05, player.len * 0.12), Math.sin(player.tilt || 0));
-            if (pre > 1.0) exempt = true;
+            let pre = 0, topNear = -1e9;
+            { const phh2 = playerHalfH(), nearP = collectNearSolids(pt.x, pt.z, pr);
+              for (let i = 0; i < nearP.length; i++) {
+                const s2 = nearP[i]; if (s2.far) continue;
+                const Ls2 = (s2.layers && s2.layers.length) ? s2.layers : [{ x: s2.x, z: s2.z, y0: (s2.y0 !== undefined ? s2.y0 : -1e9), y1: (s2.top !== undefined ? s2.top : 1e9), r: s2.r, hs: s2.hs }];
+                for (let k = 0; k < Ls2.length; k++) { const L2 = Ls2[k]; if (pt.y - phh2 >= L2.y1 || pt.y + phh2 <= L2.y0) continue; const g2 = shapeGap(pt.x, pt.z, L2.x, L2.z, L2.r, L2.hs, pr); if (g2 < 0) { if (-g2 > pre) pre = -g2; if (L2.y1 > topNear) topNear = L2.y1; } }
+              }
+            }
+            if (pre > 1.0 && topNear >= pt.y - 0.1) exempt = true;
           }
         }
         player._fixClamp = (mag > budget && !exempt) ? (player._fixClamp || 0) + 1 : (player._fixClamp || 0);
