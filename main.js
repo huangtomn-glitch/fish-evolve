@@ -663,10 +663,21 @@ window.DSF = window.DSF || {};
     if (_wreckBox && (o.x < _wreckBox.x0 || o.x > _wreckBox.x1 || o.z < _wreckBox.z0 || o.z > _wreckBox.z1)) return null;
     return wreckTopAt(o.x, o.z);
   }
-  // fixqa4 A-03/R2-01：贴顶状态 —— 上帧已落顶（或本帧刚落顶）且鱼腹仍在落点表面附近（−0.6..+0.25m）、水平速度 <0.8m/s：
-  //   此时只做垂直修正，不做水平推出（旧版静止按住 E 时 0.30L 宽胶囊 vs 邻柱桅/栏杆/晶体的横向推出 → s26 1.0m/帧传送带、s20 0.28m 弹跳循环）。
-  //   水平修正只在「鱼体中心真的落在该层 hs 凸包内（>3cm）且层顶明显高于落点表面（>0.3m）」时按中心深度推出。
-  function perchedNow(o) {
+  // fixqa5 R4-01：贴顶判据 —— 旧版只认「落点 1.5m 内 + 水平速 <0.8」（沉船旧 5 点成立；旧 5 点外 17 落点中 10 个被 0.9m/帧 横推 1.4–12.9m，受击/离开落点 >1.5m 也恢复横推滑坡）。
+  //   沉船顶改用真实可见船顶：鱼腹在 wreckTopAt(x,z) ±0.3m 内 + 垂直速度 ≤0 + 近 0.2s 未主动游走（平移输入）→ 贴顶（不依赖落点）。
+  //   贴顶/俯冲后 1s 内（topHold）沉船层一律不做水平推出（受击击退、主动游走离开、滑落都不再恢复传送带）；solidPenAt 同口径跳过沉船层。
+  //   礁石/硬珊瑚（_landHs）与 NPC 仍走原落点判据（1.5m / 0.8m/s / hs 凸包 6cm）。
+  const WRECK_TOP_TOL = 0.3, PERCH_SWIM_HOLD = 0.2, TOP_GRACE_T = 1.0;
+  function wreckTopNow(o, halfH) {
+    const wty = wreckTopExact(o.x, o.z);   // R4-04/R4-01：贴顶判据用不量化精确射线（1mm 记忆；0.1m 网格在洞缘/台阶会把邻点值当本点 → 误判非贴顶 → 恢复横推）
+    if (wty === null) return false;
+    const hh = halfH !== undefined ? halfH : (o._landH || 0);
+    const d = (o.y - hh) - wty;
+    return d >= -WRECK_TOP_TOL && d <= WRECK_TOP_TOL && (o.vy || 0) <= 1e-3;
+  }
+  function perchedNow(o, halfH) {
+    const hh = halfH !== undefined ? halfH : (o._landH || 0);
+    if (o === player && wreckTopNow(o, hh) && !((o._swimT || -1e9) > T - PERCH_SWIM_HOLD)) return true;   // R4-01：真实船顶（近帧未主动游走）
     if (o._landY === undefined) return false;
     if (Math.hypot(o.vx || 0, o.vz || 0) >= 0.8) return false;
     const gap = o.y - (o._landH || 0) - o._landY;
@@ -698,20 +709,24 @@ window.DSF = window.DSF || {};
     //   且俯冲向下 + 鱼腹从上方贴近可见表面（ray 命中 y=ty，鱼腹在 ty 上方 0..reach）；落点 = ty + 半体高 + 0.01。
     //   俯冲期间对沉船各层不做横向推出（只做垂直修正 / 中心真嵌入），否则 8m 下潜途中宽胶囊被 2–3m 外的桅/栏杆/邻柱横推偏位，落到桅顶。
     const wty = bodyR > 0 ? wreckRayAt(o) : null;   // 鱼心正下方可见船体顶（按 xz 缓存 + 包围盒粗筛）
-    if (s.wreck && !s.far && wty !== null) {
+    if (s.wreck && !s.far && (o.vy || 0) < -1e-4) {
       const dxw = o.x - s.x, dzw = o.z - s.z;
       if (dxw > -0.52 && dxw < 0.52 && dzw > -0.52 && dzw < 0.52) {   // 落顶只在鱼心所在柱格（真实接触，≤0.52L）
-        // fixqa5 R4-04：落点 y 用不量化的精确射线（1mm 记忆）→ 停稳后鱼腹离可见面 0.01m（旧 0.25m 量化残差 0.10–0.15m）
+        // fixqa5 R4-04：落点 y 用不量化的精确射线（1mm 记忆）→ 停稳后鱼腹离可见面 0.01m（旧 0.25m 量化残差 0.10–0.15m）；
+        //   用精确值判空/落顶（0.1m 网格缓存靠洞缘时可能把邻点值当本点）
         const wtyL = wreckTopExact(o.x, o.z);
-        const topY = wtyL !== null ? wtyL : wty;
-        const clear = o.y - halfH - topY, reach = 0.08 + (-o.vy) * 0.06;   // reach：当帧下落量（dt≤0.05 → 1.2×fall）+ 8cm
-        if (clear <= reach && clear >= -0.6) {
-          if (Math.abs(clear - 0.01) > 0.001) fixTake(o, 0, topY + halfH + 0.01 - o.y, 0);
-          o.vy = 0; o._hitTop = true; o._landY = topY; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = null; hit = true; return hit;
+        if (wtyL !== null) {
+          const clear = o.y - halfH - wtyL, reach = 0.08 + (-o.vy) * 0.06;   // reach：当帧下落量（dt≤0.05 → 1.2×fall）+ 8cm
+          if (clear <= reach && clear >= -0.6) {
+            if (Math.abs(clear - 0.01) > 0.001) fixTake(o, 0, wtyL + halfH + 0.01 - o.y, 0);
+            o.vy = 0; o._hitTop = true; o._landY = wtyL; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = null; hit = true; return hit;
+          }
         }
       }
     }
-    const perched = perchedNow(o);
+    const perched = perchedNow(o, halfH);
+    // fixqa5 R4-01/R4-02：贴顶/俯冲后 1s 内（topHold：受击击退、主动游走离开、滑落都算）沉船层不做任何水平推出 —— 旧版一离开贴顶宽胶囊对邻柱侧推恢复 → 0.9m/帧 传送带。
+    const topHold = o === player && o._topT !== undefined && (T - o._topT) < TOP_GRACE_T;
     const wdive = !s.far && wty !== null && (o.y - halfH) >= wty - 0.6;   // 俯冲落顶途中：鱼腹在正下方可见面之上
     const one = (Lx, Lz, Lr, Ly0, Ly1, topLayer, hs) => {   // 实体层/单圆柱统一处理
       let tipV = false;
@@ -720,12 +735,26 @@ window.DSF = window.DSF || {};
         if (topLayer && !s.wreck && o.y >= Ly1 && o.vy !== undefined && o.vy < -1e-4 && !s.far) {
           const _dxT = o.x - Lx, _dzT = o.z - Lz;
           const _rrT = hs ? Lr + bodyR : Lr;   // fixqa4：无 hs 的单层（晶体/环境珊瑚）= Lr，不再 +bodyR；hs 分层礁石/硬珊瑚保持 Lr+bodyR（WORLD-010 俯冲路径口径）
-          if (_dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
+          const _clrT = o.y - halfH - Ly1, _rchT = 0.08 + (-o.vy) * 0.06;   // fixqa5 R4-01：只在鱼腹贴近层顶才停靠（与下面非贴顶分支同口径）
+          if (_clrT <= _rchT && _clrT >= -0.6 && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
             fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
             o.vy = 0; o._hitTop = true; o._landY = Ly1; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = hs || null; o._landLx = Lx; o._landLz = Lz; hit = true; return;
           }
         }
         return;   // 贴顶：只允许垂直修正（落顶层落顶已做）；不做任何水平推出（R3-01：静止按住 E 不再被宽胶囊/邻柱横推）
+      }
+      if (topHold && !s.far) {
+        // fixqa5 R4-01/R4-02：贴顶/俯冲后 1s 内不做水平推出（位置/速度都不动 → 不再被 0.9m/帧 传送带推走）：
+        //   沉船层直接返回（上方落顶分支仍生效）；非沉船层只保留「从上方贴近层顶」的垂直落顶，其余不横推（否则甲板旁晶体/礁石侧推让鱼离开时斜飘 1m）。
+        if (!s.wreck && topLayer && o.y >= Ly1 && o.vy !== undefined && o.vy < -1e-4) {
+          const _dxG = o.x - Lx, _dzG = o.z - Lz, _rrG = hs ? Lr + bodyR : Lr;
+          const _clrG = o.y - halfH - Ly1, _rchG = 0.08 + (-o.vy) * 0.06;
+          if (_clrG <= _rchG && _clrG >= -0.6 && _dxG * _dxG + _dzG * _dzG < _rrG * _rrG) {
+            fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
+            o.vy = 0; o._hitTop = true; o._landY = Ly1; o._landH = halfH; o._landX = o.x; o._landZ = o.z; o._landHs = hs || null; o._landLx = Lx; o._landLz = Lz; hit = true;
+          }
+        }
+        return;
       }
       if (wdive) {   // 俯冲落顶途中：沉船层一律不做横向推出（只由上面的落顶分支做垂直修正）；非沉船层仅在鱼心不在其正上方（超出 Lr）时忽略（宽胶囊侧向重叠不算），中心在其上仍按普通碰撞/落顶
         if (s.wreck) return;
@@ -745,9 +774,12 @@ window.DSF = window.DSF || {};
         //   c6 实游在 z=-9 一带被 far 剪影放到 10.2m 悬空平面上再也下不来（到点 0/15、离沙 13.5m）。+0.01 余量避免停在层顶时被量到贴顶穿透。
         // fixqa3：顶停靠保持原口径（包络圆 Lr + bodyR 内即可停；A-03 实测会停在可见甲板/邻格顶上方 ≤0.6m 的层顶，不再悬空 1.5–4m）。
         //   若改成 hs 凸包严格包含，大头鱼俯冲时鼻尖先顶到下层船壳被横推 → 滑离甲板落进舱底；故不改。
+        // fixqa5 R4-01：只在鱼腹贴近层顶（clear ∈ [−0.6, 0.08+(−vy)·0.06]，与沉船落顶同口径）才停靠 —— 旧版 o.y≥Ly1 即从任意高度把包络圆内的鱼吸到层顶：
+        //   沉船甲板 (34,47) 下方 (35.12,44.55) 分层礁石顶 −4.0（包络 +bodyR 5.55m 覆盖该点）把 s26 从 y≈0.4 一帧帧吸到 −1.0（甲板下 1m），随后被该礁石横推 3.5m 台阶滑走。
         const _dxT = o.x - Lx, _dzT = o.z - Lz;
         const _rrT = hs ? Lr + bodyR : Lr;   // fixqa4 A-03：无 hs 单层（晶体/环境珊瑚）= Lr（旧版 +bodyR 让 4m 外晶体接住甲板上的鱼）；hs 分层礁石保持 Lr+bodyR
-        if (!s.far && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
+        const _clrT = o.y - halfH - Ly1, _rchT = 0.08 + (-o.vy) * 0.06;
+        if (!s.far && _clrT <= _rchT && _clrT >= -0.6 && _dxT * _dxT + _dzT * _dzT < _rrT * _rrT) {
           // fixqa3 R2-02：落顶净空只用半体高（旧版按俯仰 tipLow 抬高落点：深俯冲 10m 鱼 tipLow≈5.7m → 落点被抬到石顶上方 5.7m，按住 E 在 1.09↔3.81 无限弹跳）
           // fixqa3 R2-01：落顶位移同样记入每帧总位移预算（超出部分下一帧继续贴顶）
           fixTake(o, 0, Ly1 + halfH + 0.01 - o.y, 0);
@@ -788,16 +820,21 @@ window.DSF = window.DSF || {};
   function solidPenAt(o, bodyR, halfH, hx, hz, tipLen, tipR, sinT) {
     let mp = 0;
     const sy = sinT || 0, cs = Math.sqrt(Math.max(0, 1 - sy * sy));
-    const perched = perchedNow(o);   // fixqa4 A-03/R2-01：贴顶时宽体胶囊 vs 桅/栏杆/晶体的横向重叠不算穿透（只认中心真嵌入，与 pushOutSolid 同口径）
+    const perched = perchedNow(o, halfH);   // fixqa4 A-03/R2-01：贴顶时宽体胶囊 vs 桅/栏杆/晶体的横向重叠不算穿透（只认中心真嵌入，与 pushOutSolid 同口径）
+    const topHold = o === player && o._topT !== undefined && (T - o._topT) < TOP_GRACE_T;   // fixqa5 R4-01：贴顶后 1s 内沉船层不计穿透（不触发 escape/wedge 横推）
     const near = collectNearSolids(o.x, o.z, bodyR);
     for (let i = 0; i < near.length; i++) {
       const s = near[i], Ls = (s.layers && s.layers.length) ? s.layers : [{ x: s.x, z: s.z, y0: (s.y0 !== undefined ? s.y0 : -1e9), y1: (s.top !== undefined ? s.top : 1e9), r: s.r, hs: s.hs }];
+      if (topHold && !s.far) continue;   // fixqa5 R4-01/R4-02：贴顶后 1s 内任何固体都不计穿透（不触发 escapeSolids/wedge 横推/脱困；等 topHold 结束自然恢复）
       const wdy = (!perched && !s.far) ? wreckRayAt(o) : null;
       const wd = wdy !== null && (o.y - halfH) >= wdy - 0.6;
       for (let k = 0; k < Ls.length; k++) {
         const L = Ls[k];
         if (perched && !s.far) {
-          if (!(L.hs && L.y1 > (o._landY || -1e9) + 0.3)) continue;
+          // fixqa5 R4-01：沉船贴顶 = 鱼心在可见船顶表面（贴顶判据已用 ±0.3m 真实船顶射线）；体素柱凸包在 1m 格角会把邻柱高阶高估到鱼心 →「中心嵌入」是假阳性
+          //   （曾触发 escapeSolids 把贴顶的鱼 0.9m/步拖走：(34,47) 落顶后被 3.5m 滑到 (34.98,50.33)）。贴顶态沉船层不做穿透判定。
+          if (s.wreck && o === player) continue;
+          if (!(L.hs && L.y1 > (o._landY === undefined ? -1e9 : o._landY) + 0.3)) continue;
           let best = -1e30;
           const ddx = o.x - L.x, ddz = o.z - L.z;
           for (let q = 0; q < HSN; q++) { const d = ddx * _hsC[q] + ddz * _hsS[q] - L.hs[q]; if (d > best) best = d; }
@@ -1541,6 +1578,7 @@ window.DSF = window.DSF || {};
     player._inkMats = []; if (player.inkT > 0) applyInkVisual();   // 墨汁隐身中进化/换体：新鱼体继续半透明
     player.len = fishSys.SPECIES[st.kind].len * st.scale;
     player.y = Math.max(player.y, playerMinY(player.x, player.z));   // 换体（进化/开局）：新鱼体更高 → 抬高到沙面以上
+    player._landY = undefined; player._landH = undefined; player._landHs = null;   // fixqa5：换体后旧落点半体高/hs 失效（贴顶判据用实时船顶射线，不依赖落点）
   }
   function resetPlayer() {
     player.stage = 0; player.maxHp = STAGES[0].hp; player.hp = player.maxHp;
@@ -1552,6 +1590,7 @@ window.DSF = window.DSF || {};
     player.biteKick = 0;
     player.stealth = false; player.stealthDetect = 1; player.stealthTerrain = 'open'; player.stealthTerrainK = 0.9; player.stealthSpeedK = 1; player.stealthT = 0;
     player._nearLocked = null; player._lockToastT = -99;
+    player._landY = undefined; player._landH = undefined; player._landX = undefined; player._landZ = undefined; player._landHs = null; player._topT = undefined; player._swimT = undefined;   // fixqa5：贴顶/落点状态清零（新一局）
     gpRun = { zones: {} }; gpDashAcc = 0;                      // v8.2 B：本局到过的海域 / 冲刺累计清零
     if (ACH.stats) ACH.stats.cleanCur = 0;                     // 新的一局：无伤进化连击重新计
     if (DAILY.loaded) { DAILY.accAlive = 0; DAILY.accDash = 0; DAILY.pendXp = 0; }
@@ -2113,7 +2152,9 @@ window.DSF = window.DSF || {};
     const dragBase = coasting ? 1.5 + 0.9 * sizeK : 3.0 + 0.6 * sizeK;
     const drag = Math.exp(-(dragBase + closeK * 9) * dt);                  // 滑行中阻力更小（小鱼 1.5/3.0 不变；大个体收敛更快）
     player.vx *= drag; player.vy *= drag; player.vz *= drag;
-    if (cur.on && !perchedNow(player)) { player.vx += cur.x * CUR_FORCE * dt; player.vz += cur.z * CUR_FORCE * dt; }   // A 组·洋流：持续推力（静置也会被推着走）；fixqa4：贴顶停稳时不被洋流横推（落顶按住 E 不滑坡）
+    if (cur.on && !perchedNow(player, playerHalfH())) { player.vx += cur.x * CUR_FORCE * dt; player.vz += cur.z * CUR_FORCE * dt; }   // A 组·洋流：持续推力（静置也会被推着走）；fixqa4：贴顶停稳时不被洋流横推（落顶按住 E 不滑坡）
+    // fixqa5 R4-01：主动游走 = 平移输入（W/S/Q/E/鼠标/触摸/锁定追击）；仅 A/D 原地转向不算（贴顶转向不退出贴顶）
+    if (keys.fw || keys.bk || keys.u || keys.d || pActive || (lock && lock.state === 'swim')) player._swimT = T;
     const maxv = st.speed * (player.dashT > 0 ? 2.15 : (player.frenzyT > 0 ? 1.18 : 1)) * curFactor(player.vx, player.vz);   // 洋流：顺流 ×1.38 / 逆流 ×0.62
     // 转向辅助：前进中转向 → 前进速度上限降 15–25%（满舵 22%），水平速度方向以 1.3ω 抓向航向（尾扫切向）
     const thrustOn = kbdCtrl && (keys.fw || keys.bk) && !(keys.bk && !keys.fw);
@@ -2169,6 +2210,8 @@ window.DSF = window.DSF || {};
       const floor2 = playerMinY(player.x, player.z);
       if (player.y < floor2) { player.y = floor2; if (player.vy < 0) player.vy = 0; }
     }
+    // fixqa5 R4-01：在可见船顶（鱼腹 wreckTopAt ±0.3m、vy≤0）→ 刷新贴顶时刻；贴顶后 1s 内（含受击击退/离开）沉船层不横推
+    if (wreckTopNow(player, playerHalfH())) player._topT = T;
     player.hidden = !!coverAt(player.x, player.y + player.len * 0.05, player.z);   // 物理掩体（礁石塔）：大鱼完全看不见
     if (player.stealth) refreshStealthInfo(); else player.stealthDetect = 1;      // 隐蔽技能：刷新地形/速度 → 探测距离倍率
     if (player.comboT > 0) { player.comboT -= dt; if (player.comboT <= 0) { player.comboT = 0; player.combo = 0; } }
@@ -2204,6 +2247,13 @@ window.DSF = window.DSF || {};
       // fixqa A-07：朝向复检推出可能改 x/z（贴沙时到更高沙面）→ 再夹一次沙面，鱼腹不再入沙（旧版只在第一次解算后夹）
       const floor3 = playerMinY(player.x, player.z);
       if (player.y < floor3) { player.y = floor3; if (player.vy < 0) player.vy = 0; }
+      // fixqa5 R4-01：朝向复检后仍在可见船顶 → 再刷新一次贴顶时刻（刚落顶/贴顶当帧就生效）
+      if (wreckTopNow(player, playerHalfH())) player._topT = T;
+      // fixqa5 R4-02：贴顶后 1s 内横向修正限速 ≤0.15m/帧（残余推出清零、不跨帧累积成 0.9m/帧 传送带；垂直落顶不受影响）
+      if (player._topT !== undefined && (T - player._topT) < TOP_GRACE_T) {
+        const hcx = player.x - fixOX, hcz = player.z - fixOZ, hcm = Math.hypot(hcx, hcz);
+        if (hcm > 0.15) { const hk = 0.15 / hcm; player.x = fixOX + hcx * hk; player.z = fixOZ + hcz * hk; }
+      }
       // fixqa3 A-04/R2-01/R2-02/R2-05：解算完成后按「本帧净位置修正」限速 —— 从积分后位置 (fixOX..) 到当前解算结果的位移若 > 预算
       //   （min(1.5m, max(0.6m, 0.35L))，满足 ≤max(0.6,0.35L) 口径），按同方向等比缩回预算内；残余穿透下一帧继续解。
       //   （解算器内部不再被逐 primitive 预算饿死：鼻/尾端点、多轮推出都先完整解算，再对净修正统一限速 → WORLD-008 接触精度不变）
