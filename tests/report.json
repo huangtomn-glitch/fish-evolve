@@ -1,19 +1,19 @@
 {
  "meta": {
-  "when": "2026-12-26 10:52:10",
-  "duration_s": 133.0,
-  "commit": "dff6e1a",
-  "branch": "fish/fixqa4",
+  "when": "2026-12-26 14:59:26",
+  "duration_s": 125.2,
+  "commit": "0a5a864",
+  "branch": "fish/fixqa5",
   "args": [
    "--only",
-   "STATIC-008,WORLD-014,UI-005,GP-009"
+   "STATIC-008,UI-005,WORLD-014,GP-009"
   ],
-  "selection": "--only STATIC-008,WORLD-014,UI-005,GP-009",
-  "base": "http://127.0.0.1:63876/index.html",
+  "selection": "--only STATIC-008,UI-005,WORLD-014,GP-009",
+  "base": "http://127.0.0.1:64991/index.html",
   "python": "3.9.6",
   "chrome": "default",
   "no_shots": false,
-  "artifacts": "tests/artifacts/run-20261226-104957"
+  "artifacts": "tests/artifacts/run-20261226-145721"
  },
  "summary": {
   "total": 4,
@@ -51,7 +51,7 @@
     "total": 1
    }
   },
-  "duration_s": 133.0
+  "duration_s": 125.2
  },
  "cases": [
   {
@@ -75,7 +75,7 @@
    "severity": "medium",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 16.99,
+   "duration_s": 16.83,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -89,7 +89,7 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 14.35,
+   "duration_s": 14.38,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
@@ -103,12 +103,12 @@
    "severity": "high",
    "mode": "browser",
    "status": "PASS",
-   "duration_s": 100.13,
+   "duration_s": 92.54,
    "retried": false,
    "known_fail": false,
    "known_fail_reason": "",
    "expectation": "常量：CAM_SENS yaw 0.0026/pitch 0.0017（≤0.003/0.002）、CAM_TRANS 0.30（0.25–0.35）、CAM_DRAG_DEAD 1.2（0.2–3）、CAM_DRAG_SMOOTH 26（8–60）、CAM_FP headL 0.42/headH 0.10/fov 72/fovTall 78、modes follow→fp→orbit。follow 1s ↺：Δcam/Δyaw ∈[0.55,0.85]（实测 ~0.74–0.75）、同向、lagMax≥0.15（不会「视角不动」）、松手 ≤4s 追平。拖拽 200px：|Δyaw|/px ∈[0.0020,0.0030]（旧 0.006 → −50%~−70%）、松手后不漂移（pending=0）；单次 40px 冲激首帧 ≤0.85×、framesTo90 ≥2、总转角=distance×0.0026±0.015；60 帧 22/6px 抖动输入：mean|Δ²| ≤0.45×硬跟基线（0.096）且 ≤0.045。循环：click/c/v 8 步序列 mode 与按钮文案/on 类完全匹配（follow,fp,orbit,follow,fp,orbit,follow,fp），收尾 fpK=0。过渡 follow→fp：fov 44→72（手机 58→78），fpK 中间帧 ≥4，game time ≤0.35s，单帧位移 ≤0.40×总位移，单帧 FOV 变化 ≤6°，落点 headErr ≤0.03m、dirErr ≤0.03rad，自身模型隐藏、准星显示、头顶箭头 off。第一人称：FOV 72/78、相机到鱼心距离=0.42L±0.03、cam.w/鱼 yaw 同步（Δcam/Δyaw ∈[0.85,1.08]）、升降 dy≥0.8m 且头误差 ≤0.08、拖拽 pan=-6×15×0.0026±0.02 且鱼 yaw 不变（≤0.01）、0.75s 仍保持（≥0.15）、2.5s 回中（≤0.05）、俯仰夹到 ±0.95；贴 4 块大石（r≥2）面向石心按 ▲ 0.8s：逐帧相机对全部保守圆柱间隙 ≥0.05m（入石=0）、不低于沙面+0.12m（入沙=0）、camFinalGuard 生效帧 ≥ 采样帧（每帧都走）；fp→orbit 过渡 ≤0.35s、单帧位移 ≤0.40×、FOV 回 44/58、自身恢复显示、准星隐藏；→follow 方位追平 ≤0.08rad。HUD（第一人称长文案）：zoom-pad/btn-cam/move-pad/btn-dash/btn-stealth/mm-wrap/hud-tl/hud-tr 0 重叠、0 出屏、scrollW≤vw。桌面+手机零页面/探针报错",
-   "evidence": "desktop: 拖拽 0.0026 rad/px（旧 0.006，−57%）200px→-0.52rad；阻尼 首帧0.352/3帧到90%；60帧二阶差 0.02542 vs 硬跟 0.096（0.265×）；follow 1s↺ 相机/鱼=0.743（滞后 1.438，追平 0.7s）；循环 follow→fp→orbit→follow…；过渡 切FP 0.3s/7帧 步长比 0.251 FOV 44→72；FP 相机在鱼头 误差 0m 朝向误差 0rad FOV 72 隐藏自身=True 准星=True；转向比 1 升降 2.11m 头误差 0；环视 pan -0.234（鱼 yaw 不变=True）回中 -0.234→-0.009；贴石 4 块/90 帧 入石=0 入沙=0 最小间隙 0.12m 守卫生效帧 102；退出过渡 0.3s 步长比 0.237 → follow 追平 0；HUD 重叠=[] 出屏=[] scrollW=1280/1280；mobile: 拖拽 0.0026 rad/px（旧 0.006，−57%）200px→-0.52rad；阻尼 首帧0.727/2帧到90%；60帧二阶差 0.02732 vs 硬跟 0.096（0.285×）；follow 1s↺ 相机/鱼=0.743（滞后 1.441，追平 0.72s）；循环 follow→fp→orbit→follow…；过渡 切FP 0.333s/7帧 步长比 0.258 FOV 58→78；FP 相机在鱼头 误差 0m 朝向误差 0rad FOV 78 隐藏自身=True 准星=True；转向比 1 升降 2.226m 头误差 0；环视 pan -0.234（鱼 yaw 不变=True）回中 -0.234→-0.008；贴石 4 块/83 帧 入石=0 入沙=0 最小间隙 0.12m 守卫生效帧 95；退出过渡 0.317s 步长比 0.237 → follow 追平 0；HUD 重叠=[] 出屏=[] scrollW=390/390"
+   "evidence": "desktop: 拖拽 0.0026 rad/px（旧 0.006，−57%）200px→-0.52rad；阻尼 首帧0.351/4帧到90%；60帧二阶差 0.02652 vs 硬跟 0.096（0.276×）；follow 1s↺ 相机/鱼=0.744（滞后 1.437，追平 0.7s）；循环 follow→fp→orbit→follow…；过渡 切FP 0.3s/9帧 步长比 0.257 FOV 44→72；FP 相机在鱼头 误差 0m 朝向误差 0rad FOV 72 隐藏自身=True 准星=True；转向比 1 升降 2.11m 头误差 0；环视 pan -0.234（鱼 yaw 不变=True）回中 -0.234→-0.01；贴石 4 块/95 帧 入石=0 入沙=0 最小间隙 0.12m 守卫生效帧 107；退出过渡 0.3s 步长比 0.244 → follow 追平 0；HUD 重叠=[] 出屏=[] scrollW=1280/1280；mobile: 拖拽 0.0026 rad/px（旧 0.006，−57%）200px→-0.52rad；阻尼 首帧0.352/4帧到90%；60帧二阶差 0.02877 vs 硬跟 0.096（0.3×）；follow 1s↺ 相机/鱼=0.743（滞后 1.439，追平 0.72s）；循环 follow→fp→orbit→follow…；过渡 切FP 0.3s/7帧 步长比 0.287 FOV 58→78；FP 相机在鱼头 误差 0m 朝向误差 0rad FOV 78 隐藏自身=True 准星=True；转向比 1 升降 2.106m 头误差 0；环视 pan -0.234（鱼 yaw 不变=True）回中 -0.234→-0.01；贴石 4 块/88 帧 入石=0 入沙=0 最小间隙 0.12m 守卫生效帧 100；退出过渡 0.3s 步长比 0.252 → follow 追平 0；HUD 重叠=[] 出屏=[] scrollW=390/390"
   }
  ],
  "suite_total": 88
